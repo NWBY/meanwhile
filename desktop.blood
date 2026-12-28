@@ -109,10 +109,15 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
                     let ship = fleet.ships[i]
                     let accent = if ship.last.provider == .Claude { 0xff9876u64 } else { 0x88ded3u64 }
                     let title = v.style(lettering(accent, 14.0, 0.1))
+                    let alert = ship.last.signal == .Request && ship.age(s.now) < 180
+                    let status = if alert && vp.w / fleet.ships.len().to_f32() < 192.0 {
+                        "Permission"
+                    } else { ship.status(s.now) }
+                    let ink = if alert { v.style(lettering(0xffc266, 14.0, 0.1)) } else { plain }
                     v.col_ix(i, ui.Box { gap: 4.0 }) { mut v =>
                         v.text("ship", callsign(i), title)
                         v.text("provider", ship.last.provider.name(), small)
-                        v.text("activity", ship.status(s.now), plain)
+                        v.text("activity", status, ink)
                     }
                 }
             }
@@ -125,6 +130,7 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match action {
         .Demo => {
+            s.agents = false
             if s.rehearsing { s.rehearsing = false } else { s.start_demo() }
         }
         .Motion => s.paused = !s.paused
@@ -291,4 +297,22 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
             v.text("detail", "Everything stays on this Mac. Hook input is filtered locally and discarded.", secondary)
         }
     }
+}
+
+test "native navigation switches modes without applying agent settings" {
+    let s = Desk {}
+    let w = ui.Scene.open<Action>(128, 1000.0, 650.0)
+    let shell = ui.FakeShell {}
+    let nav = ui.key("screen").child("nav")
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: nav.child("demo") }, draw, on)
+    assert s.rehearsing
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: nav.child("agents") }, draw, on)
+    assert s.agents
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let row = ui.key("screen").child("settings").child("actions")
+    w.input_with(mut s, .Activate { id: row.child("codex") }, draw, on)
+    assert s.pending == .Some(.Codex)
+    assert !s.confirm
 }

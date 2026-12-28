@@ -75,6 +75,41 @@ priv fn vessel(mut c: Canvas, x: i64, y: i64, accent: u64, alert: bool, time: f6
     }
 }
 
+// The inter-island ferry has two white decks and a copper funnel. The reef
+// opens a shorter route, further from the viewer, after the third survey.
+priv fn crossing(mut c: Canvas, x: i64, y: i64, time: f64) {
+    for j in 0..78i64 {
+        let shift = (j + (time * 21.0).to_i64()) % 78
+        c.wash(x - shift, y + jitter(shift, 7) % 3, 0xffebbc, 0.66 - shift.to_f64() / 120.0)
+    }
+    for j in 0..4i64 {
+        c.box(x - 21 + j, y - 4 + j, 45 - j * 2, 1, 0x1b2639)
+        c.box(x - 20 + j * 2, y + 3 + 2 * j, 40 - j, 1, 0x554454)
+    }
+    c.box(x - 18, y - 10, 36, 6, 0xe7b598)
+    c.box(x - 11, y - 14, 22, 4, 0xfde2af)
+    c.box(x - 12, y - 18, 5, 6, 0xc9513a)
+    c.box(x - 12, y - 19, 5, 2, 0x17243a)
+    c.box(x + 6, y - 18, 1, 5, 0x3d3141)
+    c.box(x + 4, y - 13, 7, 2, 0x273246)
+    for i in 0..8i64 { c.box(x - 16 + i * 4, y - 9, 3, 2, 0x423044) }
+    c.light(x + 16, y - 8, 8, 0xffe399, 0.9)
+}
+
+priv fn gulls(mut c: Canvas, time: f64) {
+    for i in 0..6i64 {
+        let x = (433 + jitter(92, i) % 85 + (time * 13.0).to_i64()) % 1140 - 70
+        let y = 76 + jitter(35, i) % 38 + (std.f64.sin(0.9 * time + i.to_f64()) * 5.0).to_i64()
+        let flap = std.f64.sin(time * 4.2 + i.to_f64() * 5.0)
+        for j in 0..5i64 {
+            let dy = (j.to_f64() * (flap * 0.53 - 0.22)).to_i64()
+            c.ink(x + j, y + dy, 0x2b283c)
+            c.ink(x - j, y + dy, 0x2b283c)
+        }
+        c.ink(x, y + 1, 0x2b283c)
+    }
+}
+
 priv fn headland(mut c: Canvas) {
     for x in 0..WIDTH {
         let rise = if x < 200 { 115 - x } else { x - 775 }
@@ -93,10 +128,11 @@ pub fn Canvas.render(mut c: Canvas, background: Canvas, fleet: Fleet, time: f64,
     c.data.copy_from_slice(0, background.data.view_of(), 0, background.data.len())
     water(mut c, time)
     beam(mut c, time)
+    gulls(mut c, time)
     let short = fleet.charts == 3
     let x = ((time * (if short { 21.0 } else { 14.0 })).to_i64() + 470) % 1100 - 50
     let ferry_y: i64 = if short { 280 } else { 300 }
-    vessel(mut c, x, ferry_y + (std.f64.sin(time * 1.6) * 2.0).to_i64(), 0xffeccb, false, time, 1)
+    crossing(mut c, x, ferry_y + (std.f64.sin(time * 1.6) * 2.0).to_i64(), time)
     for j in 0..3u64 {
         let bx = 625 + j.to_i64() * 65
         let colour: u64 = if j < fleet.charts { 0x70f3ce } else { 0x54405a }
