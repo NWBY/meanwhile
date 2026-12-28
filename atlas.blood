@@ -59,6 +59,7 @@ priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
             control(mut v, "out", "−", .Zoom(1.0 / 1.5), false)
             control(mut v, "reset", "Orbit", .Reset, false)
             control(mut v, "life", "Economy", .Panel(if s.panel == 3 { 0 } else { 3 }), s.panel == 3)
+            control(mut v, "weather", "Weather", .Panel(if s.panel == 4 { 0 } else { 4 }), s.panel == 4)
             control(mut v, "tour", "Tour", .Tour, s.tour)
         }
     }
@@ -112,6 +113,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets.xy(18.0, 16.0), gap, style: bg }) { mut v =>
         if s.panel == 1 || s.panel == 2 {
             chronicle(s, mut v, height)
+            return
+        }
+        if s.panel == 4 {
+            weather_panel(s, mut v, height)
             return
         }
         if s.panel == 3 {

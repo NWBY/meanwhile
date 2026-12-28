@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
+    Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
     Zoom { factor: f64 }, Press { x: f64, y: f64 }, Drag { x: f64, y: f64 },
@@ -96,6 +96,10 @@ priv fn Desk.find(mut s: Desk, query: str) {
 
 priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
     let cam = Camera.new(s.orbit, s.map_width, s.map_height)
+    if weather_hit(s.world, cam, x, y) is .Some(index) {
+        watch_storm(mut s, index)
+        return
+    }
     let target: Option<u64> = .None
     for label in s.labels {
         if std.f64.abs(y - label.y.to_f64()) < 12.0 && x >= label.x.to_f64() && x <= label.x.to_f64() + label_width(s, label).to_f64() {
@@ -115,11 +119,13 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
         }
     }
     if target is .Some(id) {
+        let local_weather = s.panel == 4
         s.locate(id)
+        if local_weather { s.panel = 4 }
         return
     }
     if s.world.pick(cam, x, y, s.orbit.zoom) is .Some(id) {
-        if s.panel != 3 { show_page(mut s, 0) }
+        if s.panel != 3 && s.panel != 4 { show_page(mut s, 0) }
         s.selected = id
         s.orbit.spin = false
         s.find("")
@@ -277,6 +283,7 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
         .Panel(page) => show_page(mut s, page)
+        .Track(id) => watch_storm(mut s, id)
         .More(start) => s.page_at = start
         .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else { 1 }
         .Tour => { s.tour = !s.tour; s.harbour = false }
@@ -391,7 +398,8 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
             frame = Canvas.sized(s.map_width, s.map_height)
         }
         sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
-        let labels = frame.markers(s.world, s.orbit, s.time, s.selected, s.active(), s.now, s.route)
+        if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
+        let labels = frame.markers(s.world, s.orbit, s.time, s.selected, s.active(), s.now, s.route, s.panel == 4)
         s.labels = move labels
     }
     s.scene = window.replace_image(s.scene, frame.data.view_of(), frame.w.to_u64(), frame.h.to_u64())
@@ -414,15 +422,25 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     if layer == "--preview-chronicle" || layer == "--preview-economy" {
         for _ in 0..78u64 { s.world.civil.advance(s.world.places) }
         s.world.civil.survey(s.world.places, s.world.home)
-        s.lead = front_page(s.world.civil)
         s.live_month = s.world.civil.month
         if layer == "--preview-chronicle" { show_page(mut s, 1) }
         else { s.locate(s.world.home); show_page(mut s, 3) }
     }
+    s.lead = front_page(s.world.civil)
     if layer == "--preview-borders" {
         s.orbit.political = true
         s.locate(s.world.home)
     }
+    if layer == "--preview-weather" || layer == "--preview-recovery" {
+        watch_storm(mut s, 0)
+        s.rehearsing = false
+        s.world.phase = 0.34
+        let months = if layer == "--preview-weather" { 1u64 } else { 14u64 }
+        for _ in 0..months { s.world.civil.advance(s.world.places) }
+        s.lead = front_page(s.world.civil)
+        s.live_month = s.world.civil.month
+    }
+    s.world.civil.sky.bake()
     s.harbour = layer == "--preview-harbour"
     let base = coast()
     let frame = Canvas.blank()
@@ -454,7 +472,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.history_error = report.failed
         s.save_error = s.save_error || report.chart_error
         s.live_month = report.live_month
-        s.world.civil = move report.civil
+        s.world.civil.adopt(move report)
         s.lead = front_page(s.world.civil)
         if s.panel == 1 || s.panel == 2 {
             let page = s.panel
@@ -478,6 +496,9 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.partial_ms -= (steps * MONTH_MS).to_f64()
         let _ = jobs.send(clock_update(s, steps))
     }
+    if s.reviewing { s.world.phase = 0.0 }
+    else if steps > 0 { s.world.phase = 1.0 }
+    else if changed || s.world.phase < 1.0 { s.world.phase = s.partial_ms / MONTH_MS.to_f64() }
     changed
 }
 
@@ -734,4 +755,15 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     assert !s.reviewing
     w.input_with(mut s, .Activate { id: nav.child("motion") }, draw, on)
     assert s.paused && s.clock_dirty
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let map = root.child("atlas").child("map")
+    w.input_with(mut s, .Activate { id: map.child("controls").child("weather") }, draw, on)
+    assert s.panel == 4
+    s.orbit = Orbit {}
+    let eye = s.world.civil.sky.systems[0].eye(s.world.places, 0.0)
+    let pin = Camera.new(s.orbit, s.map_width, s.map_height).place(eye)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: pin.x.to_f32(), y: pin.y.to_f32() + 64.0 }, draw, on)
+    w.input_with(mut s, .Up { x: pin.x.to_f32(), y: pin.y.to_f32() + 64.0 }, draw, on)
+    assert s.panel == 4 && !s.orbit.spin && s.selected == s.world.civil.sky.systems[0].target
 }

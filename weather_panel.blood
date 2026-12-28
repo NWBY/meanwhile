@@ -1,0 +1,150 @@
+namespace meanwhile
+
+priv fn climate_number(tenths: i64) -> str {
+    let magnitude = std.i64.abs(tenths)
+    let sign = if tenths > 0 { "+" } else if tenths < 0 { "−" } else { "" }
+    "${sign}${magnitude / 10}.${magnitude % 10}°C"
+}
+
+priv fn watch_storm(mut s: Desk, id: u64) {
+    if id >= s.world.civil.sky.systems.len() { return }
+    let event = s.world.civil.sky.systems[id]
+    let centre = event.eye(s.world.places, if event.kind == .Hurricane && event.age == 0 { 1.8 } else { 0.5 })
+    s.orbit.lon = std.f64.atan2(centre.x, centre.z)
+    s.orbit.lat = std.f64.asin(std.num.clamp(centre.y, -1.0, 1.0))
+    s.orbit.zoom = if event.kind == .Hurricane { 2.58 } else { 3.8 }
+    s.orbit.spin = false
+    s.selected = event.target
+    s.tour = false
+    s.harbour = false
+    s.panel = 4
+    s.page_at = 0
+    s.query = ""
+}
+
+priv fn weather_hit(w: World, cam: Camera, x: f64, y: f64) -> Option<u64> {
+    for i in 0..w.civil.sky.systems.len() {
+        let storm = w.civil.sky.systems[i]
+        let pin = cam.place(storm.eye(w.places, w.phase))
+        let dx = x - pin.x.to_f64()
+        let dy = y - pin.y.to_f64()
+        let size = if storm.kind == .Hurricane { std.num.min(46.0, cam.radius * 0.09) } else { 9.0 }
+        if pin.z > 0.0 && dx * dx + dy * dy < size * size { return .Some(i) }
+    }
+    .None
+}
+
+priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
+    let event = s.world.civil.sky.systems[i]
+    let target = s.world.place_name(event.target)
+    let colour = if event.kind == .Hurricane { 0xffd198u64 } else { 0xe2f0fc }
+    let title = v.style(lettering(colour, 14.0, 0.0))
+    let muted = v.style(lettering(0xafc4d2, 12.0, 0.0))
+    let selected = event.target == s.selected
+    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x23404c } else { 0x192e3f })), hover_bg: .Some(tint(0x2e485e)), radius: 6.0 })
+    v.col_ix(i, ui.Box { h: .Fixed(52.0), pad: ui.Insets.xy(9.0, 7.0), gap: 3.0, style: bg }) { mut v =>
+        v.row("event", ui.Box { align: .Center }) { mut v =>
+            v.text("title", event.title(), title)
+            v.space()
+            v.text("focus", if selected { "Tracking" } else { "Find  →" }, muted)
+        }
+        let status = if event.kind == .Hurricane {
+            if event.age == event.length { "Landfall at $target" } else { "${event.strength} km/h   ·   $target" }
+        } else if event.kind == .Tsunami { "Coast of $target" }
+            else { "$target   /   ${country_name(s.world.places[event.target].country)}" }
+        v.text("place", status, muted)
+    }
+    v.on_click(.Track(i))
+}
+
+priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let w = s.world
+    let sky = w.civil.sky
+    let header = v.style(lettering(0x94e5d2, 11.0, 0.65))
+    let alert = v.style(lettering(0xffcf99, 13.0, 0.0))
+    let white = v.style(lettering(0xf5f4ea, 17.0, 0.0))
+    let muted = v.style(lettering(0xb0c4d6, 13.0, 0.0))
+    page_title(mut v, "Weather")
+    if sky.field.is_empty() {
+        v.text("legacy", "No weather archive for this date.", muted)
+        return
+    }
+    let p = w.places[s.selected]
+    let a = sky.field[air_index(p.cell)]
+    let town = w.civil.towns[s.selected]
+    let state = w.civil.nations[p.country]
+    let name = w.place_name(s.selected)
+    v.row("local", ui.Box { align: .Center }) { mut v =>
+        v.text("city", name, white)
+        v.space()
+        v.text("temp", "${a.heat}°C", white)
+    }
+    let info = if a.fire > 0 { "Forest fire" } else if a.ash > 12 { "Ash cloud" }
+        else if p.coastal && a.heat <= -4 { "Harbour frozen" } else if a.snow > 45 { "Snow cover" }
+        else if state.drought > 0 { "Drought" } else if a.rain > 100 { "Heavy rain" }
+        else if a.rain > 20 { "Showers" } else { "Dry" }
+    v.text("condition", "$info   ·   ${a.gust} km/h gusts", alert)
+    detail(mut v, "cloud", "Cloud cover", "${w.sky_cover(p, s.time)}%")
+    detail(mut v, "rain", "Precipitation", "${a.rain} mm")
+    if town.repairs > 0 {
+        let pct = 100 - town.repairs * 100 / town.damage
+        v.text("work", "${hazard_name(town.cause)} repairs   ·   $pct%", alert)
+        detail(mut v, "need", "Housing to restore", grouped(town.repairs.to_u64()))
+    } else {
+        let warning = for event in sky.systems {
+            if event.target == s.selected && event.kind == .Hurricane {
+                v.text("eta", "Landfall   /   ${calendar(event.born + event.length)}", alert)
+                break true
+            }
+        } else { false }
+        if !warning { detail(mut v, "water", "Soil moisture", "${a.soil}%") }
+    }
+    line(mut v, "rule")
+    v.row("active", ui.Box { align: .Center }) { mut v =>
+        v.text("alerts", "ACTIVE SYSTEMS   /   ${sky.systems.len()}", header)
+        v.space()
+        v.text("when", calendar(w.civil.month), muted)
+    }
+    let budget = if height >= 590.0 { 418.0f32 } else { 318.0f32 }
+    let limit = std.num.max(1u64, ((height - budget) / 63.0).to_u64())
+    let start = if s.page_at < sky.systems.len() { s.page_at } else { 0u64 }
+    let end = std.num.min(start + limit, sky.systems.len())
+    if sky.systems.is_empty() { v.text("calm", "No major systems this month.", muted) }
+    for i in start..end { weather_row(s, mut v, i) }
+    v.space()
+    if height >= 590.0 {
+        line(mut v, "last")
+        detail(mut v, "climate", "Global anomaly", climate_number(sky.anomaly))
+        detail(mut v, "ports", "Icebound ports", "${sky.icebound}")
+    }
+    v.row("links", ui.Box { gap: 8.0 }) { mut v =>
+        control(mut v, "archive", "Local history", .Panel(2), false)
+        if sky.systems.len() > limit { control(mut v, "next", "More", .More(end % sky.systems.len()), false) }
+    }
+}
+
+pub fn forecast(mut frame: Canvas, w: World, o: Orbit) {
+    let cam = Camera.new(o, frame.w, frame.h)
+    for storm in w.civil.sky.systems {
+        let eye = storm.eye(w.places, w.phase)
+        let p = cam.place(eye)
+        if storm.kind == .Hurricane {
+            let n = std.num.min(240i64, (cam.radius * 0.32).to_i64())
+            for j in 0..n {
+                if j % 16 > 9 { continue }
+                let t = j.to_f64() / n.to_f64()
+                let eta = w.phase + t * (storm.length.to_f64() - storm.age.to_f64() - w.phase)
+                let dot = cam.place(storm.eye(w.places, eta))
+                if dot.z < 0.03 { continue }
+                frame.wash(dot.x, dot.y + 1, 0x101822, 0.84)
+                frame.wash(dot.x, dot.y - 1, 0x101822, 0.72)
+                frame.ink(dot.x, dot.y, 0xffad42)
+            }
+        }
+        if p.z > 0.02 && storm.kind != .Hurricane {
+            let colour = if storm.kind is .Blizzard | .Tsunami { 0x91efffu64 } else { 0xffb464u64 }
+            ring(mut frame, p.x, p.y, 9, colour)
+            ring(mut frame, p.x, p.y, 10, 0x22354b)
+        }
+    }
+}

@@ -9,6 +9,7 @@ pub struct Community {
     damage: i64 = 0
     since: u64 = 0
     cause: Hazard = .Thunder
+    featured: bool = false
     people: i64
     housing: i64
     jobs: i64
@@ -65,6 +66,7 @@ pub enum News {
 @derive(Copy)
 pub struct Story {
     cause: Hazard = .Thunder
+    featured: bool = true
     when_month: u64
     topic: News
     at: u64

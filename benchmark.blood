@@ -33,6 +33,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     let sites = s.world.places.clone()
     let jobs = std.sync.Channel.unbounded<Work>()
     let outbox = std.sync.Channel.unbounded<Edition>()
+    let pack: Vec<u64> = []
     let simulation: Vec<u64> = []
     let save: Vec<u64> = []
     let apply: Vec<u64> = []
@@ -47,7 +48,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         let history = outbox.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
         failed = failed || history.failed
         std.sys.Stdio.write_out("100-year catch-up on worker  ${history.compute_us / 1000} ms\n") ?? ()
-        s.world.civil = move history.civil
+        s.world.civil.adopt(move history)
         s.lead = front_page(s.world.civil)
         for mode in 0..3u64 {
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
@@ -63,7 +64,8 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     failed = failed || report.failed
                     simulation.push(report.compute_us)
                     save.push(report.save_us)
-                    s.world.civil = move report.civil
+                    pack.push(report.pack_us)
+                    s.world.civil.adopt(move report)
                     s.lead = front_page(s.world.civil)
                     apply.push((std.sys.Clock.now() - swap) / 1000)
                 }
@@ -86,11 +88,13 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         failed = failed || report.failed
         simulation.push(report.compute_us)
         save.push(report.save_us)
+        pack.push(report.pack_us)
     }
     std.sync.Channel.release(move jobs)
     std.sync.Channel.release(move outbox)
     timing("Compute", mut simulation)
     timing("Atomic save", mut save)
+    timing("Snapshot + weather texture", mut pack)
     timing("UI adoption", mut apply)
     if failed || simulation.len() != 390 { return 1 }
     0
@@ -136,22 +140,11 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
         if h.topic == .Treaty { treaties += 1 }
         if h.topic == .Election { elections += 1 }
     }
+    let n = c.sky.events
+    std.sys.Stdio.write_out("Events  hurricanes=${n[0]}  thunder=${n[1]}  blizzards=${n[2]}  fires=${n[3]}  eruptions=${n[4]}  quakes=${n[5]}  tsunamis=${n[6]}  impacts=${n[7]}\n") ?? ()
     std.sys.Stdio.write_out("Settlement strikes  hurricanes=${strikes[0]}  thunder=${strikes[1]}  blizzards=${strikes[2]}  fires=${strikes[3]}  eruptions=${strikes[4]}  quakes=${strikes[5]}  tsunamis=${strikes[6]}  impacts=${strikes[7]}  repairs completed=$rebuilt\n") ?? ()
     std.sys.Stdio.write_out("annexations=$conquests  independence=$free  treaties=$treaties  elections=$elections\n") ?? ()
     std.sys.Stdio.write_out("$years years  ${elapsed} ms  births=${c.births}  deaths=${c.deaths}  migrations=${c.moved}  trade=${c.traded}  stories=${c.news.len()}  construction=${c.builds}  discoveries=${c.discoveries}\n") ?? ()
     timing("One month", mut samples)
     0
-}
-
-priv fn hazard_slot(kind: Hazard) -> u64 {
-    match kind {
-        .Hurricane => 0
-        .Thunder => 1
-        .Blizzard => 2
-        .Fire => 3
-        .Eruption => 4
-        .Quake => 5
-        .Tsunami => 6
-        .Impact => 7
-    }
 }

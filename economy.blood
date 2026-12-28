@@ -70,9 +70,8 @@ priv fn ship_grain(mut c: Society, seller: u64, buyer: u64) -> i64 {
     let surplus = c.nations[seller].grain - c.nations[seller].population * 13 / 10
     let need = c.nations[buyer].population * 13 / 10 - c.nations[buyer].grain
     if surplus <= 0 || need <= 0 { return 0 }
+    if c.nations[seller].icebound() || c.nations[buyer].icebound() { return 0 }
     let access = c.nations[seller].ports + c.nations[buyer].ports - c.nations[seller].frozen - c.nations[buyer].frozen
-    if (c.nations[seller].ports > 0 && c.nations[seller].ports == c.nations[seller].frozen) ||
-        (c.nations[buyer].ports > 0 && c.nations[buyer].ports == c.nations[buyer].frozen) { return 0 }
     let roads = c.nations[buyer].roads + c.nations[seller].roads
     let trade = if c.nations[buyer].policy == 1 || c.nations[seller].policy == 1 { 8i64 } else { 0i64 }
     let pact = if c.nations[buyer].treaty { 10i64 } else { 0i64 }
@@ -274,4 +273,16 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     resettle(mut c, places)
     census(mut c, places)
     council(mut c)
+}
+
+pub fn Government.icebound(g: Government) -> bool { g.ports > 0 && g.frozen >= g.ports }
+
+test "frozen ports suspend a route, then thaw permits shipments again" {
+    let a = Government { destination: 0, ruler: 0, neighbour: 1, policy: 1, ports: 2, frozen: 2, population: 1000, grain: 5000 }
+    let b = Government { destination: 1, ruler: 1, neighbour: 0, policy: 2, ports: 1, population: 1000 }
+    let c = Society { nations: [move a, move b] }
+    assert ship_grain(mut c, 0, 1) == 0
+    c.nations[0].frozen = 1
+    assert ship_grain(mut c, 0, 1) > 0
+    assert c.nations[0].grain + c.nations[1].grain == 5000
 }

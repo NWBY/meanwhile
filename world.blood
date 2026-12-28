@@ -57,6 +57,7 @@ pub struct Nation {
 }
 
 pub struct World {
+    phase: f64 = 0.0
     civil: Society = Society {}
     tiles: Vec<Tile>
     countries: Vec<Nation> = []

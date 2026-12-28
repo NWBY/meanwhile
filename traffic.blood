@@ -125,7 +125,7 @@ priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64
 /// Draw only the visible hemisphere. Labels are decluttered independently of
 /// the hit targets, so every town is selectable at high zoom.
 pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, selected: u64,
-    fleet: Fleet, now: u64, route: u64) -> Vec<MapLabel> {
+    fleet: Fleet, now: u64, route: u64, weather: bool) -> Vec<MapLabel> {
     let cam = Camera.new(o, frame.w, frame.h)
     air_traffic(mut frame, world, cam, time, route)
     if !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
@@ -135,6 +135,7 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }
         if j == 1 && selected == world.home { continue }
         if j >= 2 && (i == selected || i == world.home || !world.visible(i, o.zoom)) { continue }
+        if weather && j >= 2 && i >= STATES { continue }
         let pt = cam.place(world.places[i].pos)
         if pt.z < 0.035 || pt.x < 0 || pt.y < 0 || pt.x >= frame.w || pt.y >= frame.h { continue }
         let x = pt.x
@@ -162,8 +163,16 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
             let distance = 11 + (time * 3.0).to_i64() % 9
             ring(mut frame, x, y, distance, if alert { 0xffbf4a } else { 0x84d8d1 })
         }
-        if (x < 105 && y < 218) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
+        if (x < 110 && y < 255) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
         let anchor = if x > frame.w - 124 { x - 116 } else { x + 11 }
+        if weather && i == selected && x > 180 {
+            for system in world.civil.sky.systems {
+                if system.kind == .Hurricane && system.target == selected {
+                    let pin = cam.place(system.eye(world.places, world.phase))
+                    if pin.x >= x { anchor = x - 22 - (world.place_name(i).len().to_f64() * 6.65 + 17.0).to_i64() }
+                }
+            }
+        }
         if label_fits(labels, anchor, y) {
             labels.push(MapLabel { id: i, x: anchor, y })
         }

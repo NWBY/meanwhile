@@ -31,6 +31,7 @@ priv fn cyclone(a: Atmosphere, sites: Vec<Place>, month: u64) -> Option<System> 
 }
 
 priv fn Society.issue(mut c: Society, system: System) {
+    c.sky.events[hazard_slot(system.kind)] += 1
     if system.kind == .Hurricane || system.kind == .Tsunami {
         c.news.push(Story { when_month: c.month, topic: .Alert, at: system.target,
             other: system.born, amount: system.strength, cause: system.kind })
@@ -65,6 +66,12 @@ pub fn Society.begin_weather(mut c: Society, places: Vec<Place>) {
     c.sky.circulate(c.month, c.discoveries)
     if cyclone(c.sky, places, c.month) is .Some(storm) { c.issue(storm) }
     storm_rain(mut c.sky, places)
+    for p in places {
+        if p.coastal && c.sky.field[air_index(p.cell)].heat <= -4 {
+            c.nations[p.country].frozen += 1
+            c.sky.icebound += 1
+        }
+    }
 }
 
 // Choose affected terrain first. A cold or wet forest cannot ignite and
@@ -94,7 +101,6 @@ priv fn originate(mut c: Society, sites: Vec<Place>, kind: Hazard, seed: i32) {
         if kind == .Fire {
             c.sky.field[ix].fire = 3
             c.sky.field[ix].scar = 48
-            c.sky.burning += 1
         }
         if kind == .Eruption || kind == .Impact {
             c.sky.field[ix].ash = 100
@@ -167,8 +173,9 @@ pub fn Society.strike(mut c: Society, id: u64, storm: System, force: i64) {
     c.towns[id].jobs -= jobs
     c.towns[id].disruption = std.num.max(c.towns[id].disruption, pct)
     c.towns[id].cause = storm.kind
+    c.towns[id].featured = id == storm.target
     c.sky.damage += loss
-    c.news.push(Story { when_month: c.month, topic: .Strike, at: id, other: storm.born, cause: storm.kind, amount: loss })
+    c.news.push(Story { when_month: c.month, topic: .Strike, at: id, featured: id == storm.target, other: storm.born, cause: storm.kind, amount: loss })
 }
 
 // Distance is measured on the sphere so paths cross the date line cleanly.
@@ -217,6 +224,9 @@ pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
     c.sky.circulate(c.month, c.discoveries)
     systems(mut c, sites)
     storm_rain(mut c.sky, sites)
+    for i in 0..c.sky.field.len() {
+        if c.sky.field[i].fire > 0 { c.sky.flames.push(i) }
+    }
     let rain = Vec.filled<i64>(STATES, 0)
     let count = Vec.filled<i64>(STATES, 0)
     c.sky.icebound = 0
@@ -244,7 +254,7 @@ pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
             let done = repair(mut c.towns[i], tech)
             c.sky.rebuilt += left - c.towns[i].repairs
             if done {
-                c.news.push(Story { when_month: c.month, topic: .Rebuilt, at: i, cause: c.towns[i].cause,
+                c.news.push(Story { when_month: c.month, topic: .Rebuilt, at: i, featured: c.towns[i].featured, cause: c.towns[i].cause,
                     amount: (c.month - c.towns[i].since).to_i64() })
             }
         }
@@ -262,7 +272,7 @@ pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
         let dry = if moisture < 30 { c.nations[j].dry_months + 1 } else { 0i64 }
         c.nations[j].dry_months = dry
         if old > 0 {
-            c.nations[j].drought = if moisture > 60 && old <= 3 { 0 } else { old - 1 }
+            c.nations[j].drought = if moisture >= 47 && old <= 3 { 0 } else { std.num.max(1, old - 1) }
             if c.nations[j].drought == 0 { c.record(.Rain, j, j, 0) }
         } else if dry >= 2 {
             c.nations[j].drought = 4 + (30 - moisture) / 6
@@ -274,4 +284,25 @@ pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
         let storm = c.sky.systems[index]
         landfall(mut c, sites, storm)
     }
+}
+
+test "tsunami warnings precede coastal damage and rebuilding restores lost jobs and housing" {
+    let cell = (MAP_H / 2) * MAP_W
+    let p = Place { cell, pos: point_at(cell), people: 10000, country: 0, coastal: true }
+    let sites: Vec<Place> = [p, Place { coastal: false, ..p }]
+    let town = Community { people: 10000, jobs: 9000, housing: 12000, farmland: 8000, city: false, high: 10000, last_mark: 10000 }
+    let c = Society { towns: [town.clone(), move town] }
+    let wave = System { kind: .Tsunami, origin: cell, length: 2, born: 0, target: 0, strength: 90 }
+    landfall(mut c, sites, wave)
+    assert c.news.is_empty() && c.towns[0].housing == 12000
+    wave.age = 1
+    landfall(mut c, sites, wave)
+    assert c.news.len() == 1 && c.towns[0].repairs > 0 && c.towns[0].jobs < 9000
+    assert c.towns[1].housing == 12000 && c.towns[1].repairs == 0
+    let finishes = 0u64
+    for _ in 0..60u64 {
+        if repair(mut c.towns[0], 0) { finishes += 1 }
+    }
+    assert finishes == 1 && c.towns[0].jobs == 9000 && c.towns[0].housing == 12000
+    assert c.towns[0].repairs == 0 && c.towns[0].workplaces == 0
 }

@@ -115,6 +115,7 @@ pub struct Ray {
 /// Changing longitude only offsets texture addresses. Rebuild this lookup when
 /// the viewport, zoom or latitude changes, keeping the idle orbit inexpensive.
 pub struct Sky {
+    patch: Vec<u8>
     background: Canvas
     rays: Vec<Ray> = []
     longitude: f64 = 100.0
@@ -127,7 +128,7 @@ pub struct Sky {
     radius: f64 = 0.0
 }
 
-pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
+pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1), patch: cyclone_patch() } }
 
 priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
     if sky.radius == cam.radius && sky.tilt == tilt &&
@@ -204,15 +205,18 @@ priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: b
 
 pub fn solar(time: f64) -> GlobePoint { GlobePoint.at(-1.10 - time * 0.004, 0.33) }
 
-priv fn wind(time: f64) -> f64 { (time * 0.65).rem_euclid(MAP_W.to_f64()) }
-
 pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
     let row = place.cell / MAP_W * MAP_W
-    let shift = wind(time)
+    let row_wx = place.cell / (MAP_W * 16)
+    let delta = w.wind_shift(time)
+    let shift = if w.civil.sky.field.is_empty() || (row_wx >= 21 && row_wx < 43) { delta } else { MAP_W.to_f64() - delta }
     let u = place.cell % MAP_W + shift.to_u64()
     let a = w.tiles[row + u % MAP_W].cloud.to_f64()
     let b = w.tiles[row + (u + 1) % MAP_W].cloud.to_f64()
-    ((a + (b - a) * (shift - shift.to_u64().to_f64())) * 100.0 / 255.0).round().to_u64()
+    let detail = (a + (b - a) * (shift - shift.to_u64().to_f64())) / 255.0
+    if w.civil.sky.veil.is_empty() { return (detail * 100.0).round().to_u64() }
+    let ix = (place.cell / MAP_W / 4) * (MAP_W / 4) + place.cell % MAP_W / 4
+    (textured_cloud(detail, w.civil.sky.veil[ix].cloud) * 100.0).round().to_u64()
 }
 
 pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
@@ -223,7 +227,8 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     let light = GlobePoint { x: cam.right.dot(star), y: cam.up.dot(star), z: cam.eye.dot(star) }
     let divisor = 1.0 / std.f64.sqrt(2.0 + 2.0 * std.num.max(-0.9999, light.z))
     let shift = ((o.lon / (2.0 * PI)).rem_euclid(1.0) * MAP_W.to_f64()).to_f32()
-    let winds = wind(time).to_f32()
+    let winds = w.wind_shift(time).to_f32()
+    let atmosphere = !w.civil.sky.veil.is_empty()
     let live = !w.civil.towns.is_empty()
     let district = w.places[selected].country
     let owner = if live { w.civil.nations[district].ruler } else { district }
@@ -271,12 +276,29 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             let gain = if live { sky.brightness[if a.lights > b.lights { a.site.to_u64() } else { b.site.to_u64() }].to_f64() / 256.0 } else { 1.0 }
             tile.lights = std.num.min(255.0, lights * gain).to_u8()
         }
-        let motion = at + winds
+        let row_wx = row / (MAP_W * 16)
+        let motion = if atmosphere && (row_wx < 21 || row_wx >= 43) { at + MAP_W.to_f32() - winds } else { at + winds }
         let west = motion.to_u64()
         let f = (motion - west.to_f32()).to_f64()
         let low = w.tiles[row + west % MAP_W].cloud.to_f64()
         let high = w.tiles[row + (west + 1) % MAP_W].cloud.to_f64()
         let cloud = (low + (high - low) * f) / 255.0
+        if atmosphere {
+            let wx = (row / (MAP_W * 4)) * (MAP_W / 4) + x.to_u64() % MAP_W / 4
+            let local = w.civil.sky.veil[wx]
+            cloud = textured_cloud(cloud, local.cloud)
+            if local.ice > 0 {
+                let cap = if tile.nation == 0 { 0.0033f64 } else { 0.0043f64 }
+                tile.colour = blend(tile.colour.to_u64(), 0xd9f0fa, local.ice.to_f64() * cap).to_u32()
+            }
+            if local.ash > 0 {
+                tile.colour = blend(tile.colour.to_u64(), 0x574a48, local.ash.to_f64() / 105.0).to_u32()
+                cloud *= 1.0 - local.ash.to_f64() / 125.0
+            }
+            if tile.nation > 0 && local.charred > 0 {
+                tile.colour = blend(tile.colour.to_u64(), 0x49291e, local.charred.to_f64() / 60.0).to_u32()
+            }
+        }
         let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
             (sunlight + p.z) * divisor, o.political, owner)
         let i = ray.pixel.to_u64()
@@ -285,4 +307,5 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         sky.background.data[i + 2] = (rgb & 255).to_u8()
     }
     map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
+    if atmosphere { weather_art(mut map, cam, sky.patch, w, time) }
 }

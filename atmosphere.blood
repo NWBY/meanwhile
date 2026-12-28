@@ -86,19 +86,21 @@ pub fn System.eye(s: System, sites: Vec<Place>, phase: f64) -> GlobePoint {
 }
 
 pub struct Atmosphere {
+    veil: Vec<Veil> = []
     field: Vec<Air> = []
     systems: Vec<System> = []
     anomaly: i64 = 0
     haze: i64 = 0
     icebound: i64 = 0
-    burning: i64 = 0
+    events: Vec<u64> = []
+    flames: Vec<u64> = []
     damage: i64 = 0
     rebuilt: i64 = 0
     starts: u64 = 0
 }
 
 pub fn Atmosphere.new(month: u64) -> Atmosphere {
-    let a = Atmosphere { starts: month }
+    let a = Atmosphere { starts: month, events: Vec.filled<u64>(8, 0) }
     let earth = noise.Noise { seed: 729 }
     let cover = noise.Noise { seed: 273 }
     for i in 0..WX * WY {
@@ -124,7 +126,7 @@ pub fn Atmosphere.circulate(mut a: Atmosphere, month: u64, industry: u64) {
     let cycle = season[(month / 72 + 3) % 12] / 9
     a.haze = a.haze * 94 / 100
     a.anomaly = std.num.min(39, era * 3) + cycle + industry.to_i64() / 40 - a.haze
-    a.burning = 0
+    a.flames.clear()
     let next = a.field.clone()
     for y in 0..WY {
         let side = y.to_i64() * 2 - 63
@@ -150,7 +152,6 @@ pub fn Atmosphere.circulate(mut a: Atmosphere, month: u64, industry: u64) {
             if rain >= 45 { burning = 0 }
             let spread = old.forest && old.scar == 0 && ground < 42 && heat >= 16 && rain < 45 && incoming.fire > 0
             if spread { burning = 2 }
-            if burning > 0 { a.burning += 1 }
             next[i] = Air { heat: heat.to_i32(), humidity: wet, rain, cloud, soil: ground, gust,
                 snow: std.num.clamp(old.snow - melt + (if heat <= 0 { rain } else { 0 }), 0, 180),
                 fire: burning, spread, scar: if burning > 0 { 48 } else { std.num.max(0, old.scar - 1) },
@@ -158,4 +159,34 @@ pub fn Atmosphere.circulate(mut a: Atmosphere, month: u64, industry: u64) {
         }
     }
     a.field = move next
+}
+
+pub fn hazard_slot(kind: Hazard) -> u64 {
+    match kind {
+        .Hurricane => 0
+        .Thunder => 1
+        .Blizzard => 2
+        .Fire => 3
+        .Eruption => 4
+        .Quake => 5
+        .Tsunami => 6
+        .Impact => 7
+    }
+}
+
+test "fire and ash travel downwind across the date line, leaving a scar" {
+    let forest = Air { sea: false, forest: true, high: false, soil: 0, humidity: 6 }
+    let a = Atmosphere { field: Vec.filled<Air>(WX * WY, forest) }
+    let origin = WX * (WY / 2)
+    let next = origin + WX - 1
+    assert downwind(origin, 1) == next && downwind(next, -1) == origin
+    assert downwind(2 * WX - 1, 1) == WX
+    a.field[origin].fire = 2
+    a.field[origin].ash = 100
+    a.circulate(1, 0)
+    assert a.field[next].spread && a.field[next].fire > 0
+    assert a.field[next].ash > a.field[origin].ash
+    a.circulate(2, 0)
+    a.circulate(3, 0)
+    assert a.field[next].fire == 0 && a.field[next].scar > 0
 }

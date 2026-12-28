@@ -114,11 +114,27 @@ pub struct Edition {
     away: u64 = 0
     live_month: u64
     chart_error: bool = false
+    previous: u64 = 0
+    pack_us: u64 = 0
     compute_us: u64 = 0
     save_us: u64 = 0
 }
 
-priv fn publish(outbox: std.sync.Channel<Edition>, move edition: Edition) {
+// Normal updates carry just the new stories. An explicit seek always
+// replaces the complete timeline, since the reader can move in either direction.
+pub fn Society.adopt(mut shown: Society, move report: Edition) {
+    if report.previous > 0 {
+        let news = std.mem.replace(mut shown.news, [])
+        news.append_move(move report.civil.news)
+        report.civil.news = move news
+    }
+    shown = move report.civil
+}
+
+priv fn publish(outbox: std.sync.Channel<Edition>, move edition: Edition, start: u64) needs { std.sys.Clock } {
+    edition.civil.sky.bake()
+    if edition.previous == 0 { edition.civil.news.reserve(4096) }
+    edition.pack_us = (std.sys.Clock.now() - start) / 1000
     let _ = outbox.send(move edition)
 }
 
@@ -132,7 +148,8 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let away = j.away(wall_ms())
     let c = j.replay(places, j.through)
     let failed = invalid || !write_history(mut j, path)
-    publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through })
+    let initial = std.sys.Clock.now()
+    publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
     let past = false
     let charts_failed = false
     loop {
@@ -141,9 +158,10 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if job.seek is .Some(month) {
             past = true
             let edition = j.replay(places, std.num.min(month, j.through))
-            publish(outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through })
+            publish(outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through }, start)
             continue
         }
+        let previous = if job.live || job.months > 12 { 0u64 } else { c.news.len() }
         if job.live { past = false }
         if job.clock { j.partial = job.partial; j.paused = job.paused }
         if job.charts > 0 && !path.is_empty() {
@@ -160,8 +178,12 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if !job.live { failed = invalid || !write_history(mut j, path) }
         let saved = std.sys.Clock.now()
         if !past && (job.months > 0 || job.station < SETTLEMENTS || job.live || failed) {
-            publish(outbox, Edition { civil: c.clone(), failed, chart_error: charts_failed, paused: j.paused, partial: j.partial, live_month: j.through,
-                compute_us: (ready - start) / 1000, save_us: (saved - ready) / 1000 })
+            let archive = std.mem.replace(mut c.news, [])
+            let snapshot = c.clone()
+            snapshot.news = archive.slice(previous, archive.len())
+            c.news = move archive
+            publish(outbox, Edition { civil: move snapshot, previous, failed, chart_error: charts_failed, paused: j.paused, partial: j.partial, live_month: j.through,
+                compute_us: (ready - start) / 1000, save_us: (saved - ready) / 1000 }, saved)
         }
     }
 }
@@ -195,13 +217,25 @@ test "journal replays contributions at their original month and excludes future 
     past.survey(sites, 72)
     assert past.population == now.population && past.traded == now.traded
     assert past.news.len() == now.news.len() && past.balanced(sites)
+    let upgrade = Journal { through: 6, weather_from: 4 }
+    let before = upgrade.replay(sites, 3)
+    let legacy = Society.settle(sites)
+    for _ in 0..3u64 { legacy.advance(sites) }
+    assert before.sky.field.is_empty() && legacy.population == before.population
+    legacy.advance(sites)
+    let edge = upgrade.replay(sites, 4)
+    assert !edge.sky.field.is_empty() && legacy.population == edge.population
+    edge.advance(sites)
+    edge.advance(sites)
+    let resumed = upgrade.replay(sites, 6)
+    assert resumed.population == edge.population && resumed.sky.damage == edge.sky.damage
 }
 
 test "the worker replays past editions without rewinding the saved world" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.new_in("/tmp", "orra")?
         defer dir.close_quiet()
-        let path = dir.join("orra-v1.json")?
+        let path = dir.join("orra-v2.json")?
         let sites: Vec<Place> = []
         for i in 0..SETTLEMENTS {
             sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
@@ -226,7 +260,11 @@ test "the worker replays past editions without rewinding the saved world" {
         let historic = outbox.recv()?
         let current = outbox.recv()?
         assert first.civil.month == 0 && running.civil.month == 5
+        let shown = move first.civil
+        shown.adopt(move running)
         assert surveyed.civil.stations == 1 && !surveyed.chart_error
+        shown.adopt(move surveyed)
+        assert shown.news.len() == current.civil.news.len() && shown.news[shown.news.len() - 1].topic == .Station
         assert historic.civil.month == 3 && historic.civil.stations == 0
         assert current.civil.month == 5 && !current.failed && current.paused
         assert std.sys.Fs.read_text(dir.join("reef-v1")?)? == "1"

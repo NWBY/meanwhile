@@ -83,6 +83,7 @@ pub fn front_page(c: Society) -> u64 {
         i -= 1
         let h = c.news[i]
         if h.when_month < c.month { break }
+        if !h.featured { continue }
         let weight = match h.topic {
             .Alert | .Strike | .Rebuilt => if h.cause == .Hurricane || h.cause == .Impact { 16i64 } else { 9i64 }
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
@@ -108,7 +109,7 @@ pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
             let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             if !direct && !regional && story.topic != .Census { continue }
-        } else if story.topic is .Growth | .Decline { continue }
+        } else if !story.featured || story.topic is .Growth | .Decline { continue }
         items.push(i)
     }
     move items
@@ -194,7 +195,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
     line(mut v, "divider")
-    v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   ${g.drought} MONTHS LEFT" } else { "NATIONAL ECONOMY" }, h)
+    v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
     detail(mut v, "research", "Technology", invention(g.tech))
     detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports))
     if height >= 600.0 {
