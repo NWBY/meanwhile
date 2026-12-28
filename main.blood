@@ -19,16 +19,16 @@ pub fn main() -> u8 {
             if Provider.parse(args[1]) is .Some(p) { return setup(p, args[0] == "connect") }
         }
         provide { ui.WindowHost } {
-            if args.len() == 2 && args[0] == "--preview" {
-                return if preview(args[1]) { 0 } else { 1 }
+            if args.len() == 2 && (args[0] == "--preview" || args[0] == "--preview-borders" || args[0] == "--preview-harbour") {
+                return if preview(args[1], args[0]) { 0 } else { 1 }
             }
             if args.is_empty() || (args.len() == 1 && args[0] == "--demo") {
                 return desktop(harbour_home(), !args.is_empty()) ?? {
-                    std.sys.Stdio.eprintln("Could not open the local harbour. Check MEANWHILE_HOME.")
+                    std.sys.Stdio.eprintln("Could not open Meanwhile. Check MEANWHILE_HOME.")
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-borders FILE | --preview-harbour FILE | --hook claude|codex]")
             2
         }
     }

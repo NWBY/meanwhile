@@ -26,7 +26,6 @@ pub fn Orbit.magnify(mut o: Orbit, factor: f64) {
     if o.zoom > 1.12 { o.spin = false }
 }
 
-@derive(Copy)
 pub struct Camera {
     right: GlobePoint, up: GlobePoint, eye: GlobePoint,
     radius: f64, cx: f64, cy: f64

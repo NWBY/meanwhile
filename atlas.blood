@@ -1,0 +1,187 @@
+namespace meanwhile
+
+pub const PANEL: f32 = 284.0
+pub const CHROME: f32 = 190.0
+
+priv fn globe_input(move e: ui.InputEvent) -> ui.Reply<Action> {
+    let x = e.x.to_f64()
+    let y = e.y.to_f64()
+    match e.kind {
+        .Down { .. } => .Send(.Press { x, y })
+        .Move => .Send(.Drag { x, y })
+        .Up { .. } => .Send(.Release { x, y })
+        .Cancel => .Send(.Drop)
+        .Wheel { dy, precise, .. } => {
+            let delta = if precise { 0.005 } else { 0.035 }
+            .Send(.Zoom(std.f64.exp(std.num.clamp(-dy.to_f64() * delta, -0.46, 0.46))))
+        }
+        _ => .Pass
+    }
+}
+
+priv fn label_name(s: Desk, label: MapLabel) -> str {
+    if s.orbit.political && label.id < STATES { return std.text.ascii_upper_str(country_name(label.id)) }
+    s.world.place_name(label.id)
+}
+
+priv fn label_width(s: Desk, label: MapLabel) -> f32 {
+    label_name(s, label).len().to_f32() * 6.65 + 17.0
+}
+
+priv fn globe_labels(s: Desk, mut v: ui.View<Action>) {
+    for label in s.labels {
+        let selected = label.id == s.selected
+        let text = label_name(s, label)
+        let x = label.x.to_f32()
+        let y = label.y.to_f32() - 11.0
+        let width = label_width(s, label)
+        let _ = v.paint_rect(ui.PaintRect {
+            at: ui.Rect { x, y, w: width, h: 22.0 },
+            fill: if selected { tint(0xa3f2d7) } else { ui.Color.srgb(4, 13, 24, 0.79) }, radius: 4.0
+        })
+        let _ = v.paint_text(text, ui.PaintText {
+            at: ui.Rect { x: x + 1.0, y, w: width - 2.0, h: 22.0 },
+            color: tint(if selected { 0x0b2630 } else { 0xf4f8fc }),
+            font: ui.Font { size_pt: 12.0, align: .Center }
+        })
+    }
+}
+
+priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
+    let bounds = ui.Box { w: .Fixed(w), h: .Fixed(h) }
+    v.stack("map", bounds) { mut v =>
+        v.image("planet", ui.Size { w, h }, s.scene)
+        v.describe_image("Orra from orbit. Drag to turn the planet, scroll to zoom, click to select.")
+        v.col("markers", bounds) { mut v => globe_labels(s, mut v) }
+        v.on_input(globe_input)
+        v.col("controls", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets.xy(16.0, 16.0), gap: 6.0 }) { mut v =>
+            control(mut v, "in", "+", .Zoom(1.5), false)
+            control(mut v, "out", "−", .Zoom(1.0 / 1.5), false)
+            control(mut v, "reset", "Orbit", .Reset, false)
+        }
+    }
+}
+
+priv fn detail(mut v: ui.View<Action>, key: str, left: str, right: str) {
+    let muted = v.style(lettering(0x96aebd, 13.0, 0.0))
+    let bright = v.style(lettering(0xe6f0f5, 14.0, 0.0))
+    v.row(key, ui.Box { align: .Center }) { mut v =>
+        v.text("label", left, muted)
+        v.space()
+        v.text("value", right, bright)
+    }
+}
+
+priv fn line(mut v: ui.View<Action>, key: str) {
+    let fine = v.style(ui.Style { bg: .Some(tint(0x273848)) })
+    v.rect(key, ui.Box { h: .Fixed(1.0), style: fine })
+}
+
+priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
+    let place = s.world.places[id]
+    let ink = v.style(lettering(0xbeebf0, 14.0, 0.0))
+    let secondary = v.style(lettering(0x99aebe, 12.0, 0.0))
+    let style = v.style(ui.Style { hover_bg: .Some(tint(0x24394b)), radius: 4.0 })
+    v.row_ix(id, ui.Box { style, align: .Center, h: .Fixed(25.0) }) { mut v =>
+        let directory = s.listing == "Countries"
+        let name = if directory { country_name(place.country) } else { s.world.place_name(id) }
+        let hint = if directory { s.world.place_name(id) }
+            else if !s.query.is_empty() { country_name(place.country) }
+            else { place_kind(id, place.coastal) }
+        v.text("name", name, ink)
+        v.space()
+        v.text("nation", hint, secondary)
+    }
+    v.on_click(.Locate(id))
+}
+
+priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let header = v.style(lettering(0x85dfcb, 11.0, 1.25))
+    let title = v.style(lettering(0xf2f6f2, 24.0, 0.0))
+    let normal = v.style(lettering(0xb2c4d1, 13.0, 0.0))
+    let field = v.style(ui.Style { bg: .Some(tint(0x1c3143)), radius: 6.0, pad: ui.Insets.xy(10.0, 7.0), ..lettering(0xe2edf1, 14.0, 0.0) })
+    let bg = v.style(ui.Style { bg: .Some(tint(0x101d2b)) })
+    let w = s.world
+    let place = w.places[s.selected]
+    let nation = w.countries[place.country]
+    let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
+    v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets.xy(18.0, 16.0), gap, style: bg }) { mut v =>
+        v.row("index", ui.Box { align: .Center }) { mut v =>
+            v.text("heading", "ATLAS   /   ORRA", header)
+            v.space()
+            control(mut v, "countries", "Countries", .Directory, s.listing == "Countries")
+        }
+        v.field("finder", "Find a country, city or town", s.query, ui.FieldSpec { style: field }, |move text| .Query(move text))
+        if !s.listing.is_empty() || !s.query.trim().is_empty() {
+            let total = s.results.len()
+            v.row("results", ui.Box { align: .Center }) { mut v =>
+                let heading = if s.listing.is_empty() { "$total results" } else { "${s.listing}   /   $total" }
+                v.text("count", heading, normal)
+                v.space()
+                control(mut v, "clear", "Back", .Query(""), false)
+            }
+            let limit = ((height - 218.0) / (gap + 25.0)).to_u64()
+            let start = if s.offset >= total { 0u64 } else { s.offset }
+            let end = std.num.min(total, start + limit)
+            if total == 0 { v.text("empty", "Try a shorter name or prefix.", normal) }
+            for i in start..end { place_row(s, mut v, s.results[i]) }
+            if total > limit {
+                v.space()
+                v.row("pages", ui.Box { align: .Center }) { mut v =>
+                    if start > 0 {
+                        control(mut v, "prev", "Prev", .Page(std.num.max(start, limit) - limit), false)
+                    }
+                    v.space()
+                    v.text("range", "${start + 1} – $end", normal)
+                    v.space()
+                    if end < total { control(mut v, "next", "Next", .Page(end), false) }
+                }
+            }
+        } else {
+            v.text("city", w.place_name(s.selected), title)
+            let kind = place_kind(s.selected, place.coastal)
+            let country = country_name(place.country)
+            v.text("location", "$kind   /   $country", normal)
+            detail(mut v, "pop", "Population", grouped(place.people))
+            let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }
+            detail(mut v, "clock", "Local time", "${clock_text(place, s.time)}   $light")
+            v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
+                control(mut v, "locate", "Focus", .Locate(s.selected), false)
+                if s.selected == w.home {
+                    control(mut v, "enter", "Visit harbour", .Harbour, true)
+                } else {
+                    control(mut v, "capital", "Capital", .Locate(place.country), false)
+                }
+            }
+            line(mut v, "one")
+            v.row("country", ui.Box { align: .Center }) { mut v =>
+                v.text("name", std.text.ascii_upper_str(country), header)
+                v.space()
+                control(mut v, "browse", "All places", .Residents, false)
+            }
+            detail(mut v, "population", "Residents", grouped(nation.people))
+            detail(mut v, "towns", "Cities   /   Towns", "${nation.cities}   /   ${nation.places.len() - nation.cities}")
+            if height >= 622.0 {
+                let list_size = if height >= 680.0 { 3u64 } else { 2u64 }
+                let rows: u64 = 0
+                for id in nation.places {
+                    if id == s.selected { continue }
+                    place_row(s, mut v, id)
+                    rows += 1
+                    if rows >= list_size { break }
+                }
+            }
+            v.space()
+            if height >= 552.0 {
+                line(mut v, "two")
+                let flight = w.flight(s.route, s.time)
+                v.text("air", "IN FLIGHT    /    MW ${100 + s.route}", header)
+                v.text("flight", "${w.place_name(flight.origin)}  →  ${w.place_name(flight.destination)}", normal)
+                v.row("routes", ui.Box { gap: 8.0 }) { mut v =>
+                    control(mut v, "dest", "Destination", .Locate(flight.destination), false)
+                    control(mut v, "next", "Next flight", .Flight, false)
+                }
+            }
+        }
+    }
+}
