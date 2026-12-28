@@ -17,12 +17,29 @@ Open `build/Meanwhile.app` on a Mac with a local build. The planet takes a few s
 
 ![The political map around the port of Greyhaven in Faran.](docs/atlas.png)
 
+## Follow a storm
+
+Choose **Weather** on the left of the globe. Click a storm in the list or click its eye. The view frames the storm and its destination. The orange dashes show the forecast track. Click land to inspect a nearby settlement's temperature, wind, precipitation and cloud cover.
+
+On a fresh Orra, **Hurricane Alba** forms in January 1842 over 34°C water. It reaches **Koresport** in May, about 80 seconds after the world starts at 1× speed. Leave the panel open at landfall to see how much housing the town must restore. **Local history** shows the warning, damage and eventual completion of repairs. You can revisit the same months in the Chronicle.
+
+![Hurricane Alba approaching Koresport in February 1842, with a forecast track and other active systems.](docs/weather.png)
+
+The atmosphere updates once per simulated month on a 128 × 64 grid. The renderer moves storms and clouds between updates. This is a stylised climate model. A hurricane takes four simulated months to cross the ocean so there is time to follow it. The global temperature anomaly reflects long-term warming, technological development, climate cycles and temporary cooling after eruptions or impacts.
+
+- Warm, humid oceans can produce hurricanes. Thunderstorms bring lightning, and blizzards form in snowy, windy regions. When a country's last port freezes, its grain shipments stop until a thaw.
+- Dry forests can ignite. Wind spreads fire, rain can extinguish it and burn scars reduce harvests. Soil moisture, snow, heat and ash also affect food production.
+- Eruptions send ash downwind. Strong coastal earthquakes can trigger tsunami warnings a month before the wave damages coastal settlements. Rare asteroid impacts damage a much wider area.
+- Settlements lose housing and jobs according to their distance from the event. Savings and technology speed up reconstruction. World news highlights the main location while each affected settlement keeps its own record.
+
+[See Koresport ten months after landfall.](docs/recovery.png)
+
 ## Watch civilisation evolve
 
 - The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×** and **20×**. Speed returns to 1× on launch. **Pause** also stops offline progress.
 - Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
 - **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
-- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Survey events still reach the live world. The archive reconstructs civilisation, while the sky, flights and vessel animations use a separate ambient clock.
+- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Survey events still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
 
 ![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
 
@@ -34,11 +51,13 @@ Households move towards open jobs and housing. The simulation reserves places be
 
 Governments respond to food shortages, trade and research. Wars interrupt trade and disrupt harvests. Occupation changes control of a whole district and recovery can restore independence. The 128 original districts keep their names and census records. The model uses aggregate decisions, fixed initial geography and deterministic weather. It does not model individual people or armies.
 
-![Greyhaven's economy during a drought, with the surrounding road network.](docs/economy.png)
+![Greyhaven's economy and the surrounding road network.](docs/economy.png)
 
 ### Saves and offline time
 
-The app writes a versioned journal to `~/.meanwhile/orra-v1.json` using atomic replacement. It contains the calendar, pause state, last save time and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+The app writes a versioned journal to `~/.meanwhile/orra-v2.json` using atomic replacement. It contains the calendar, pause state, last save time, the month when weather begins and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+
+On the first launch with an existing `orra-v1.json`, the app copies its progress into the new journal and leaves the original file intact. The earlier months use the original simulation rules. The Weather panel shows conditions from the date of the upgrade.
 
 While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
 
@@ -131,6 +150,8 @@ build/meanwhile --preview-borders build/atlas.png
 build/meanwhile --preview-harbour build/greyhaven.png
 build/meanwhile --preview-chronicle build/chronicle.png
 build/meanwhile --preview-economy build/economy.png
+build/meanwhile --preview-weather build/weather.png
+build/meanwhile --preview-recovery build/recovery.png
 ```
 
 The postcard contains the harbour alone. The previews use Blood's native offscreen renderer and include the app controls. None of these commands install hooks.
@@ -144,7 +165,7 @@ build/meanwhile --simulate 100
 build/meanwhile --benchmark
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It checks the population equation every month and reconciles national totals, imports and exports at least every decade. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It counts events, settlement strikes and completed repairs. It checks the population equation every month and reconciles national totals, imports and exports at least every decade. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -157,6 +178,8 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `atlas.blood` | Globe controls, directory and inspection panel |
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
 | `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
+| `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
+| `weather_art.blood`, `weather_panel.blood` | Cloud cover, smoke, snow, storm effects and tracking controls |
 | `benchmark.blood` | Performance and century checks |
 | `fleet.blood` | Ship identity, voyage transitions and survey progress |
 | `hooks.blood`, `settings.blood` | Local event transport and reversible configuration |

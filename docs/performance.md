@@ -13,30 +13,48 @@ app=build/Meanwhile.app/Contents/MacOS/meanwhile
 
 The CLI simulation starts from the original geography without any player or agent inputs. The world generator runs before the simulation timer starts. The century run checks the population equation every month, then reconciles each country's census and global trade totals every decade.
 
-## How much time does the window spend on a new census?
+## Following a hurricane
 
-The simulation worker owns the calendar, research journal, trade and population model. It sends a completed snapshot to the window. The window checks for available results without waiting. A separate snapshot is used for past dates so exploration cannot overwrite live history.
+On a fresh Orra, the benchmark opens the Weather panel and frames Hurricane Alba. It animates the eye, cloud field, forecast track and planetary lighting through the first month. After ten warm-up frames the 120 remaining frames took **6.98 ms at the median**, 16.59 ms at p95 and 17.87 ms at worst. This measures offscreen rendering with the month already loaded.
 
-The frame benchmark first generates Orra and advances the worker by 1,200 months. It alternates ten frames without commands and ten frames requesting a full month plus an atomic save on every frame. The first 20 frames in each camera mode warm the renderer. It then measures 120 frames per condition. The worker uses a temporary directory. At normal speed, one month passes every 20 seconds.
+## Stress test with a century of history
+
+The worker handles the weather, economy, journal and replay. Once a month it prepares a new snapshot with the weather texture and the new Chronicle entries. The window polls for a result without waiting. Seeking to another date replaces the entire archive.
+
+The benchmark advances the worker by 1,200 months, then alternates ten frames without commands and ten frames requesting a simulated month plus an atomic save on every frame. It discards 20 warm-up frames per camera mode and measures 120 frames per condition. Jobs can spill into the following frames. The benchmark writes to a temporary directory. During regular playback at 1×, one month passes every 20 seconds.
 
 | Native 1,180 × 830 offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rotating globe | 12.50 ms | 13.22 ms | 17.66 ms | 18.70 ms | 24.45 ms |
-| Atlas panning at 4.2× | 17.68 ms | 18.06 ms | 28.11 ms | 28.87 ms | 38.12 ms |
-| Stationary atlas at 4.2× | 4.26 ms | 4.64 ms | 14.29 ms | 14.90 ms | 16.56 ms |
+| Rotating globe | 19.20 ms | 20.18 ms | 28.47 ms | 29.71 ms | 32.07 ms |
+| Atlas panning at 4.2× | 17.98 ms | 18.86 ms | 28.95 ms | 28.66 ms | 30.85 ms |
+| Stationary atlas at 4.2× | 4.56 ms | 6.01 ms | 14.29 ms | 16.22 ms | 18.71 ms |
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Worker simulation step | 390 | 608 µs | 765 µs | 867 µs | 1,351 µs |
-| Atomic journal write | 390 | 330 µs | 491 µs | 596 µs | 729 µs |
-| Window snapshot adoption | 389 | 4 µs | 9 µs | 61 µs | 74 µs |
+| Worker simulation step | 390 | 1,067 µs | 1,265 µs | 1,387 µs | 1,448 µs |
+| Atomic journal write | 390 | 326 µs | 472 µs | 565 µs | 701 µs |
+| Worker snapshot and weather texture | 390 | 1,598 µs | 1,790 µs | 1,941 µs | 3,038 µs |
+| Window snapshot adoption | 389 | 6 µs | 11 µs | 14 µs | 16 µs |
 
-Snapshot adoption times the swap and lead-story selection after the channel yields a result. One worker result arrived after the last timed frame. Its computation and save are included in the worker rows. The frame numbers include the native offscreen draw, image upload and any completed update handled during the frame. A worker job can finish during a subsequent frame. The test excludes the desktop's intentional pacing waits, display refresh, interactive window resizing and ordinary OS input latency.
+Window adoption includes the snapshot swap, Chronicle append and lead-story selection after the channel delivers a result. The last worker job finished after the final timed frame. Frame times also include image upload and offscreen presentation. The benchmark excludes intentional waits between frames, display refresh, resizing, changes of camera tilt and OS input latency. An open Chronicle can also incur time filtering its list.
 
-The first renderer baseline measured 19.0 ms median in orbit and 36.2 ms while panning. The renderer now skips unnecessary night shading in daylight and refreshes a stationary map one strip at a time. Camera changes refresh the complete view. The initial baseline and later runs took place under different loads. One earlier stress run recorded a 470 ms maximum on the moving atlas. The source of that outlier was not isolated. The packaged run above did not reproduce it. Repeat the comparison before attributing any individual frame spike to simulation.
+Rendering dominates the frame time. At high magnification, the renderer can interpolate alternate horizontal pixels when a source texel covers at least two pixels everywhere in the view. Effects and labels still draw at native resolution. In an earlier run before that optimisation the moving atlas took 30.59 ms at the median under stress. The improvement varies with zoom and latitude. A stationary view spreads lighting and cloud refreshes over ten frames. Camera changes repaint the full view.
 
 ## What happened over a century?
 
-The packaged run took 2.71 seconds for initial generation and 622 ms for the worker's 100-year catch-up. The separate headless century took 605 ms, including the census checks. It reached January 1942 with 3,792,663,414 residents, 4,781 cities and 122 abandoned sites. There were seven annexations and seven returns to independence, with 57,924 recorded events in total.
+World generation took 2.56 seconds. The worker caught up on 100 years in 1.06 seconds. The headless century took 1.34 seconds including census checks. In January 1942 Orra had 3,239,007,586 residents, 4,320 cities and 312 abandoned sites. The Chronicle held 137,146 entries, including 29,101 completed reconstruction efforts.
 
-A separate 1,000-year release run took 7.36 seconds, with a median step of 614 µs. The population reached 4,692,920,665. Events are replayed from the start of the journal, so starting an old world and seeking far into its history take longer. These operations run on the worker. The UI continues to show the most recent completed state in the meantime.
+| Events formed | 100 years | 1,000 years |
+| --- | ---: | ---: |
+| Hurricanes | 201 | 2,001 |
+| Thunderstorms | 1,200 | 12,000 |
+| Blizzards | 477 | 4,783 |
+| Wildfires | 311 | 3,009 |
+| Eruptions | 36 | 381 |
+| Earthquakes | 121 | 1,268 |
+| Tsunamis | 17 | 238 |
+| Asteroid impacts | 0 | 1 |
+
+These counts include active systems at both endpoints, including the opening hurricane. A single event can strike many places. The one asteroid impact in the millennium damaged 142 settlements.
+
+The millennium run took 13.67 seconds. A month took 1.11 ms at the median, 1.62 ms at p99 and 26.13 ms at worst. These are simulation steps in a separate headless run. Loading an old world and seeking through history take longer as the archive grows because the worker reconstructs the requested month from the original journal. The window can keep showing the last completed state during replay.
