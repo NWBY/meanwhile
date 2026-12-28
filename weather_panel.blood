@@ -39,10 +39,10 @@ priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
     let event = s.world.civil.sky.systems[i]
     let target = s.world.place_name(event.target)
     let colour = if event.kind == .Hurricane { 0xffd198u64 } else { 0xe2f0fc }
-    let title = v.style(lettering(colour, 14.0, 0.0))
+    let title = v.style(typeset(colour, 15.0, ui.FACE_MEDIUM, -0.1))
     let muted = v.style(lettering(0xafc4d2, 12.0, 0.0))
     let selected = event.target == s.selected
-    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x23404c } else { 0x192e3f })), hover_bg: .Some(tint(0x2e485e)), radius: 6.0 })
+    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x193336 } else { 0x111e2a })), hover_bg: .Some(tint(0x223745)), radius: 6.0 })
     v.col_ix(i, ui.Box { h: .Fixed(52.0), pad: ui.Insets.xy(9.0, 7.0), gap: 3.0, style: bg }) { mut v =>
         v.row("event", ui.Box { align: .Center }) { mut v =>
             v.text("title", event.title(), title)
@@ -61,12 +61,12 @@ priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
 priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let w = s.world
     let sky = w.civil.sky
-    let header = v.style(lettering(0x94e5d2, 11.0, 0.65))
+    let header = v.style(micro(ICE))
     let alert = v.style(lettering(0xffcf99, 13.0, 0.0))
-    let white = v.style(lettering(0xf5f4ea, 17.0, 0.0))
+    let white = v.style(typeset(INK, 19.0, ui.FACE_MEDIUM, -0.4))
     let muted = v.style(lettering(0xb0c4d6, 13.0, 0.0))
-    page_title(mut v, "Weather")
     if sky.field.is_empty() {
+        page_title(mut v, "Weather")
         v.text("legacy", "No weather archive for this date.", muted)
         return
     }
@@ -75,21 +75,22 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let state = w.civil.nations[p.country]
     let name = w.place_name(s.selected)
+    let degrees = v.style(typeset(INK, 35.0, ui.FACE_MEDIUM, -1.3))
     v.row("local", ui.Box { align: .Center }) { mut v =>
         v.text("city", name, white)
         v.space()
-        v.text("temp", "${a.heat}°C", white)
+        v.text("temp", "${a.heat}°C", degrees)
     }
     let info = if a.fire > 0 { "Forest fire" } else if a.ash > 12 { "Ash cloud" }
         else if p.coastal && a.heat <= -4 { "Harbour frozen" } else if a.snow > 45 { "Snow cover" }
         else if state.drought > 0 { "Drought" } else if a.rain > 100 { "Heavy rain" }
         else if a.rain > 20 { "Showers" } else { "Dry" }
     v.text("condition", "$info   ·   ${a.gust} km/h gusts", alert)
-    detail(mut v, "cloud", "Cloud cover", "${w.sky_cover(p, s.time)}%")
+    gauge(mut v, "cloud", "Cloud cover", w.sky_cover(p, s.time).to_i64(), false)
     detail(mut v, "rain", "Precipitation", "${a.rain} mm")
     if town.repairs > 0 {
         let pct = 100 - town.repairs * 100 / town.damage
-        v.text("work", "${hazard_name(town.cause)} repairs   ·   $pct%", alert)
+        gauge(mut v, "work", "${hazard_name(town.cause)} repairs", pct, false)
         detail(mut v, "need", "Housing to restore", grouped(town.repairs.to_u64()))
     } else {
         let warning = for event in sky.systems {
@@ -98,7 +99,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
                 break true
             }
         } else { false }
-        if !warning { detail(mut v, "water", "Soil moisture", "${a.soil}%") }
+        if !warning { gauge(mut v, "water", "Soil moisture", a.soil.to_i64(), false) }
     }
     line(mut v, "rule")
     v.row("active", ui.Box { align: .Center }) { mut v =>
@@ -106,7 +107,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.space()
         v.text("when", calendar(w.civil.month), muted)
     }
-    let budget = if height >= 590.0 { 418.0f32 } else { 318.0f32 }
+    let budget = if height >= 590.0 { 394.0f32 } else { 315.0f32 }
     let limit = std.num.max(1u64, ((height - budget) / 63.0).to_u64())
     let start = if s.page_at < sky.systems.len() { s.page_at } else { 0u64 }
     let end = std.num.min(start + limit, sky.systems.len())

@@ -116,20 +116,17 @@ pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
 }
 
 priv fn page_title(mut v: ui.View<Action>, name: str) {
-    let heading = v.style(lettering(0xffecd2, 21.0, 0.0))
-    v.row("page", ui.Box { align: .Center }) { mut v =>
-        v.text("title", name, heading)
-        v.space()
-        control(mut v, "back", "Atlas", .Panel(0), false)
-    }
+    let heading = v.style(typeset(INK, 28.0, ui.FACE_SEMIBOLD, -0.7))
+    v.text("title", name, heading)
+    v.describe_heading()
 }
 
 priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     let w = s.world
-    let h = v.style(lettering(0x94e5d2, 11.0, 0.5))
-    let text = v.style(lettering(0xf5f4ea, 13.0, 0.0))
-    let muted = v.style(lettering(0xaec1d1, 12.0, 0.0))
-    let row = v.style(ui.Style { bg: .Some(tint(0x162839)), hover_bg: .Some(tint(0x254053)), pad: ui.Insets.xy(9.0, 7.0), radius: 6.0 })
+    let h = v.style(micro(ICE))
+    let text = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, -0.25))
+    let muted = v.style(lettering(MIST, 13.0, 0.0))
+    let row = v.style(hover_surface())
     page_title(mut v, "Chronicle")
     v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         control(mut v, "all", "World", .Panel(1), s.panel == 1)
@@ -138,14 +135,14 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     let month = s.scrub ?? w.civil.month
     let date = calendar(month)
     let tag = if s.scrub.is_some() { "SEEK" } else if s.reviewing { "ARCHIVE" } else { "LIVE" }
-    v.text("date", "$tag    /    $date", h)
+    line(mut v, "rule")
     let items = s.clips
-    let limit = std.num.max(1u64, ((height - 270.0) / 91.0).to_u64())
+    let limit = std.num.max(1u64, ((height - 286.0) / 95.0).to_u64())
     let start = if s.page_at < items.len() { s.page_at } else { 0u64 }
     let end = std.num.min(items.len(), start + limit)
     for i in start..end {
         let event = w.civil.news[items[i]]
-        v.col_ix(items[i], ui.Box { style: row, h: .Fixed(78.0), gap: 4.0 }) { mut v =>
+        v.col_ix(items[i], ui.Box { style: row, h: .Fixed(82.0), gap: 6.0, justify: .Center }) { mut v =>
             v.text("tag", "${calendar(event.when_month)}   ·   ${story_tag(event.topic)}", h)
             v.text("story", headline(w, event), text)
             v.text("reason", byline(w, event), muted)
@@ -153,9 +150,10 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.on_click(.Locate(event.at))
     }
     v.space()
-    v.row("pages", ui.Box { gap: 6.0 }) { mut v =>
-        if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
+    v.row("pages", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        v.text("date", "$tag   ·   $date", h)
         v.space()
+        if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
         if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
     }
     ui.kit.slider(mut v, "scrub", "Month in Orra's history", month.to_f32(),
@@ -172,25 +170,52 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
 }
 
+priv fn gauge(mut v: ui.View<Action>, key: str, name: str, percent: i64, inverse: bool) {
+    let low = if inverse { percent > 50 } else { (key == "mood" || key == "food" || key == "water") && percent < 60 }
+    let label = v.style(lettering(MIST, 13.0, 0.0))
+    let value = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
+    let bar = v.style(ui.Style { bg: .Some(tint(if low { EMBER } else { ICE })), radius: 2.0 })
+    let rail = v.style(ui.Style { bg: .Some(tint(RULE)), radius: 2.0 })
+    v.row(key, ui.Box { align: .Center }) { mut v =>
+        v.text("title", name, label)
+        v.space()
+        v.row("rail", ui.Box { style: rail, w: .Fixed(100.0), h: .Fixed(4.0) }) { mut v =>
+            if percent > 0 {
+                v.rect("fill", ui.Box { style: bar, w: .Fixed(std.num.min(100, percent).to_f32()), h: .Fixed(4.0) })
+            }
+        }
+        v.row("value", ui.Box { w: .Fixed(56.0), justify: .End }) { mut v =>
+            v.text("text", "$percent%", value)
+        }
+    }
+}
+
 priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let w = s.world
     let c = w.civil
     let p = w.places[s.selected]
     let t = c.towns[s.selected]
     let g = c.nations[p.country]
-    let h = v.style(lettering(0x94e5d2, 11.0, 0.7))
+    let h = v.style(micro(ICE))
     let small = v.style(lettering(0xcad8e5, 13.0, 0.0))
     page_title(mut v, w.place_name(s.selected))
     v.text("country", "${country_name(p.country)}   /   ${government_name(g.policy)}", small)
-    detail(mut v, "pop", "Residents", grouped(t.people.to_u64()))
-    detail(mut v, "change", "This month", signed_count(t.change))
+    line(mut v, "top")
+    let large = v.style(typeset(INK, 27.0, ui.FACE_MEDIUM, -0.5))
+    let change = v.style(typeset(if t.change < 0 { EMBER } else { ICE }, 13.0, ui.FACE_MEDIUM, 0.0))
+    v.row("population", ui.Box { align: .Center }) { mut v =>
+        v.text("pop", grouped(t.people.to_u64()), large)
+        v.space()
+        v.text("change", "${signed_count(t.change)} this month", change)
+    }
+    v.text("people", "Residents", small)
     detail(mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
     detail(mut v, "jobs", "Jobs", grouped(t.jobs.to_u64()))
-    detail(mut v, "mood", "Happiness", "${t.happiness}%")
+    gauge(mut v, "mood", "Happiness", t.happiness, false)
     detail(mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
-    detail(mut v, "food", "Food needs met", "${t.meal}%")
+    gauge(mut v, "food", "Food needs met", t.meal, false)
     detail(mut v, "price", "Grain price index", "${t.price}")
-    if height >= 545.0 {
+    if height >= 585.0 {
         detail(mut v, "wealth", "Building fund", "${t.savings} / 320")
         detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
@@ -198,9 +223,9 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
     detail(mut v, "research", "Technology", invention(g.tech))
     detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports))
-    if height >= 600.0 {
+    if height >= 620.0 {
         detail(mut v, "granary", "Grain reserve", grouped(g.grain.to_u64()))
-        detail(mut v, "unrest", "Unrest", "${g.unrest}%")
+        gauge(mut v, "unrest", "Unrest", g.unrest, true)
     }
     v.space()
     control(mut v, "local", "Local history", .Panel(2), false)

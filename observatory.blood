@@ -27,7 +27,7 @@ priv fn link(mut v: ui.View<Action>, key: str, title: str, move act: Action, lit
         pad: ui.Insets.xy(10.0, 8.0), radius: 6.0, bg: .Some(ui.Color.clear()),
         hover_bg: .Some(tint(0x162431)), pressed_bg: .Some(tint(0x243846)),
         hover_color: .Some(tint(INK)),
-        ..typeset(if lit { ICE } else { 0xafc0cf }, 13.0, ui.FACE_MEDIUM, 0.0)
+        ..typeset(if lit { ICE } else { 0xafc0cf }, if key == "out" || key == "in" { 18.0 } else { 13.0 }, ui.FACE_MEDIUM, 0.0)
     })
     v.button_styled(key, title, style, move act)
 }
@@ -221,7 +221,7 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
     let stamp = v.style(micro(colour))
     let light = v.style(ui.Style { bg: .Some(tint(colour)), radius: 4.0 })
     v.col("overview", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), justify: .Center,
-        pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if short { 20.0 } else { 32.0 } }) { mut v =>
+        pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if height < 480.0 { 13.0 } else if short { 20.0 } else { 32.0 } }) { mut v =>
         v.row("planet", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
             v.text("name", "Orra", title)
             v.describe_heading()
@@ -268,11 +268,15 @@ priv fn berth(s: Desk, mut v: ui.View<Action>, index: u64, compact: bool, local:
     let partner = if local { 0u64 } else { s.world.partner(ship.last) }
     let provider = ship.last.provider.name()
     let name = if local || compact { callsign(index) } else { "${callsign(index)}  →  ${s.world.place_name(partner)}" }
-    let action = if compact && alert { "Permission" } else { ship.status(s.now) }
+    let action = if compact && alert { "Permission" }
+        else if compact && ship.age(s.now) >= 180 && !ship.last.signal.ended() { "Last ${ship.age(s.now) / 60}m ago" }
+        else { ship.status(s.now) }
+    let short = if ship.last.provider == .Claude { "Claude" } else { "Codex" }
+    let heading = if compact && !v.is_hovered(v.scope_id().index(index)) { "$short  ${index + 1}" } else { name.clone() }
     v.col_ix(index, ui.Box { w: .Hug, gap: 5.0, style: hover, pad: ui.Insets.xy(6.0, 5.0) }) { mut v =>
         v.row("first", ui.Box { gap: 7.0, align: .Center, w: .Hug }) { mut v =>
             v.rect("dot", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: dot })
-            v.text("name", if compact { provider } else { name }, label)
+            v.text("name", heading, label)
         }
         let status = if compact { action.clone() } else { "$provider   ·   $action" }
         v.text("signal", status, hint)
@@ -287,7 +291,7 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
     let label = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
     let width = v.vp().w
     let slots = fleet.ships.len()
-    let compact = (width - 405.0) / std.num.max(1u64, slots).to_f32() < 219.0
+    let compact = (width - 405.0) / std.num.max(1u64, slots).to_f32() < 229.0
     let error = s.history_error || s.save_error || !s.ready
     let short = width < 1050.0 || slots > 3
     line(mut v, "floor")
@@ -300,19 +304,20 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
             v.text("status", "Agents idle", label)
             divider(mut v, "pipe")
             let note = if s.away > 0 && s.now < 18 { "${s.away} months elapsed while away" }
-                else if local { "Reef survey   ${fleet.charts} / 3" } else { "Claude Code and Codex activity appears here" }
+                else if local { "Greyhaven research fleet" } else { "Connect Claude Code or Codex to launch a voyage" }
             v.text("hint", note, info)
+            v.on_click(.Agents)
         } else {
             for i in 0..slots { berth(s, mut v, i, compact, local) }
         }
         v.space()
-        if !short && (local || slots > 0) && slots <= 2 {
+        if !short && (local || slots > 0) && slots <= 2 && (slots < 2 || width >= 1120.0) {
             v.text("chart", if fleet.charts == 3 { "Reef charted" } else { "Reef   ${fleet.charts} / 3" }, info)
         }
         if local { link(mut v, "visit", "World", .Harbour, false) }
         else { link(mut v, "visit", "Greyhaven", .Harbour, false) }
         link(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing)
-        link(mut v, "agents", if s.agents { "Close" } else { "Connections" }, .Agents, s.agents)
+        link(mut v, "agents", "Connections", .Agents, false)
     }
 }
 
@@ -341,10 +346,10 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
         }
         if !s.hidden {
             if s.agents { connections(s, mut v) }
-            fleet_dock(s, mut v, local)
+            else { fleet_dock(s, mut v, local) }
         }
         v.key(.Escape, ui.Mods {}, .Escape)
-        if s.query.is_empty() && (s.panel != 0 || local || s.hidden) {
+        if s.query.is_empty() || local || s.hidden {
             v.key(.Char('d'), ui.Mods {}, .Demo)
             v.key(.Char('f'), ui.Mods {}, .Fullscreen)
             v.key(.Space, ui.Mods {}, .Motion)
@@ -361,5 +366,5 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
 
 priv fn view_height(s: Desk, h: f32) -> f32 {
     if s.hidden { return h }
-    std.num.max(320.0f32, h - HEADER - DOCK - TOOLS - (if s.agents { 136.0 } else { 0.0 }))
+    std.num.max(320.0f32, h - HEADER - DOCK - TOOLS - (if s.agents { 136.0 - DOCK } else { 0.0 }))
 }
