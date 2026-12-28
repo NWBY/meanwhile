@@ -1,0 +1,128 @@
+namespace meanwhile
+
+/// A proposed edit lives only until the user confirms it or closes the panel.
+pub struct Edit {
+    provider: Provider
+    path: str
+    command: str
+    before: str
+    after: str
+    installed: bool
+}
+
+pub fn Provider.settings_path(p: Provider) -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    if home.is_empty() { return "" }
+    if p == .Claude {
+        let base = std.sys.Env.var_non_empty("CLAUDE_CONFIG_DIR") ?? std.path.join(home, ".claude")
+        return std.path.join(base, "settings.json")
+    }
+    let base = std.sys.Env.var_non_empty("CODEX_HOME") ?? std.path.join(home, ".codex")
+    std.path.join(base, "hooks.json")
+}
+
+priv fn original(path: str) -> Option<str> needs { std.sys.Fs } {
+    let stat = std.sys.Fs.lstat(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => return .Some("{}")
+        _ => return .None
+    }
+    if stat.kind != .File || stat.len > 4 * 1024 * 1024 { return .None }
+    .Some(std.sys.Fs.read_text(path) ?? return .None)
+}
+
+priv fn object(text: str) -> Option<Map<str, std.json.Value>> {
+    let doc = std.json.Value.parse(text) ?? return .None
+    if !doc.is_object() { return .None }
+    let map = std.json.decode<Map<str, std.json.Value>>(text) ?? return .None
+    if doc.len() != map.len() { return .None }
+    .Some(move map)
+}
+
+priv fn handler(command: str) -> std.json.Value fails { std.json.Bad } {
+    let cmd = std.json.encode(command)
+    std.json.Value.parse("{\"hooks\":[{\"type\":\"command\",\"command\":$cmd,\"async\":true,\"timeout\":2}]}")?
+}
+
+pub fn propose(p: Provider, file: str, program: str, source: str, connect: bool) -> Option<Edit> {
+    if !std.path.is_abs(file) || !std.path.is_abs(program) { return .None }
+    let .Some(settings) = object(source) else { return .None }
+    let hooks = settings.get("hooks") ?? (std.json.Value.parse("{}") ?? return .None)
+    let .Some(events) = object(hooks.encode()) else { return .None }
+    let command = "${std.os.shell_quote(program)} --hook ${p.key()}"
+    let group = handler(command) ?? return .None
+    let names = ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop", "Interrupt", "StopFailure"]
+    let count: u64 = 0
+    let found: u64 = 0
+    for name in names {
+        if p == .Codex && name == "StopFailure" { continue }
+        count += 1
+        let previous = events.get(name) ?? (std.json.Value.parse("[]") ?? return .None)
+        let groups = std.json.decode<Vec<std.json.Value>>(previous.encode()) ?? return .None
+        let keep: Vec<std.json.Value> = []
+        for entry in move groups {
+            if entry.encode() == group.encode() {
+                found += 1
+            } else {
+                // Never replace a manually edited or relocated Meanwhile command.
+                if entry.encode().contains(" --hook ${p.key()}") { return .None }
+                keep.push(move entry)
+            }
+        }
+        if connect { keep.push(group.clone()) }
+        if keep.is_empty() {
+            if previous.len() > 0 { let _ = events.shift_remove(name) }
+        } else {
+            events.insert(name.clone(), std.json.Value.parse(std.json.encode(keep)) ?? return .None)
+        }
+    }
+    if events.len() == 0 {
+        let _ = settings.shift_remove("hooks")
+    } else {
+        settings.insert("hooks", std.json.Value.parse(std.json.encode(events)) ?? return .None)
+    }
+    let already = found == count
+    let unchanged = if connect { already } else { found == 0 }
+    let after = if unchanged { source.clone() } else {
+        let out = std.json.format_pretty(std.json.encode(settings)) ?? return .None
+        out.push("\n")
+        move out
+    }
+    .Some(Edit { provider: p, path: file.clone(), command: move command,
+        before: source.clone(), after: move after, installed: already })
+}
+
+pub fn connection(p: Provider, connect: bool) -> Option<Edit> needs { std.sys.Env, std.sys.Fs } {
+    let path = p.settings_path()
+    let .Some(bin) = std.sys.Env.arg0_bytes() else { return .None }
+    let exe = std.sys.Fs.resolve(bin.to_str() ?? return .None) ?? return .None
+    if !(std.sys.Fs.exists(exe) ?? false) { return .None }
+    let .Some(source) = original(path) else { return .None }
+    propose(p, path, exe, source, connect)
+}
+
+pub fn Edit.apply(e: Edit) -> bool needs { std.sys.Fs } {
+    let .Some(current) = original(e.path) else { return false }
+    if current != e.before { return false }
+    if e.after == current { return true }
+    let dir = std.path.parent(e.path) ?? return false
+    std.sys.Fs.make_dir_all(dir) ?? return false
+    // SystemFs writes a sibling temporary file and preserves existing permissions.
+    std.sys.Fs.write(e.path, std.bytes.of_str(e.after)) ?? return false
+    true
+}
+
+pub fn setup(p: Provider, enable: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(edit) = connection(p, enable) else {
+        std.sys.Stdio.eprintln("Cannot safely edit ${p.settings_path()}. Check the JSON and existing Meanwhile hooks.")
+        return 1
+    }
+    if !edit.apply() {
+        std.sys.Stdio.eprintln("Settings changed or could not be saved. Check ${edit.path}.")
+        return 1
+    }
+    std.sys.Stdio.eprintln("Settings checked at ${edit.path}")
+    if enable && p == .Codex {
+        std.sys.Stdio.eprintln("Review the new commands in Codex Hooks or /hooks before starting a new conversation.")
+    }
+    0
+}

@@ -1,0 +1,34 @@
+namespace meanwhile
+
+test "connect and disconnect keep other hooks and agent settings" {
+    let source = r#"{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify"}]}],"Custom":[]}}"#
+    let exe = "/tmp/a user's folder/meanwhile"
+    for provider in [Provider.Claude, Provider.Codex] {
+        let .Some(a) = propose(provider, "/tmp/config.json", exe, source, true) else { assert false; return }
+        assert a.after.contains("notify")
+        assert a.after.contains("PermissionRequest")
+        assert a.after.contains("StopFailure") == (provider == .Claude)
+        let .Some(b) = propose(provider, "/tmp/config.json", exe, a.after, true) else { assert false; return }
+        assert b.installed && b.after == a.after
+        let .Some(c) = propose(provider, "/tmp/config.json", exe, b.after, false) else { assert false; return }
+        assert std.json.Value.parse(c.after)?.encode() == source
+    }
+}
+
+test "connection refuses malformed, conflicting and edited hooks" {
+    for bad in ["{", "[]", r#"{"hooks":false}"#, r#"{"hooks":{"Stop":false}}"#, r#"{"hooks":{"Stop":[{"hooks":[{"command":"x --hook codex"}]}]}}"#] {
+        assert propose(.Codex, "/tmp/test", "/tmp/meanwhile", bad, true).is_none()
+    }
+}
+
+test "a queued edit never overwrites changed settings" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.new()?
+        defer tmp.close_quiet()
+        let file = tmp.join("settings.json")?
+        let .Some(e) = propose(.Claude, file, "/tmp/test", "{}", true) else { assert false; return }
+        std.sys.write_text(file, r#"{"status":1}"#)?
+        assert !e.apply()
+        assert std.sys.Fs.read_text(file)? == r#"{"status":1}"#
+    }
+}
