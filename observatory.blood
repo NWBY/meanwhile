@@ -1,0 +1,365 @@
+namespace meanwhile
+
+priv const WORLD: u64 = 5
+priv const SPACE: u64 = 0x080e16
+priv const INK: u64 = 0xf2f6fc
+priv const MIST: u64 = 0x97aaba
+priv const ICE: u64 = 0x7ee3cd
+priv const EMBER: u64 = 0xffbd83
+priv const RULE: u64 = 0x24323f
+priv const HEADER: f32 = 74.0
+priv const DOCK: f32 = 76.0
+priv const TOOLS: f32 = 40.0
+
+priv fn typeset(rgb: u64, size: f32, face: u8, tracking: f32) -> ui.Style {
+    ui.Style { color: .Some(tint(rgb)), font: ui.Font { size_pt: size, face, explicit_face: true,
+        letter_spacing: tracking, tabular_digits: true } }
+}
+
+priv fn micro(rgb: u64) -> ui.Style { typeset(rgb, 11.0, ui.FACE_MEDIUM, 1.25) }
+
+priv fn hover_surface() -> ui.Style {
+    ui.Style { radius: 7.0, hover_bg: .Some(tint(0x16232f)), pressed_bg: .Some(tint(0x233744)) }
+}
+
+priv fn link(mut v: ui.View<Action>, key: str, title: str, move act: Action, lit: bool) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(10.0, 8.0), radius: 6.0, bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(tint(0x162431)), pressed_bg: .Some(tint(0x243846)),
+        hover_color: .Some(tint(INK)),
+        ..typeset(if lit { ICE } else { 0xafc0cf }, 13.0, ui.FACE_MEDIUM, 0.0)
+    })
+    v.button_styled(key, title, style, move act)
+}
+
+priv fn divider(mut v: ui.View<Action>, key: str) {
+    let edge = v.style(ui.Style { bg: .Some(tint(RULE)) })
+    v.rect(key, ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: edge })
+}
+
+priv fn point(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x, y } }
+
+priv fn insignia(mut v: ui.View<Action>) {
+    v.canvas_static("orbit", ui.Size { w: 33.0, h: 32.0 }) { mut pen =>
+        let stroke = ui.canvas.StrokeStyle { width: 1.8, ink: tint(ICE) }
+        pen.arc(point(16.0, 16.0), 10.9, -0.24, 2.26, stroke)
+        pen.arc(point(16.0, 16.0), 10.9, 2.95, 5.35, stroke)
+        pen.cubic_bezier(point(6.0, 15.0), point(-9.0, 30.0), point(12.0, 24.0), point(24.0, 13.0), stroke)
+        pen.cubic_bezier(point(24.0, 13.0), point(34.0, 4.0), point(33.0, 2.0), point(26.0, 5.0), stroke)
+        pen.arc(point(24.5, 7.2), 1.2, 0.0, 6.28, stroke)
+    }
+}
+
+priv fn nav_tab(mut v: ui.View<Action>, key: str, name: str, page: u64, active: bool, tight: bool) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(if tight { 9.0 } else { 15.0 }, 9.0), radius: 7.0,
+        bg: .Some(if active { tint(0x162e31) } else { ui.Color.clear() }),
+        hover_bg: .Some(tint(if active { 0x1b383b } else { 0x152330 })),
+        pressed_bg: .Some(tint(0x273945)), hover_color: .Some(tint(INK)),
+        ..typeset(if active { ICE } else { 0xb0bfcd }, 14.0, ui.FACE_MEDIUM, 0.0)
+    })
+    v.button_styled(key, name, style, .Panel(page))
+}
+
+priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
+    let tight = v.vp().w < 1050.0
+    let brand = v.style(typeset(INK, 20.0, ui.FACE_SEMIBOLD, -0.65))
+    let date = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.1))
+    v.row("nav", ui.Box { h: .Fixed(HEADER), pad: ui.Insets.xy(if tight { 20.0 } else { 33.0 }, 0.0), align: .Center, gap: 4.0 }) { mut v =>
+        v.row("home", ui.Box { w: .Hug, gap: 9.0, align: .Center }) { mut v =>
+            insignia(mut v)
+            v.text("brand", "Meanwhile", brand)
+        }
+        if !s.world.places.is_empty() { v.on_click(.Panel(WORLD)) }
+        v.space()
+        if !local {
+            nav_tab(mut v, "world", "World", WORLD, s.panel == WORLD, tight)
+            nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0, tight)
+            nav_tab(mut v, "weather", "Weather", 4, s.panel == 4, tight)
+            nav_tab(mut v, "economy", "Economy", 3, s.panel == 3, tight)
+            nav_tab(mut v, "news", "Chronicle", 1, s.panel == 1 || s.panel == 2, tight)
+        } else {
+            control(mut v, "visit", "Back to world", .Harbour, true)
+        }
+        v.space()
+        if !s.world.places.is_empty() {
+            v.text("date", calendar(s.world.civil.month), date)
+            if s.reviewing { control(mut v, "return", "Go live", .Live, true) }
+            else { link(mut v, "speed", "${s.speed}×", .Speed, s.speed != 1) }
+        }
+        let button = v.style(ui.Style { bg: .Some(tint(0x182633)), radius: 18.0,
+            hover_bg: .Some(tint(0x233746)), pressed_bg: .Some(tint(0x304858)) })
+        v.col("motion", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), style: button, align: .Center, justify: .Center }) { mut v =>
+            if s.paused {
+                v.canvas_static("resume", ui.Size { w: 16.0, h: 16.0 }) { mut pen =>
+                    pen.tri_solid(point(3.5, 1.0), point(15.0, 8.0), point(3.5, 15.0), tint(ICE), 0)
+                }
+            } else {
+                let ink = v.style(ui.Style { bg: .Some(tint(INK)), radius: 1.0 })
+                v.row("pause", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                    v.rect("left", ui.Box { w: .Fixed(3.0), h: .Fixed(12.0), style: ink })
+                    v.rect("right", ui.Box { w: .Fixed(3.0), h: .Fixed(12.0), style: ink })
+                }
+            }
+        }
+        v.on_click(.Motion)
+        v.describe_click_label(if s.paused { "Resume" } else { "Pause" })
+    }
+}
+
+priv fn statistic(mut v: ui.View<Action>, key: str, label: str, value: u64, move act: Action) {
+    let number = v.style(typeset(INK, 22.0, ui.FACE_MEDIUM, -0.55))
+    let caption = v.style(lettering(MIST, 13.0, 0.0))
+    let hover = v.style(hover_surface())
+    v.col(key, ui.Box { gap: 4.0, w: .Hug, style: hover }) { mut v =>
+        v.text("value", grouped(value), number)
+        v.text("label", label, caption)
+    }
+    v.on_click(move act)
+}
+
+priv fn band_label(edge: i64) -> str {
+    if edge == 0 { "0°" } else if edge > 0 { "${edge}°N" } else { "${-edge}°S" }
+}
+
+priv fn distribution(s: Desk, mut v: ui.View<Action>, short: bool) {
+    let c = s.world.civil
+    let top = 1i64
+    for b in c.bands { top = std.num.max(top, b.residents) }
+    let bars = v.scope_id().child("latitudes")
+    let hover = v.hovered()
+    let chosen = BANDS
+    for i in 0..c.bands.len() { if hover == bars.index(i) { chosen = i } }
+    let dim = v.style(lettering(MIST, 12.0, 0.0))
+    let value = v.style(typeset(ICE, 12.0, ui.FACE_MEDIUM, 0.0))
+    let height = if short { 44.0f32 } else { 68.0f32 }
+    v.row("measure", ui.Box { align: .Center }) { mut v =>
+        if chosen < c.bands.len() {
+            let start = chosen.to_i64() * 3 - 90
+            let b = c.bands[chosen]
+            v.text("range", "${band_label(start)} – ${band_label(start + 3)}", dim)
+            v.space()
+            v.text("count", "${grouped(b.residents.to_u64())} residents", value)
+        } else {
+            v.text("label", "Population by latitude", dim)
+            v.space()
+            if c.month > 0 { v.text("change", "${signed_count(c.change)} this month", value) }
+        }
+    }
+    v.row("latitudes", ui.Box { h: .Fixed(height) }) { mut v =>
+        for i in 0..c.bands.len() {
+            let band = c.bands[i]
+            let ratio = band.residents.to_f32() / top.to_f32()
+            let h = std.num.max(1.0f32, (height * ratio).round())
+            let ink = if i == chosen { tint(INK) } else { tint(ICE).with_alpha(0.24 + 0.76 * ratio) }
+            let stick = v.style(ui.Style { bg: .Some(ink), radius: 1.4 })
+            v.col_ix(i, ui.Box { w: .Fixed(5.0), h: .Fixed(height), justify: .End, align: .Center }) { mut v =>
+                v.rect("bar", ui.Box { w: .Fixed(3.2), h: .Fixed(h), style: stick })
+            }
+            if band.largest < SETTLEMENTS {
+                v.on_click(.Locate(band.largest))
+            }
+        }
+    }
+    v.row("axis", ui.Box { align: .Center }) { mut v =>
+        if chosen < c.bands.len() && c.bands[chosen].largest < SETTLEMENTS {
+            let id = c.bands[chosen].largest
+            v.text("visit", "Visit ${s.world.place_name(id)}   →", value)
+        } else {
+            v.text("south", "90° S", dim)
+            v.space()
+            v.text("centre", "Equator", dim)
+            v.space()
+            v.text("north", "90° N", dim)
+        }
+    }
+}
+
+priv fn lead_storm(s: Desk) -> Option<u64> {
+    let c = s.world.civil
+    let story = c.news[s.lead]
+    if story.topic != .Alert && story.topic != .Strike { return .None }
+    for i in 0..c.sky.systems.len() {
+        let event = c.sky.systems[i]
+        if event.kind == story.cause && event.target == story.at && event.born == story.other { return .Some(i) }
+    }
+    .None
+}
+
+priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
+    let w = s.world
+    let story = w.civil.news[s.lead]
+    let storm = lead_storm(s)
+    let kicker = v.style(micro(EMBER))
+    let title = v.style(typeset(INK, 17.0, ui.FACE_SEMIBOLD, -0.25))
+    let note = v.style(lettering(0xb3c1ce, 13.0, 0.0))
+    let go = v.style(typeset(EMBER, 19.0, ui.FACE_MEDIUM, 0.0))
+    let hover = v.style(hover_surface())
+    v.col("dispatch", ui.Box { gap: 8.0, style: hover }) { mut v =>
+        v.row("section", ui.Box { align: .Center }) { mut v =>
+            v.text("kind", story_tag(story.topic), kicker)
+            v.space()
+            v.text("go", "↗", go)
+        }
+        v.text("title", headline(w, story), title)
+        let detail = if storm is .Some(i) && story.cause == .Hurricane && story.topic == .Alert {
+            let system = w.civil.sky.systems[i]
+            "${system.strength} km/h   ·   ${w.place_name(story.at)} by ${calendar(system.born + system.length)}"
+        } else { byline(w, story) }
+        v.text("note", detail, note)
+    }
+    if storm is .Some(i) { v.on_click(.Track(i)) } else { v.on_click(.Locate(story.at)) }
+}
+
+priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let short = height < 590.0
+    let c = s.world.civil
+    let title = v.style(typeset(INK, if short { 50.0 } else { 66.0 }, ui.FACE_MEDIUM, -2.8))
+    let pop = v.style(typeset(INK, if short { 27.0 } else { 32.0 }, ui.FACE_MEDIUM, -0.8))
+    let status = if !s.ready { "LOADING" } else if s.reviewing { "ARCHIVE" } else if s.paused { "PAUSED" } else { "LIVE" }
+    let colour = if !s.ready || s.paused || s.reviewing { MIST } else { ICE }
+    let stamp = v.style(micro(colour))
+    let light = v.style(ui.Style { bg: .Some(tint(colour)), radius: 4.0 })
+    v.col("overview", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), justify: .Center,
+        pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if short { 20.0 } else { 32.0 } }) { mut v =>
+        v.row("planet", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
+            v.text("name", "Orra", title)
+            v.describe_heading()
+            v.row("live", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+                v.rect("signal", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: light })
+                v.text("status", status, stamp)
+            }
+        }
+        v.row("places", ui.Box { justify: .SpaceBetween }) { mut v =>
+            statistic(mut v, "countries", "Countries", c.sovereigns, .Directory)
+            statistic(mut v, "cities", "Cities", c.cities, .Cities)
+            statistic(mut v, "towns", "Towns", SETTLEMENTS - c.cities - c.ruins, .Towns)
+        }
+        line(mut v, "first")
+        v.col("population", ui.Box { gap: 9.0 }) { mut v =>
+            v.text("total", grouped(c.population.to_u64()), pop)
+            distribution(s, mut v, short)
+        }
+        line(mut v, "last")
+        dispatch(s, mut v)
+    }
+}
+
+priv fn map_tools(s: Desk, mut v: ui.View<Action>, width: f32) {
+    v.row("controls", ui.Box { h: .Fixed(TOOLS), w: .Fixed(width), justify: .Center, gap: 6.0, align: .Center }) { mut v =>
+        link(mut v, "out", "−", .Zoom(1.0 / 1.5), false)
+        link(mut v, "reset", "Orbit", .Reset, s.orbit.spin)
+        link(mut v, "in", "+", .Zoom(1.5), false)
+        divider(mut v, "layers")
+        link(mut v, "borders", "Borders", .Borders, s.orbit.political)
+        link(mut v, "tour", if s.tour { "End tour" } else { "Tour" }, .Tour, s.tour)
+        link(mut v, "focus", "Hide UI", .Hide, false)
+    }
+}
+
+priv fn berth(s: Desk, mut v: ui.View<Action>, index: u64, compact: bool, local: bool) {
+    let ship = active_fleet(s).ships[index]
+    let alert = ship.last.signal == .Request && ship.age(s.now) < 180
+    let colour = if alert { EMBER } else if ship.age(s.now) >= 180 || ship.last.signal.ended() { MIST } else { ICE }
+    let dot = v.style(ui.Style { bg: .Some(tint(colour)), radius: 4.0 })
+    let label = v.style(typeset(INK, 13.0, ui.FACE_MEDIUM, 0.0))
+    let hint = v.style(lettering(if alert { EMBER } else { MIST }, 12.0, 0.0))
+    let hover = v.style(hover_surface())
+    let partner = if local { 0u64 } else { s.world.partner(ship.last) }
+    let provider = ship.last.provider.name()
+    let name = if local || compact { callsign(index) } else { "${callsign(index)}  →  ${s.world.place_name(partner)}" }
+    let action = if compact && alert { "Permission" } else { ship.status(s.now) }
+    v.col_ix(index, ui.Box { w: .Hug, gap: 5.0, style: hover, pad: ui.Insets.xy(6.0, 5.0) }) { mut v =>
+        v.row("first", ui.Box { gap: 7.0, align: .Center, w: .Hug }) { mut v =>
+            v.rect("dot", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: dot })
+            v.text("name", if compact { provider } else { name }, label)
+        }
+        let status = if compact { action.clone() } else { "$provider   ·   $action" }
+        v.text("signal", status, hint)
+    }
+    if !local { v.on_click(.Locate(partner)) }
+}
+
+priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
+    let fleet = active_fleet(s)
+    let info = v.style(lettering(MIST, 13.0, 0.0))
+    let alert = v.style(lettering(EMBER, 13.0, 0.0))
+    let label = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
+    let width = v.vp().w
+    let slots = fleet.ships.len()
+    let compact = (width - 405.0) / std.num.max(1u64, slots).to_f32() < 219.0
+    let error = s.history_error || s.save_error || !s.ready
+    let short = width < 1050.0 || slots > 3
+    line(mut v, "floor")
+    v.row("dock", ui.Box { h: .Fixed(DOCK - 1.0), pad: ui.Insets.xy(if short { 14.0 } else { 32.0 }, 0.0),
+        gap: if short { 4.0 } else { 14.0 }, align: .Center }) { mut v =>
+        if error {
+            let note = if s.history_error { "Could not save history. Check the Orra journals." } else if s.save_error { "Could not save the reef survey." } else { "Reading the world archive…" }
+            v.text("notice", note, alert)
+        } else if slots == 0 {
+            v.text("status", "Agents idle", label)
+            divider(mut v, "pipe")
+            let note = if s.away > 0 && s.now < 18 { "${s.away} months elapsed while away" }
+                else if local { "Reef survey   ${fleet.charts} / 3" } else { "Claude Code and Codex activity appears here" }
+            v.text("hint", note, info)
+        } else {
+            for i in 0..slots { berth(s, mut v, i, compact, local) }
+        }
+        v.space()
+        if !short && (local || slots > 0) && slots <= 2 {
+            v.text("chart", if fleet.charts == 3 { "Reef charted" } else { "Reef   ${fleet.charts} / 3" }, info)
+        }
+        if local { link(mut v, "visit", "World", .Harbour, false) }
+        else { link(mut v, "visit", "Greyhaven", .Harbour, false) }
+        link(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing)
+        link(mut v, "agents", if s.agents { "Close" } else { "Connections" }, .Agents, s.agents)
+    }
+}
+
+priv fn draw(s: Desk, mut v: ui.View<Action>) {
+    let vp = v.vp()
+    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
+    let local = s.harbour || s.world.places.is_empty()
+    let h = view_height(s, vp.h)
+    let w = if s.hidden { vp.w } else { vp.w - PANEL }
+    v.col("screen", ui.Box { h: .Fill, style: bg }) { mut v =>
+        if !s.hidden { masthead(s, mut v, local) }
+        if local {
+            v.image("harbour", ui.Size { w: vp.w, h: h + TOOLS }, s.scene)
+            v.describe_image("Greyhaven at dusk, a ferry and research vessels below the lighthouse")
+        } else if s.hidden {
+            map_view(s, mut v, w, h)
+        } else {
+            v.row("atlas", ui.Box { h: .Fixed(h + TOOLS) }) { mut v =>
+                if s.panel == WORLD { overview(s, mut v, h + TOOLS) }
+                else { inspector(s, mut v, h + TOOLS) }
+                v.col("stage", ui.Box { w: .Fixed(w) }) { mut v =>
+                    map_view(s, mut v, w, h)
+                    map_tools(s, mut v, w)
+                }
+            }
+        }
+        if !s.hidden {
+            if s.agents { connections(s, mut v) }
+            fleet_dock(s, mut v, local)
+        }
+        v.key(.Escape, ui.Mods {}, .Escape)
+        if s.query.is_empty() && (s.panel != 0 || local || s.hidden) {
+            v.key(.Char('d'), ui.Mods {}, .Demo)
+            v.key(.Char('f'), ui.Mods {}, .Fullscreen)
+            v.key(.Space, ui.Mods {}, .Motion)
+            if !local { v.key(.Char('h'), ui.Mods {}, .Hide) }
+        }
+        if s.query.is_empty() {
+            v.key(.Left, ui.Mods {}, .Pan { dx: 0.28, dy: 0.0 })
+            v.key(.Right, ui.Mods {}, .Pan { dx: -0.28, dy: 0.0 })
+            v.key(.Up, ui.Mods {}, .Pan { dx: 0.0, dy: 0.22 })
+            v.key(.Down, ui.Mods {}, .Pan { dx: 0.0, dy: -0.22 })
+        }
+    }
+}
+
+priv fn view_height(s: Desk, h: f32) -> f32 {
+    if s.hidden { return h }
+    std.num.max(320.0f32, h - HEADER - DOCK - TOOLS - (if s.agents { 136.0 } else { 0.0 }))
+}

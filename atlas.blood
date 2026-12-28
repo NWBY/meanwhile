@@ -1,7 +1,7 @@
 namespace meanwhile
 
-pub const PANEL: f32 = 284.0
-pub const CHROME: f32 = 190.0
+pub const PANEL: f32 = 372.0
+
 
 priv fn globe_input(move e: ui.InputEvent) -> ui.Reply<Action> {
     let x = e.x.to_f64()
@@ -54,13 +54,10 @@ priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
         v.describe_image("Orra from orbit. Drag to turn the planet, scroll to zoom, click to select.")
         v.col("markers", bounds) { mut v => globe_labels(s, mut v) }
         v.on_input(globe_input)
-        v.col("controls", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets.xy(16.0, 16.0), gap: 6.0 }) { mut v =>
-            control(mut v, "in", "+", .Zoom(1.5), false)
-            control(mut v, "out", "−", .Zoom(1.0 / 1.5), false)
-            control(mut v, "reset", "Orbit", .Reset, false)
-            control(mut v, "life", "Economy", .Panel(if s.panel == 3 { 0 } else { 3 }), s.panel == 3)
-            control(mut v, "weather", "Weather", .Panel(if s.panel == 4 { 0 } else { 4 }), s.panel == 4)
-            control(mut v, "tour", "Tour", .Tour, s.tour)
+        if s.hidden {
+            v.row("restore", ui.Box { w: .Hug, pad: ui.Insets.xy(16.0, 16.0) }) { mut v =>
+                link(mut v, "show", "Show UI", .Hide, false)
+            }
         }
     }
 }
@@ -76,7 +73,7 @@ priv fn detail(mut v: ui.View<Action>, key: str, left: str, right: str) {
 }
 
 priv fn line(mut v: ui.View<Action>, key: str) {
-    let fine = v.style(ui.Style { bg: .Some(tint(0x273848)) })
+    let fine = v.style(ui.Style { bg: .Some(tint(RULE)) })
     v.rect(key, ui.Box { h: .Fixed(1.0), style: fine })
 }
 
@@ -86,10 +83,10 @@ priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
     let secondary = v.style(lettering(0x99aebe, 12.0, 0.0))
     let style = v.style(ui.Style { hover_bg: .Some(tint(0x24394b)), radius: 4.0 })
     v.row_ix(id, ui.Box { style, align: .Center, h: .Fixed(25.0) }) { mut v =>
-        let directory = s.listing == "Countries"
+        let directory = s.listing == "Countries" || s.listing == "Nations"
         let name = if directory { country_name(place.country) } else { s.world.place_name(id) }
         let hint = if directory { s.world.place_name(id) }
-            else if !s.query.is_empty() { country_name(place.country) }
+            else if !s.query.is_empty() || s.listing == "Cities" || s.listing == "Towns" { country_name(place.country) }
             else { s.world.kind(id) }
         v.text("name", name, ink)
         v.space()
@@ -99,18 +96,18 @@ priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
 }
 
 priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
-    let header = v.style(lettering(0x85dfcb, 11.0, 1.25))
+    let header = v.style(lettering(ICE, 11.0, 1.25))
     let title = v.style(lettering(0xf2f6f2, 24.0, 0.0))
     let normal = v.style(lettering(0xb2c4d1, 13.0, 0.0))
-    let field = v.style(ui.Style { bg: .Some(tint(0x1c3143)), radius: 6.0, pad: ui.Insets.xy(10.0, 7.0), ..lettering(0xe2edf1, 14.0, 0.0) })
-    let bg = v.style(ui.Style { bg: .Some(tint(0x101d2b)) })
+    let field = v.style(ui.Style { bg: .Some(tint(0x152330)), radius: 6.0, pad: ui.Insets.xy(10.0, 7.0), ..lettering(0xe2edf1, 14.0, 0.0) })
+    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
     let w = s.world
     let place = w.places[s.selected]
     let nation = w.countries[place.country]
     let state = w.civil.nations[place.country]
     let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
-    v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets.xy(18.0, 16.0), gap, style: bg }) { mut v =>
+    v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets { left: 32.0, top: 16.0, right: 24.0, bottom: 16.0 }, gap, style: bg }) { mut v =>
         if s.panel == 1 || s.panel == 2 {
             chronicle(s, mut v, height)
             return
@@ -124,8 +121,9 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             return
         }
         v.row("index", ui.Box { align: .Center }) { mut v =>
-            v.text("heading", "ATLAS   /   ORRA", header)
+            v.text("heading", "Atlas", title)
             v.space()
+            link(mut v, "explore", "Explore", .Explore, false)
             control(mut v, "countries", "Countries", .Directory, s.listing == "Countries")
         }
         v.field("finder", "Find a country, city or town", s.query, ui.FieldSpec { style: field }, |move text| .Query(move text))

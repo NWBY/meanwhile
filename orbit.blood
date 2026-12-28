@@ -158,14 +158,16 @@ priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
             if d > 1.0 {
                 let gap = (std.f64.sqrt(d) - 1.0) * cam.radius
                 let star = jitter(x, y)
-                let colour = blend(0x030811, 0x0d1c2f, 1.0 - gap / 340.0)
-                let halo = std.f64.exp(-gap / 9.0) * 0.42 + std.f64.exp(-gap / 42.0) * 0.12
-                let space = blend(colour, 0x3b94df, halo)
-                base.ink(x, y, space)
-                if star < 4 {
+                // Dissolve the star field into the surrounding night sky.
+                let edge = std.num.min(std.num.min(x, map.w - x - 1), std.num.min(y, map.h - y - 1)).to_f64()
+                let fade = std.num.clamp(edge / std.num.clamp(gap + edge, 1.0, 85.0), 0.0, 1.0)
+                let halo = std.f64.exp(-gap / 9.0) * 0.40 + std.f64.exp(-gap / 46.0) * 0.105
+                let fog = blend(SPACE, 0x317fc5, halo * fade)
+                base.ink(x, y, fog)
+                if star < 3 {
                     let power = jitter(y, x).to_f64() / 1000.0
-                    base.wash(x, y, 0xe5f8ff, power * power * 0.87)
-                    if power > 0.965 { base.light(x, y, 3, 0x90cfff, 0.7) }
+                    base.wash(x, y, 0xe5f8ff, power * power * 0.85 * fade)
+                    if power > 0.965 { base.light(x, y, 3, 0x90cfff, 0.6 * fade) }
                 }
                 continue
             }

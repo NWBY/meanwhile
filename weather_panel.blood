@@ -17,6 +17,7 @@ priv fn watch_storm(mut s: Desk, id: u64) {
     s.selected = event.target
     s.tour = false
     s.harbour = false
+    s.hidden = false
     s.panel = 4
     s.page_at = 0
     s.query = ""

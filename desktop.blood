@@ -1,6 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
+    Cities, Towns, Hide, Escape,
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
@@ -9,7 +10,8 @@ priv enum Action {
 }
 
 priv struct Desk {
-    panel: u64 = 0
+    panel: u64 = WORLD
+    hidden: bool = false
     clips: Vec<u64> = []
     page_at: u64 = 0
     tour: bool = false
@@ -27,7 +29,7 @@ priv struct Desk {
     world: World = World { tiles: [] }
     orbit: Orbit = Orbit {}
     harbour: bool = false
-    map_width: i64 = 896
+    map_width: i64 = 808
     map_height: i64 = 640
     selected: u64 = 0
     route: u64 = 7
@@ -60,11 +62,13 @@ priv fn Desk.load_world(mut s: Desk) {
     s.world = World.generate()
     s.world.civil = Society.found(s.world.places)
     s.selected = s.world.home
+    s.lead = front_page(s.world.civil)
 }
 
 priv fn show_page(mut s: Desk, page: u64) {
     if s.panel != page { s.scrub = .None }
     s.panel = page
+    if page != 0 { s.find("") }
     s.page_at = 0
     s.clips.clear()
     if page == 1 || page == 2 { s.clips = clippings(s.world, page == 2, s.selected) }
@@ -72,6 +76,7 @@ priv fn show_page(mut s: Desk, page: u64) {
 
 priv fn Desk.locate(mut s: Desk, id: u64) {
     show_page(mut s, 0)
+    s.hidden = false
     s.selected = id
     s.find("")
     s.harbour = false
@@ -107,8 +112,8 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
             break
         }
     }
-    if target.is_none() {
-        for ship in s.active().ships {
+    if target.is_none() && !s.hidden && (s.panel == 0 || s.panel == WORLD) {
+        for ship in active_fleet(s).ships {
             if (ship.last.signal.ended() && ship.distance == 0.0) || ship.age(s.now) >= 180 { continue }
             let id = s.world.partner(ship.last)
             let pin = cam.place(s.world.places[id].pos)
@@ -125,6 +130,7 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
         return
     }
     if s.world.pick(cam, x, y, s.orbit.zoom) is .Some(id) {
+        s.hidden = false
         if s.panel != 3 && s.panel != 4 { show_page(mut s, 0) }
         s.selected = id
         s.orbit.spin = false
@@ -161,7 +167,7 @@ priv fn Desk.tick(mut s: Desk, now: u64, dt: f64) {
     s.demo.sail(now, dt)
 }
 
-priv fn Desk.active(s: view Desk) -> view Fleet from { s } {
+priv fn active_fleet(s: view Desk) -> view Fleet from { s } {
     if s.rehearsing { return s.demo }
     s.fleet
 }
@@ -179,114 +185,55 @@ priv fn lettering(rgb: u64, size: f32, tracking: f32) -> ui.Style {
 
 priv fn control(mut v: ui.View<Action>, key: str, title: str, move action: Action, lit: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(15.0, 8.0), radius: 7.0,
-        bg: .Some(tint(if lit { 0x9ce2ce } else { 0x203142 })),
-        hover_bg: .Some(tint(if lit { 0xb7efdb } else { 0x34485a })),
-        ..lettering(if lit { 0x122432 } else { 0xe6e8e7 }, 13.0, 0.1)
+        pad: ui.Insets.xy(11.0, 8.0), radius: 7.0,
+        bg: .Some(tint(if lit { 0x1b3d3b } else { 0x172530 })),
+        hover_bg: .Some(tint(if lit { 0x204c46 } else { 0x253946 })),
+        pressed_bg: .Some(tint(0x32505e)),
+        ..typeset(if lit { ICE } else { 0xd0dfe9 }, 13.0, ui.FACE_MEDIUM, 0.0)
     })
     v.button_styled(key, title, style, move action)
 }
 
-priv fn draw(s: Desk, mut v: ui.View<Action>) {
-    let vp = v.vp()
-    let bg = v.style(ui.Style { bg: .Some(tint(0x101c2a)) })
-    let name = v.style(lettering(0xffecd2, 22.0, 0.2))
-    let small = v.style(lettering(0x9cabb8, 11.0, 1.35))
-    let plain = v.style(lettering(0xdce5ec, 14.0, 0.1))
-    let label = v.style(lettering(0x9ce2ce, 12.0, 0.6))
-    let pad = ui.Insets.xy(24.0, 0.0)
-    let fleet = s.active()
-    let local = s.harbour || s.world.places.is_empty()
-    v.col("screen", ui.Box { h: .Fill, style: bg }) { mut v =>
-        v.row("nav", ui.Box { h: .Fixed(64.0), align: .Center, gap: 10.0, pad }) { mut v =>
-            v.text("wordmark", "Meanwhile", name)
-            v.text("place", if local { "   /   GREYHAVEN" } else { "   /   ORRA" }, small)
-            v.space()
-            if !local {
-                control(mut v, "explore", "Explore", .Explore, false)
-                control(mut v, "borders", "Borders", .Borders, s.orbit.political)
-            }
-            control(mut v, "visit", if local { "World" } else { "Greyhaven" }, .Harbour, local)
-            control(mut v, "agents", if s.agents { "Back" } else { "Connections" }, .Agents, s.agents)
-            control(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing)
-            control(mut v, "motion", if s.paused { "Resume" } else { "Pause" }, .Motion, s.paused)
-        }
-        let height = std.num.max(320.0f32, vp.h - CHROME)
-        if local {
-            v.image("harbour", ui.Size { w: vp.w, h: height }, s.scene)
-            v.describe_image("Greyhaven at dusk, a ferry and research vessels below the lighthouse")
-        } else {
-            v.row("atlas", ui.Box { h: .Fixed(height) }) { mut v =>
-                map_view(s, mut v, vp.w - PANEL, height)
-                inspector(s, mut v, height)
-            }
-        }
-        if s.agents {
-            connections(s, mut v)
-        } else {
-            if !local {
-                world_strip(s, mut v, vp.w)
-            } else {
-                v.row("log", ui.Box { h: .Fixed(44.0), align: .Center, pad, gap: 14.0 }) { mut v =>
-                    v.text("status", if s.rehearsing { "DEMO FLEET" } else { "RESEARCH FLEET" }, small)
-                    v.space()
-                    let channel = if fleet.charts == 3 { "Reef passage open" } else { "Reef survey   ${fleet.charts} / 3" }
-                    v.text("chart", if s.save_error { "Chart unavailable" } else { channel }, label)
-                }
-            }
-            v.row("vessels", ui.Box { pad, gap: 18.0, h: .Fill }) { mut v =>
-                if fleet.ships.is_empty() {
-                    let help = if local { "Select World to return to orbit. Demo voyage launches two research ships." } else { "Drag to rotate, scroll to zoom or click a place. Explore jumps to another country." }
-                    if local {
-                        v.text("empty", help, plain)
-                    } else {
-                        let c = s.world.civil
-                        v.col("overview", ui.Box { gap: 7.0 }) { mut v =>
-                            v.text("total", "${grouped(c.population.to_u64())} residents     /     ${c.sovereigns} countries     /     ${grouped(c.cities)} cities     /     ${grouped(SETTLEMENTS - c.cities - c.ruins)} towns", plain)
-                            v.text("empty", help, small)
-                        }
-                    }
-                }
-                for i in 0..fleet.ships.len() {
-                    let ship = fleet.ships[i]
-                    let accent = if ship.last.provider == .Claude { 0xff9876u64 } else { 0x88ded3u64 }
-                    let title = v.style(lettering(accent, 14.0, 0.1))
-                    let alert = ship.last.signal == .Request && ship.age(s.now) < 180
-                    let status = if alert && vp.w / fleet.ships.len().to_f32() < 192.0 {
-                        "Permission"
-                    } else { ship.status(s.now) }
-                    let ink = if alert { v.style(lettering(0xffc266, 14.0, 0.1)) } else { plain }
-                    let partner = if local { 0u64 } else { s.world.partner(ship.last) }
-                    let space = (vp.w - 48.0) / fleet.ships.len().to_f32() - 18.0
-                    let target = if local { "" } else { s.world.place_name(partner) }
-                    let heading = if local { callsign(i) } else if space < 194.0 { "→  $target" } else { "${callsign(i)}   →   $target" }
-                    v.col_ix(i, ui.Box { gap: 4.0 }) { mut v =>
-                        v.text("ship", heading, title)
-                        v.text("provider", ship.last.provider.name(), small)
-                        v.text("activity", status, ink)
-                    }
-                    if !local { v.on_click(.Locate(partner)) }
-                }
-            }
-        }
-        if s.query.is_empty() {
-            v.key(.Char('d'), ui.Mods {}, .Demo)
-            v.key(.Char('f'), ui.Mods {}, .Fullscreen)
-            v.key(.Left, ui.Mods {}, .Pan { dx: 0.28, dy: 0.0 })
-            v.key(.Right, ui.Mods {}, .Pan { dx: -0.28, dy: 0.0 })
-            v.key(.Up, ui.Mods {}, .Pan { dx: 0.0, dy: 0.22 })
-            v.key(.Down, ui.Mods {}, .Pan { dx: 0.0, dy: -0.22 })
-        }
+priv fn directory_of(mut s: Desk, cities: bool) {
+    show_page(mut s, 0)
+    s.find("")
+    s.listing = if cities { "Cities" } else { "Towns" }
+    for i in 0..s.world.places.len() {
+        let town = s.world.civil.towns[i]
+        if town.people > 0 && town.city == cities { s.results.push(i) }
     }
 }
 
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
-        .Panel(page) => show_page(mut s, page)
+        .Panel(page) => {
+            s.harbour = false
+            s.hidden = false
+            show_page(mut s, page)
+            if page == WORLD {
+                s.tour = false
+                s.orbit = Orbit {}
+            }
+        }
+        .Hide => {
+            s.hidden = !s.hidden
+            s.agents = false
+            s.edit = .None
+            s.tour = false
+        }
+        .Escape => {
+            if s.hidden { s.hidden = false }
+            else if s.agents { s.agents = false; s.edit = .None }
+            else if s.harbour { s.harbour = false }
+            else if !s.listing.is_empty() || !s.query.is_empty() { s.find("") }
+            else { show_page(mut s, WORLD); s.tour = false; s.orbit = Orbit {} }
+        }
+        .Cities => directory_of(mut s, true)
+        .Towns => directory_of(mut s, false)
         .Track(id) => watch_storm(mut s, id)
         .More(start) => s.page_at = start
         .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else { 1 }
-        .Tour => { s.tour = !s.tour; s.harbour = false }
+        .Tour => { s.tour = !s.tour; s.harbour = false; if s.tour { s.orbit.spin = false } }
         .Scrub(month) => s.scrub = .Some(month)
         .Seek(month) => {
             s.scrub = .None
@@ -311,9 +258,13 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .Query(text) => s.find(text)
         .Page(offset) => s.offset = offset
         .Directory => {
+            let independent = s.panel == WORLD
+            show_page(mut s, 0)
             s.find("")
             s.listing = "Countries"
-            for i in 0..STATES { s.results.push(i) }
+            for i in 0..STATES {
+                if !independent || s.world.civil.nations[i].ruler == i { s.results.push(i) }
+            }
         }
         .Residents => {
             s.find("")
@@ -389,20 +340,22 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
     mut scene: ui.Scene<Action>, offscreen: bool) needs { ui.WindowHost } {
     if s.harbour {
         if frame.w != WIDTH || frame.h != HEIGHT { frame = Canvas.blank() }
-        frame.render(base, s.active(), s.time, s.now)
+        frame.render(base, active_fleet(s), s.time, s.now)
     } else {
         let vp = scene.vp()
-        s.map_width = std.num.clamp((vp.w - PANEL).to_i64(), 320, 4096)
-        s.map_height = std.num.clamp((vp.h - CHROME).to_i64(), 320, 2560)
+        s.map_width = std.num.clamp((if s.hidden { vp.w } else { vp.w - PANEL }).to_i64(), 320, 4096)
+        s.map_height = std.num.clamp(view_height(s, vp.h).to_i64(), 320, 2560)
         if frame.w != s.map_width || frame.h != s.map_height {
             frame = Canvas.sized(s.map_width, s.map_height)
         }
         // Paused and historic views may not paint another frame for a while.
         if (s.paused || s.reviewing) && sky.month != s.world.civil.month { sky.longitude = 100.0 }
         sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
-        if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
-        let labels = frame.markers(s.world, s.orbit, s.time, s.selected, s.active(), s.now, s.route, s.panel == 4)
-        s.labels = move labels
+        if s.hidden { s.labels.clear() } else {
+            if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
+            let labels = frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour)
+            s.labels = move labels
+        }
     }
     s.scene = window.replace_image(s.scene, frame.data.view_of(), frame.w.to_u64(), frame.h.to_u64())
     scene.invalidate()
@@ -415,12 +368,20 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
 }
 
 pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
-    let window = ui.Window.open(1180.0, 830.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
+    let compact = layer == "--preview-compact"
+    let width = if compact { 944.0f32 } else { 1180.0f32 }
+    let height = if compact { 656.0f32 } else { 830.0f32 }
+    let window = ui.Window.open(width, height, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
     if !window.is_open() { return false }
     defer window.close()
     let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
     s.load_world()
     s.ready = true
+    if layer == "--preview" { s.rehearsing = false }
+    if compact {
+        for _ in 0..78u64 { s.world.civil.advance(s.world.places) }
+        s.live_month = s.world.civil.month
+    }
     if layer == "--preview-chronicle" || layer == "--preview-economy" {
         for _ in 0..78u64 { s.world.civil.advance(s.world.places) }
         s.world.civil.survey(s.world.places, s.world.home)
@@ -447,7 +408,7 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     let base = coast()
     let frame = Canvas.blank()
     let sky = Sky.empty()
-    let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
+    let scene = ui.Scene.open<Action>(128, width, height)
     paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
     window.screenshot(path)
 }
@@ -477,8 +438,8 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.world.civil.adopt(move report)
         s.lead = front_page(s.world.civil)
         if s.panel == 1 || s.panel == 2 {
-            let page = s.panel
-            show_page(mut s, page)
+            s.clips = clippings(s.world, s.panel == 2, s.selected)
+            if s.page_at >= s.clips.len() { s.page_at = 0 }
         }
         if s.tour && !s.reviewing && !s.paused {
             let id = s.world.civil.news[s.lead].at
@@ -586,9 +547,9 @@ test "demo mode never contributes to the saved survey" {
     let s = Desk {}
     s.start_demo()
     for i in 0..15u64 { s.tick(i, 1.0) }
-    assert s.active().ships.len() == 2
-    assert s.active().ships[1].last.signal == .Request
-    assert s.active().charts == 2
+    assert active_fleet(s).ships.len() == 2
+    assert active_fleet(s).ships[1].last.signal == .Request
+    assert active_fleet(s).charts == 2
     assert s.fleet.charts == 0
     assert s.fleet.ships.is_empty()
 }
@@ -622,7 +583,7 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
     let title = v.style(lettering(0x9ce2ce, 12.0, 0.8))
     let info = v.style(lettering(0xdce5ec, 13.0, 0.0))
     let secondary = v.style(lettering(0x9cabb8, 12.0, 0.0))
-    v.col("settings", ui.Box { pad: ui.Insets.xy(24.0, 12.0), gap: 7.0 }) { mut v =>
+    v.col("settings", ui.Box { h: .Fixed(136.0), pad: ui.Insets.xy(32.0, 12.0), gap: 7.0 }) { mut v =>
         if s.edit is .Some(e) {
             v.row("confirm", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("agent", "REVIEW    /    ${e.provider.name()}", title)
@@ -651,7 +612,7 @@ test "native navigation switches modes without applying agent settings" {
     let s = Desk {}
     let w = ui.Scene.open<Action>(128, 1180.0, 830.0)
     let shell = ui.FakeShell {}
-    let nav = ui.key("screen").child("nav")
+    let nav = ui.key("screen").child("dock")
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: nav.child("demo") }, draw, on)
     assert s.rehearsing
@@ -673,6 +634,41 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     let root = ui.key("screen")
     let nav = root.child("nav")
     let panel = root.child("atlas").child("inspector")
+    let controls = root.child("atlas").child("stage").child("controls")
+    let dock = root.child("dock")
+    let overview = root.child("atlas").child("overview")
+    s.world.civil.prepare_display(s.world.places)
+    s.ready = true
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    assert s.panel == WORLD
+    let region_bar = overview.child("population").child("latitudes").index(32)
+    let chart = w.rect_of(region_bar) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let pick = s.world.civil.bands[32].largest
+    w.input_with(mut s, .Move { x: chart.x + 2.0, y: chart.y + 6.0 }, draw, on)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    assert w.rect_of(overview.child("population").child("axis").child("visit")).is_some()
+    w.input_with(mut s, .Down { x: chart.x + 2.0, y: chart.y + 6.0 }, draw, on)
+    w.input_with(mut s, .Up { x: chart.x + 2.0, y: chart.y + 6.0 }, draw, on)
+    assert s.panel == 0 && s.selected == pick
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: nav.child("world") }, draw, on)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: overview.child("dispatch") }, draw, on)
+    assert s.panel == 4 && s.selected == s.world.civil.sky.systems[0].target
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: nav.child("world") }, draw, on)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: overview.child("places").child("cities") }, draw, on)
+    assert s.results.len() == CITIES && s.listing == "Cities"
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: nav.child("world") }, draw, on)
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: controls.child("focus") }, draw, on)
+    assert s.hidden
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    assert (w.rect_of(root.child("map")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }).w == 1180.0
+    w.input_with(mut s, .Activate { id: root.child("map").child("restore").child("show") }, draw, on)
+    assert !s.hidden
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Down { x: 390.0, y: 388.0 }, draw, on)
     assert s.dragging
@@ -687,8 +683,8 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     assert s.world.pick(cam, cam.cx, cam.cy, s.orbit.zoom) == .Some(town)
     s.selected = s.world.home
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 448.0, y: 384.0 }, draw, on)
-    w.input_with(mut s, .Up { x: 448.0, y: 384.0 }, draw, on)
+    w.input_with(mut s, .Down { x: PANEL + cam.cx.to_f32(), y: HEADER + cam.cy.to_f32() }, draw, on)
+    w.input_with(mut s, .Up { x: PANEL + cam.cx.to_f32(), y: HEADER + cam.cy.to_f32() }, draw, on)
     assert s.selected == town
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Focus { id: panel.child("finder") }, draw, on)
@@ -699,8 +695,9 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     assert s.results.len() == 1 && s.results[0] == s.world.home
     w.invalidate()
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 955.0, y: 222.0 }, draw, on)
-    w.input_with(mut s, .Up { x: 955.0, y: 222.0 }, draw, on)
+    let result = w.rect_of(panel.index(s.world.home)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Down { x: result.x + 12.0, y: result.y + 10.0 }, draw, on)
+    w.input_with(mut s, .Up { x: result.x + 12.0, y: result.y + 10.0 }, draw, on)
     assert s.selected == s.world.home && s.query.is_empty()
     s.find(country_name(27))
     assert s.results.contains(27)
@@ -710,26 +707,26 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("pages").child("next") }, draw, on)
     assert s.offset > 0
-    w.input_with(mut s, .Activate { id: nav.child("explore") }, draw, on)
+    w.input_with(mut s, .Activate { id: panel.child("index").child("explore") }, draw, on)
     assert s.listing.is_empty() && s.selected != town
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("country").child("browse") }, draw, on)
     let nation = s.world.places[s.selected].country
     assert s.results.len() == s.world.countries[nation].places.len()
-    w.input_with(mut s, .Activate { id: nav.child("borders") }, draw, on)
+    w.input_with(mut s, .Activate { id: controls.child("borders") }, draw, on)
     assert s.orbit.political
-    w.input_with(mut s, .Activate { id: nav.child("visit") }, draw, on)
+    w.input_with(mut s, .Activate { id: dock.child("visit") }, draw, on)
     assert s.harbour
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Activate { id: nav.child("visit") }, draw, on)
+    w.input_with(mut s, .Activate { id: dock.child("visit") }, draw, on)
     assert !s.harbour && s.orbit.political
     s.start_demo()
     s.tick(12, 0.1)
     let target = s.world.partner(s.demo.ships[0].last)
     w.invalidate()
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 80.0, y: 764.0 }, draw, on)
-    w.input_with(mut s, .Up { x: 80.0, y: 764.0 }, draw, on)
+    w.input_with(mut s, .Down { x: 80.0, y: 791.0 }, draw, on)
+    w.input_with(mut s, .Up { x: 80.0, y: 791.0 }, draw, on)
     assert s.selected == target
     assert s.world.places[target].country != s.world.places[s.world.home].country
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
@@ -738,34 +735,33 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     let flight_cam = Camera.new(s.orbit, s.map_width, s.map_height)
     assert s.selected == f.destination && f.position(s.world, 0.0).dot(flight_cam.eye) > 0.99999
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 32.0, y: 96.0 }, draw, on)
-    w.input_with(mut s, .Up { x: 32.0, y: 96.0 }, draw, on)
+    let plus = w.rect_of(controls.child("in")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Down { x: plus.x + 8.0, y: plus.y + 8.0 }, draw, on)
+    w.input_with(mut s, .Up { x: plus.x + 8.0, y: plus.y + 8.0 }, draw, on)
     assert s.orbit.zoom > 1.5
     s.ready = true
     s.live_month = 40
-    let log = root.child("log")
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Activate { id: log.child("speed") }, draw, on)
+    w.input_with(mut s, .Activate { id: nav.child("speed") }, draw, on)
     assert s.speed == 5
-    w.input_with(mut s, .Activate { id: log.child("news") }, draw, on)
+    w.input_with(mut s, .Activate { id: nav.child("news") }, draw, on)
     assert s.panel == 1 && !s.clips.is_empty()
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("history").child("year") }, draw, on)
     assert s.reviewing && s.pending_work.is_some()
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Activate { id: log.child("return") }, draw, on)
+    w.input_with(mut s, .Activate { id: nav.child("return") }, draw, on)
     assert !s.reviewing
     w.input_with(mut s, .Activate { id: nav.child("motion") }, draw, on)
     assert s.paused && s.clock_dirty
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    let map = root.child("atlas").child("map")
-    w.input_with(mut s, .Activate { id: map.child("controls").child("weather") }, draw, on)
+    w.input_with(mut s, .Activate { id: nav.child("weather") }, draw, on)
     assert s.panel == 4
     s.orbit = Orbit {}
     let eye = s.world.civil.sky.systems[0].eye(s.world.places, 0.0)
     let pin = Camera.new(s.orbit, s.map_width, s.map_height).place(eye)
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: pin.x.to_f32(), y: pin.y.to_f32() + 64.0 }, draw, on)
-    w.input_with(mut s, .Up { x: pin.x.to_f32(), y: pin.y.to_f32() + 64.0 }, draw, on)
+    w.input_with(mut s, .Down { x: pin.x.to_f32() + PANEL, y: pin.y.to_f32() + HEADER }, draw, on)
+    w.input_with(mut s, .Up { x: pin.x.to_f32() + PANEL, y: pin.y.to_f32() + HEADER }, draw, on)
     assert s.panel == 4 && !s.orbit.spin && s.selected == s.world.civil.sky.systems[0].target
 }

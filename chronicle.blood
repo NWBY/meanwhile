@@ -159,7 +159,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
     }
     ui.kit.slider(mut v, "scrub", "Month in Orra's history", month.to_f32(),
-        ui.kit.SliderSpec { width: PANEL - 36.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
+        ui.kit.SliderSpec { width: PANEL - 56.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
         .Dark, |x| .Scrub(x.to_u64()))
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>
         control(mut v, "year", "−1 yr", .Seek(std.num.max(12u64, w.civil.month) - 12), false)
@@ -211,33 +211,4 @@ pub fn World.kind(w: World, id: u64) -> str {
     if id < STATES && w.civil.nations[id].ruler != id { return "Provincial seat" }
     let rank = if id >= STATES && w.civil.towns[id].city { STATES } else { id }
     place_kind(rank, w.places[id].coastal)
-}
-
-priv fn world_strip(s: Desk, mut v: ui.View<Action>, width: f32) {
-    let h = v.style(lettering(0xffe0af, 14.0, 0.1))
-    let dim = v.style(lettering(0x9ce2ce, 13.0, 0.1))
-    let c = s.world.civil
-    let story = c.news[s.lead]
-    v.row("log", ui.Box { h: .Fixed(50.0), pad: ui.Insets.xy(22.0, 0.0), align: .Center, gap: 14.0 }) { mut v =>
-        control(mut v, "news", "Chronicle", .Panel(if s.panel == 1 { 0 } else { 1 }), s.panel == 1 || s.panel == 2)
-        v.text("date", calendar(c.month), dim)
-        if s.reviewing {
-            control(mut v, "return", "Go live", .Live, true)
-        } else {
-            control(mut v, "speed", "${s.speed}×", .Speed, false)
-        }
-        let title = if s.history_error { "Could not save history. Check the Orra journals." }
-            else if !s.ready { "Reading the world archive…" }
-            else { headline(s.world, story) }
-        v.text("story", title, h)
-        if s.ready && !s.history_error { v.on_click(.Locate(story.at)) }
-        v.space()
-        if width > 1040.0 {
-            let info = if s.away > 0 && s.now < 18 { "${s.away} months elapsed" }
-                else if s.rehearsing { "Demo    /    Reef ${s.demo.charts} of 3" }
-                else if !s.fleet.ships.is_empty() { "Reef survey    ${s.fleet.charts} of 3" }
-                else { "${grouped(c.moved.to_u64())} relocations" }
-            v.text("info", if s.save_error { "Chart unavailable" } else { info }, dim)
-        }
-    }
 }

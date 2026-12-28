@@ -104,9 +104,9 @@ priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64
             let t = n.to_f64() / length.to_f64()
             let p = cam.place(path.position(w, t))
             if p.z <= 0.01 || p.x < 0 || p.y < 0 || p.x >= frame.w || p.y >= frame.h { continue }
-            if n % 9 < 6 {
+            if n % 9 < 7 {
                 frame.wash(p.x, p.y + 1, 0x09152f, 0.66)
-                frame.wash(p.x, p.y, colour, 0.96)
+                frame.wash(p.x, p.y, colour, 0.80)
             }
             if n == (pulse * length.to_f64()).to_i64() {
                 frame.light(p.x, p.y, 9, colour, 0.9)
@@ -125,17 +125,24 @@ priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64
 /// Draw only the visible hemisphere. Labels are decluttered independently of
 /// the hit targets, so every town is selectable at high zoom.
 pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, selected: u64,
-    fleet: Fleet, now: u64, route: u64, weather: bool) -> Vec<MapLabel> {
+    fleet: Fleet, now: u64, route: u64, panel: u64, tour: bool) -> Vec<MapLabel> {
     let cam = Camera.new(o, frame.w, frame.h)
-    air_traffic(mut frame, world, cam, time, route)
-    if !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
-    uplinks(mut frame, world, cam, fleet, now, time)
+    // Give each view a single layer. The overview is a clean, live globe.
     let labels: Vec<MapLabel> = []
+    let weather = panel == 4
+    let atlas = panel == 0
+    let economy = panel == 3
+    let quiet = panel == WORLD && !o.political
+    if atlas { air_traffic(mut frame, world, cam, time, route) }
+    if economy && !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
+    if atlas || panel == WORLD { uplinks(mut frame, world, cam, fleet, now, time) }
+    if quiet && !tour { return move labels }
+    let limit = if quiet || weather { 1u64 } else if o.zoom > 2.0 { 10u64 } else { 5u64 }
     for j in 0..SETTLEMENTS + 2 {
         let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }
-        if j == 1 && selected == world.home { continue }
-        if j >= 2 && (i == selected || i == world.home || !world.visible(i, o.zoom)) { continue }
-        if weather && j >= 2 && i >= STATES { continue }
+        if j == 1 && (selected == world.home || !atlas) { continue }
+        if j >= 2 && (i == selected || (atlas && i == world.home) || !world.visible(i, o.zoom)) { continue }
+        if (quiet || weather) && j > 0 { break }
         let pt = cam.place(world.places[i].pos)
         if pt.z < 0.035 || pt.x < 0 || pt.y < 0 || pt.x >= frame.w || pt.y >= frame.h { continue }
         let x = pt.x
@@ -143,10 +150,10 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         let ink: u64 = if i == selected { 0xa6ffde } else if i == world.home { 0xffbf76 } else { 0xffebbb }
         let major = i < STATES || j < 2
         let t = world.civil.towns[i]
-        let r = if major { 2i64 } else if t.city { 1i64 } else { 0i64 }
+        let r = if j == 0 { 2i64 } else if major { 1i64 } else { 0i64 }
         if t.people == 0 { ink = 0x8897a3 }
-        if t.station > 0 { ring(mut frame, x, y, 6, 0x66ffde) }
-        if i < STATES {
+        if (economy || atlas) && t.station > 0 { ring(mut frame, x, y, 6, 0x66ffde) }
+        if (economy || o.political) && i < STATES {
             let state = world.civil.nations[i]
             if state.drought > 0 { ring(mut frame, x, y, 5, 0xff9855) }
             if state.invader < STATES { ring(mut frame, x, y, 9, 0xff5063) }
@@ -154,8 +161,8 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         frame.box(x - r - 1, y - r, 2 * r + 3, 2 * r + 1, 0x111f2b)
         frame.box(x - r, y - r - 1, 2 * r + 1, 2 * r + 3, 0x111f2b)
         frame.box(x - r, y - r, 2 * r + 1, 2 * r + 1, ink)
-        if j < 2 { ring(mut frame, x, y, 8, ink) }
-        if i == world.home && !fleet.ships.is_empty() {
+        if j == 0 { ring(mut frame, x, y, 8, ink) }
+        if atlas && i == world.home && !fleet.ships.is_empty() {
             let alert = false
             for ship in fleet.ships {
                 if ship.last.signal == .Request && ship.age(now) < 180 { alert = true }
@@ -163,7 +170,7 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
             let distance = 11 + (time * 3.0).to_i64() % 9
             ring(mut frame, x, y, distance, if alert { 0xffbf4a } else { 0x84d8d1 })
         }
-        if (x < 110 && y < 255) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
+        if labels.len() >= limit || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
         let anchor = if x > frame.w - 124 { x - 116 } else { x + 11 }
         if weather && i == selected && x > 180 {
             for system in world.civil.sky.systems {

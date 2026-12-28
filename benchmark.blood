@@ -70,6 +70,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         s.world.civil.adopt(move history)
         s.lead = front_page(s.world.civil)
         for mode in 0..3u64 {
+            s.panel = if mode == 0 { WORLD } else { 0 }
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
             let busy: Vec<u64> = []
