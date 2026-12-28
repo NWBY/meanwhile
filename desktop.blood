@@ -1,6 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
+    Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
     Zoom { factor: f64 }, Press { x: f64, y: f64 }, Drag { x: f64, y: f64 },
@@ -8,6 +9,11 @@ priv enum Action {
 }
 
 priv struct Desk {
+    panel: u64 = 0
+    clips: Vec<u64> = []
+    page_at: u64 = 0
+    tour: bool = false
+    lead: u64 = 0
     ready: bool = false
     history_error: bool = false
     partial_ms: f64 = 0.0
@@ -55,7 +61,15 @@ priv fn Desk.load_world(mut s: Desk) {
     s.selected = s.world.home
 }
 
+priv fn show_page(mut s: Desk, page: u64) {
+    s.panel = page
+    s.page_at = 0
+    s.clips.clear()
+    if page == 1 || page == 2 { s.clips = clippings(s.world, page == 2, s.selected) }
+}
+
 priv fn Desk.locate(mut s: Desk, id: u64) {
+    show_page(mut s, 0)
     s.selected = id
     s.find("")
     s.harbour = false
@@ -103,6 +117,7 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
         return
     }
     if s.world.pick(cam, x, y, s.orbit.zoom) is .Some(id) {
+        if s.panel != 3 { show_page(mut s, 0) }
         s.selected = id
         s.orbit.spin = false
         s.find("")
@@ -201,6 +216,9 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
         if s.agents {
             connections(s, mut v)
         } else {
+            if !local {
+                world_strip(s, mut v, vp.w)
+            } else {
             v.row("log", ui.Box { h: .Fixed(44.0), align: .Center, pad, gap: 14.0 }) { mut v =>
                 v.text("status", if s.rehearsing { "DEMO FLEET" } else { "RESEARCH FLEET" }, small)
                 v.space()
@@ -211,10 +229,19 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
                 let channel = if fleet.charts == 3 { "Reef passage open" } else { "Reef survey   ${fleet.charts} / 3" }
                 v.text("chart", if s.save_error { "Chart unavailable" } else { channel }, label)
             }
+            }
             v.row("vessels", ui.Box { pad, gap: 18.0, h: .Fill }) { mut v =>
                 if fleet.ships.is_empty() {
                     let help = if local { "Select World to return to orbit. Demo voyage launches two research ships." } else { "Drag to rotate, scroll to zoom or click a place. Explore jumps to another country." }
-                    v.text("empty", help, plain)
+                    if local {
+                        v.text("empty", help, plain)
+                    } else {
+                        let c = s.world.civil
+                        v.col("overview", ui.Box { gap: 7.0 }) { mut v =>
+                            v.text("total", "${grouped(c.population.to_u64())} residents     /     ${c.sovereigns} countries     /     ${grouped(c.cities)} cities     /     ${grouped(SETTLEMENTS - c.cities - c.ruins)} towns", plain)
+                            v.text("empty", help, small)
+                        }
+                    }
                 }
                 for i in 0..fleet.ships.len() {
                     let ship = fleet.ships[i]
@@ -251,14 +278,27 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
 
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
+        .Panel(page) => show_page(mut s, page)
+        .More(start) => s.page_at = start
+        .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else { 1 }
+        .Tour => { s.tour = !s.tour; s.harbour = false }
+        .Seek(month) => {
+            s.reviewing = month < s.live_month
+            s.pending_work = .Some(if s.reviewing { Work { seek: .Some(month) } } else { Work { live: true } })
+        }
+        .Live => {
+            s.reviewing = false
+            s.pending_work = .Some(Work { live: true })
+        }
         .Harbour => {
+            s.tour = false
             s.harbour = !s.harbour
             s.dragging = false
             s.find("")
         }
         .Reset => { s.orbit = Orbit { political: s.orbit.political } }
         .Borders => s.orbit.political = !s.orbit.political
-        .Locate(id) => s.locate(id)
+        .Locate(id) => { s.tour = false; s.locate(id) }
         .Query(text) => s.find(text)
         .Page(offset) => s.offset = offset
         .Directory => {
@@ -290,6 +330,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         }
         .Zoom(factor) => s.orbit.magnify(factor)
         .Press { x, y } => {
+            s.tour = false
             s.last_x = x
             s.last_y = y
             s.dragging = true
@@ -367,6 +408,15 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     defer window.close()
     let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
     s.load_world()
+    s.ready = true
+    if layer == "--preview-chronicle" || layer == "--preview-economy" {
+        for _ in 0..78u64 { s.world.civil.advance(s.world.places) }
+        s.world.civil.survey(s.world.places, s.world.home)
+        s.lead = front_page(s.world.civil)
+        s.live_month = s.world.civil.month
+        if layer == "--preview-chronicle" { show_page(mut s, 1) }
+        else { s.locate(s.world.home); show_page(mut s, 3) }
+    }
     if layer == "--preview-borders" {
         s.orbit.political = true
         s.locate(s.world.home)
@@ -402,6 +452,18 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.history_error = report.failed
         s.live_month = report.live_month
         s.world.civil = move report.civil
+        s.lead = front_page(s.world.civil)
+        if s.panel == 1 || s.panel == 2 {
+            let page = s.panel
+            show_page(mut s, page)
+        }
+        if s.tour && !s.reviewing && !s.paused {
+            let id = s.world.civil.news[s.lead].at
+            s.orbit.focus(s.world.places[id])
+            s.orbit.zoom = 1.55
+            s.selected = id
+            if s.panel == 2 { show_page(mut s, 2) }
+        }
         changed = true
     }
     if !s.ready { return changed }

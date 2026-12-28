@@ -58,6 +58,8 @@ priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
             control(mut v, "in", "+", .Zoom(1.5), false)
             control(mut v, "out", "−", .Zoom(1.0 / 1.5), false)
             control(mut v, "reset", "Orbit", .Reset, false)
+            control(mut v, "life", "Economy", .Panel(if s.panel == 3 { 0 } else { 3 }), s.panel == 3)
+            control(mut v, "tour", "Tour", .Tour, s.tour)
         }
     }
 }
@@ -87,7 +89,7 @@ priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
         let name = if directory { country_name(place.country) } else { s.world.place_name(id) }
         let hint = if directory { s.world.place_name(id) }
             else if !s.query.is_empty() { country_name(place.country) }
-            else { place_kind(id, place.coastal) }
+            else { s.world.kind(id) }
         v.text("name", name, ink)
         v.space()
         v.text("nation", hint, secondary)
@@ -104,8 +106,18 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let w = s.world
     let place = w.places[s.selected]
     let nation = w.countries[place.country]
+    let state = w.civil.nations[place.country]
+    let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets.xy(18.0, 16.0), gap, style: bg }) { mut v =>
+        if s.panel == 1 || s.panel == 2 {
+            chronicle(s, mut v, height)
+            return
+        }
+        if s.panel == 3 {
+            economy_panel(s, mut v, height)
+            return
+        }
         v.row("index", ui.Box { align: .Center }) { mut v =>
             v.text("heading", "ATLAS   /   ORRA", header)
             v.space()
@@ -139,15 +151,16 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             }
         } else {
             v.text("city", w.place_name(s.selected), title)
-            let kind = place_kind(s.selected, place.coastal)
+            let kind = w.kind(s.selected)
             let country = country_name(place.country)
-            v.text("location", "$kind   /   $country", normal)
-            detail(mut v, "pop", "Population", grouped(place.people))
+            let jurisdiction = if state.ruler == place.country { country.clone() } else { "$country · ${country_name(state.ruler)}" }
+            v.text("location", "$kind   /   $jurisdiction", normal)
+            detail(mut v, "pop", "Population", grouped(town.people.to_u64()))
             let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }
             detail(mut v, "clock", "Local time", "${clock_text(place, s.time)}   $light")
             if height >= 620.0 {
-                let clouds = w.sky_cover(place, s.time)
-                detail(mut v, "cloud", "Cloud cover", "$clouds%")
+                detail(mut v, "trend", "This month", signed_count(town.change))
+                if height > 690.0 { detail(mut v, "cloud", "Cloud cover", "${w.sky_cover(place, s.time)}%") }
             }
             v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
                 control(mut v, "locate", "Focus", .Locate(s.selected), false)
@@ -163,8 +176,8 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
                 v.space()
                 control(mut v, "browse", "All places", .Residents, false)
             }
-            detail(mut v, "population", "Residents", grouped(nation.people))
-            detail(mut v, "towns", "Cities   /   Towns", "${nation.cities}   /   ${nation.places.len() - nation.cities}")
+            detail(mut v, "population", "Residents", grouped(state.population.to_u64()))
+            detail(mut v, "towns", "Cities   /   Towns", "${state.cities}   /   ${nation.places.len() - state.cities - state.ruins}")
             if height >= 622.0 {
                 let list_size = if height >= 714.0 { 3u64 } else if height >= 648.0 { 2u64 } else { 1u64 }
                 let rows: u64 = 0

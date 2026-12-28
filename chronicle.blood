@@ -1,0 +1,224 @@
+namespace meanwhile
+
+pub fn signed_count(n: i64) -> str {
+    if n == 0 { return "0" }
+    let digits = grouped(std.i64.abs(n).to_u64())
+    if n > 0 { "+$digits" } else { "−$digits" }
+}
+
+pub fn story_tag(kind: News) -> str {
+    match kind {
+        .Census => "CENSUS"
+        .Drought | .Rain | .Disaster => "WEATHER"
+        .Relief => "TRADE"
+        .Growth | .Decline | .Migration | .Charter | .Abandoned => "PEOPLE"
+        .Road => "TRANSPORT"
+        .Invention | .Station => "SCIENCE"
+        _ => "POLITICS"
+    }
+}
+
+pub fn headline(w: World, h: Story) -> str {
+    let place = w.place_name(h.at)
+    let amount = grouped(h.amount.to_u64())
+    match h.topic {
+        .Census => "Orra records $amount residents"
+        .Drought => "Drought hits ${country_name(h.at)}"
+        .Rain => "Rain returns to ${country_name(h.at)}"
+        .Relief => "${country_name(h.at)} imports grain from ${country_name(h.other)}"
+        .Migration => "$amount move to ${w.place_name(h.other)}"
+        .Growth => "$place grows past $amount"
+        .Decline => "$place falls to $amount"
+        .Charter => "$place gains city status"
+        .Abandoned => "Last residents leave $place"
+        .Road => "$place opens a new road"
+        .Disaster => "A storm strikes $place"
+        .Invention => "${invention(h.amount)} in ${country_name(h.at)}"
+        .Station => "Researchers arrive in $place"
+        .Treaty => "${country_name(h.at)} signs a trade pact"
+        .Annexation => "${country_name(h.other)} annexes ${country_name(h.at)}"
+        .Freedom => "${country_name(h.at)} regains independence"
+        .Election => "${country_name(h.at)} backs farm reform"
+    }
+}
+
+priv fn byline(w: World, h: Story) -> str {
+    let amount = grouped(h.amount.to_u64())
+    match h.topic {
+        .Census => "128 countries  ·  12,288 settlements"
+        .Drought => "Crop yields fall as fields dry out"
+        .Rain => "Harvests return to seasonal levels"
+        .Relief => "$amount monthly rations shipped"
+        .Migration => "From ${w.place_name(h.at)} to open jobs"
+        .Growth => "Population up at least 20%"
+        .Decline => "Population down at least 20%"
+        .Charter => "$amount residents on the register"
+        .Abandoned => "$amount people relocate"
+        .Road => "Local savings fund construction"
+        .Disaster => "Homes for $amount people lost"
+        .Invention => "National research pays off"
+        .Station => "An expedition funds a field station"
+        .Treaty => "New markets in ${country_name(h.other)}"
+        .Annexation => "Unrest reached $amount%"
+        .Freedom => "Unrest recedes after occupation"
+        .Election => "Voters respond to food shortages"
+    }
+}
+
+pub fn front_page(c: Society) -> u64 {
+    let i = c.news.len()
+    let lead = i - 1
+    let score = -1i64
+    while i > 0 {
+        i -= 1
+        let h = c.news[i]
+        if h.when_month < c.month { break }
+        let weight = match h.topic {
+            .Station | .Annexation | .Freedom => 12i64
+            .Abandoned | .Invention | .Treaty | .Election => 10i64
+            .Charter | .Disaster | .Road => 8i64
+            .Migration | .Relief | .Drought | .Rain => 7i64
+            _ => 1i64
+        }
+        let rank = weight * 10 + jitter(i.to_i64(), c.month.to_i64()) % 25
+        if rank > score { lead = i; score = rank }
+    }
+    lead
+}
+
+pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
+    let items: Vec<u64> = []
+    let i = w.civil.news.len()
+    let country = w.places[id].country
+    while i > 0 {
+        i -= 1
+        let story = w.civil.news[i]
+        if local {
+            let direct = story.at == id || (story.topic == .Migration && story.other == id)
+            let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Annexation | .Invention | .Election
+            if !direct && !regional && story.topic != .Census { continue }
+        } else if story.topic is .Growth | .Decline { continue }
+        items.push(i)
+    }
+    move items
+}
+
+priv fn page_title(mut v: ui.View<Action>, name: str) {
+    let heading = v.style(lettering(0xffecd2, 21.0, 0.0))
+    v.row("page", ui.Box { align: .Center }) { mut v =>
+        v.text("title", name, heading)
+        v.space()
+        control(mut v, "back", "Atlas", .Panel(0), false)
+    }
+}
+
+priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let w = s.world
+    let h = v.style(lettering(0x94e5d2, 11.0, 0.5))
+    let text = v.style(lettering(0xf5f4ea, 13.0, 0.0))
+    let muted = v.style(lettering(0xaec1d1, 12.0, 0.0))
+    let row = v.style(ui.Style { bg: .Some(tint(0x162839)), hover_bg: .Some(tint(0x254053)), pad: ui.Insets.xy(9.0, 7.0), radius: 6.0 })
+    page_title(mut v, "Chronicle")
+    v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        control(mut v, "all", "World", .Panel(1), s.panel == 1)
+        control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2)
+    }
+    let date = calendar(w.civil.month)
+    let tag = if s.reviewing { "ARCHIVE" } else { "LIVE" }
+    v.text("date", "$tag    /    $date", h)
+    let items = s.clips
+    let limit = std.num.max(1u64, ((height - 256.0) / 91.0).to_u64())
+    let start = if s.page_at < items.len() { s.page_at } else { 0u64 }
+    let end = std.num.min(items.len(), start + limit)
+    for i in start..end {
+        let event = w.civil.news[items[i]]
+        v.col_ix(items[i], ui.Box { style: row, h: .Fixed(78.0), gap: 4.0 }) { mut v =>
+            v.text("tag", "${calendar(event.when_month)}   ·   ${story_tag(event.topic)}", h)
+            v.text("story", headline(w, event), text)
+            v.text("reason", byline(w, event), muted)
+        }
+        v.on_click(.Locate(event.at))
+    }
+    v.space()
+    v.row("pages", ui.Box { gap: 6.0 }) { mut v =>
+        if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
+        v.space()
+        if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
+    }
+    line(mut v, "timeline")
+    v.row("history", ui.Box { gap: 5.0 }) { mut v =>
+        control(mut v, "year", "−1 yr", .Seek(std.num.max(12u64, w.civil.month) - 12), false)
+        control(mut v, "next", "+1 yr", .Seek(std.num.min(s.live_month, w.civil.month + 12)), false)
+        control(mut v, "live", "Live", .Live, s.reviewing)
+    }
+}
+
+priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let w = s.world
+    let c = w.civil
+    let p = w.places[s.selected]
+    let t = c.towns[s.selected]
+    let g = c.nations[p.country]
+    let h = v.style(lettering(0x94e5d2, 11.0, 0.7))
+    let small = v.style(lettering(0xcad8e5, 13.0, 0.0))
+    page_title(mut v, w.place_name(s.selected))
+    v.text("country", "${country_name(p.country)}   /   ${government_name(g.policy)}", small)
+    detail(mut v, "pop", "Residents", grouped(t.people.to_u64()))
+    detail(mut v, "change", "This month", signed_count(t.change))
+    detail(mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
+    detail(mut v, "jobs", "Jobs", grouped(t.jobs.to_u64()))
+    detail(mut v, "mood", "Happiness", "${t.happiness}%")
+    detail(mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
+    detail(mut v, "food", "Food needs met", "${t.meal}%")
+    detail(mut v, "price", "Grain price index", "${t.price}")
+    if height >= 545.0 {
+        detail(mut v, "wealth", "Building fund", "${t.savings} / 320")
+        detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
+    }
+    line(mut v, "divider")
+    v.text("national", if g.drought > 0 { "DROUGHT   /   ${g.drought} MONTHS LEFT" } else { "NATIONAL ECONOMY" }, h)
+    detail(mut v, "research", "Technology", invention(g.tech))
+    detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports))
+    if height >= 600.0 {
+        detail(mut v, "granary", "Grain reserve", grouped(g.grain.to_u64()))
+        detail(mut v, "unrest", "Unrest", "${g.unrest}%")
+    }
+    v.space()
+    control(mut v, "local", "Local history", .Panel(2), false)
+}
+
+pub fn World.kind(w: World, id: u64) -> str {
+    if w.civil.towns[id].people == 0 { return "Abandoned" }
+    if id < STATES && w.civil.nations[id].ruler != id { return "Provincial seat" }
+    let rank = if id >= STATES && w.civil.towns[id].city { STATES } else { id }
+    place_kind(rank, w.places[id].coastal)
+}
+
+priv fn world_strip(s: Desk, mut v: ui.View<Action>, width: f32) {
+    let h = v.style(lettering(0xffe0af, 14.0, 0.1))
+    let dim = v.style(lettering(0x9ce2ce, 13.0, 0.1))
+    let c = s.world.civil
+    let story = c.news[s.lead]
+    v.row("log", ui.Box { h: .Fixed(50.0), pad: ui.Insets.xy(22.0, 0.0), align: .Center, gap: 14.0 }) { mut v =>
+        control(mut v, "news", "Chronicle", .Panel(if s.panel == 1 { 0 } else { 1 }), s.panel == 1 || s.panel == 2)
+        v.text("date", calendar(c.month), dim)
+        if s.reviewing {
+            control(mut v, "return", "Go live", .Live, true)
+        } else {
+            control(mut v, "speed", "${s.speed}×", .Speed, false)
+        }
+        let title = if s.history_error { "Could not save history. Check orra-v1.json." }
+            else if !s.ready { "Reading the world archive…" }
+            else { headline(s.world, story) }
+        v.text("story", title, h)
+        if s.ready && !s.history_error { v.on_click(.Locate(story.at)) }
+        v.space()
+        if width > 1040.0 {
+            let info = if s.away > 0 && s.now < 18 { "${s.away} months elapsed" }
+                else if s.rehearsing { "Demo    /    Reef ${s.demo.charts} of 3" }
+                else if !s.fleet.ships.is_empty() { "Reef survey    ${s.fleet.charts} of 3" }
+                else { "${grouped(c.moved.to_u64())} relocations" }
+            v.text("info", if s.save_error { "Chart unavailable" } else { info }, dim)
+        }
+    }
+}
