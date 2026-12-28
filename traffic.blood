@@ -128,19 +128,24 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
     fleet: Fleet, now: u64, route: u64) -> Vec<MapLabel> {
     let cam = Camera.new(o, frame.w, frame.h)
     air_traffic(mut frame, world, cam, time, route)
+    if !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
     uplinks(mut frame, world, cam, fleet, now, time)
     let labels: Vec<MapLabel> = []
     for j in 0..SETTLEMENTS + 2 {
         let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }
         if j == 1 && selected == world.home { continue }
-        if j >= 2 && (i == selected || i == world.home || !marker_visible(i, world.home, o.zoom)) { continue }
+        if j >= 2 && (i == selected || i == world.home || !world.visible(i, o.zoom)) { continue }
         let pt = cam.place(world.places[i].pos)
         if pt.z < 0.035 || pt.x < 0 || pt.y < 0 || pt.x >= frame.w || pt.y >= frame.h { continue }
         let x = pt.x
         let y = pt.y
         let ink: u64 = if i == selected { 0xa6ffde } else if i == world.home { 0xffbf76 } else { 0xffebbb }
         let major = i < STATES || j < 2
-        let r = if major { 2i64 } else if i < CITIES { 1i64 } else { 0i64 }
+        let t = world.civil.towns[i]
+        let r = if major { 2i64 } else if t.city { 1i64 } else { 0i64 }
+        if t.people == 0 { ink = 0x8897a3 }
+        if t.station > 0 { ring(mut frame, x, y, 6, 0x66ffde) }
+        if i < STATES && world.civil.nations[i].drought > 0 { ring(mut frame, x, y, 5, 0xff9855) }
         frame.box(x - r - 1, y - r, 2 * r + 3, 2 * r + 1, 0x111f2b)
         frame.box(x - r, y - r - 1, 2 * r + 1, 2 * r + 3, 0x111f2b)
         frame.box(x - r, y - r, 2 * r + 1, 2 * r + 1, ink)
@@ -153,7 +158,7 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
             let distance = 11 + (time * 3.0).to_i64() % 9
             ring(mut frame, x, y, distance, if alert { 0xffbf4a } else { 0x84d8d1 })
         }
-        if (x < 86 && y < 135) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
+        if (x < 105 && y < 218) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
         let anchor = if x > frame.w - 124 { x - 116 } else { x + 11 }
         if label_fits(labels, anchor, y) {
             labels.push(MapLabel { id: i, x: anchor, y })
@@ -170,4 +175,46 @@ pub fn clock_text(p: Place, time: f64) -> str {
     let hh = if h < 10 { "0$h" } else { "$h" }
     let mm = if m < 10 { "0$m" } else { "$m" }
     "$hh:$mm"
+}
+
+// Show the actual grain exchanged this month and the local road network.
+// Limit roads to the selected district to keep the planet readable in orbit.
+priv fn commerce(mut frame: Canvas, w: World, cam: Camera, time: f64, selected: u64) {
+    for id in 0..STATES {
+        let g = w.civil.nations[id]
+        if g.freight == 0 { continue }
+        let source = if g.freight > 0 { id } else { g.neighbour }
+        let dest = if source == id { g.neighbour } else { id }
+        let angle = std.f64.acos(std.num.clamp(w.places[source].pos.dot(w.places[dest].pos), -1.0, 1.0))
+        let route = Flight { origin: source, destination: dest, duration: 1.0, angle, progress: 0.0 }
+        let steps = std.num.clamp((cam.radius * angle).to_i64(), 2, 450)
+        let pulse = ((time * 0.18 + id.to_f64() * 0.2).rem_euclid(1.0) * steps.to_f64()).to_i64()
+        for n in 0..steps {
+            let pt = cam.place(route.position(w, n.to_f64() / steps.to_f64()))
+            if pt.z < 0.05 { continue }
+            if n == pulse { frame.light(pt.x, pt.y, 5, 0xffc670, 0.96) }
+            if n % 7 < 4 { frame.wash(pt.x, pt.y, 0xffd07e, 0.72) }
+        }
+    }
+    if cam.radius < 900.0 { return }
+    let district = w.places[selected].country
+    for id in w.countries[district].places {
+        let town = w.civil.towns[id]
+        if town.works == 0 || town.people == 0 || id == district { continue }
+        let a = cam.place(w.places[id].pos)
+        let b = cam.place(w.places[district].pos)
+        if a.z <= 0.0 || b.z <= 0.0 { continue }
+        let steps = std.num.max(std.i64.abs(b.x - a.x), std.i64.abs(b.y - a.y))
+        for n in 0..steps {
+            let x = a.x + (b.x - a.x) * n / steps
+            let y = a.y + (b.y - a.y) * n / steps
+            if x < 0 || x >= frame.w || y < 0 || y >= frame.h { continue }
+            let .Some(p) = cam.surface(x.to_f64(), y.to_f64()) else { continue }
+            let u = ((std.f64.atan2(p.x, p.z) + PI) * MAP_H.to_f64() / PI).to_u64() % MAP_W
+            let v = std.num.min(MAP_H - 1, ((PI * 0.5 - std.f64.asin(std.num.clamp(p.y, -1.0, 1.0))) * MAP_H.to_f64() / PI).to_u64())
+            if w.tiles[v * MAP_W + u].nation.to_u64() == district + 1 {
+                frame.wash(x, y, 0xffeebd, 0.28)
+            }
+        }
+    }
 }

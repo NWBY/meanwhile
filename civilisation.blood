@@ -23,6 +23,7 @@ pub struct Community {
 pub struct Government {
     population: i64 = 0
     grain: i64 = 0
+    freight: i64 = 0
     exports: i64 = 0
     imports: i64 = 0
     harvest: i64 = 0

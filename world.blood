@@ -34,6 +34,7 @@ pub struct Tile {
     colour: u32 = 0
     cloud: u8 = 0
     lights: u8 = 0
+    site: u16 = 0
     nation: u8 = 0  // One-based. Zero is open water.
     border: bool = false
 }
@@ -212,7 +213,10 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
                     continue
                 }
                 let glow = if d == 0 { 255i64 } else { (55 + jitter(i, k.to_i64()) / 5) * (r * r - d) / (r * r) }
-                w.tiles[k].lights = std.num.max(w.tiles[k].lights, glow.to_u8())
+                if glow.to_u8() > w.tiles[k].lights {
+                    w.tiles[k].lights = glow.to_u8()
+                    w.tiles[k].site = id.to_u16()
+                }
             }
         }
         if id >= STATES && id < CITIES && coastal && pos.dot(target) > nearest {

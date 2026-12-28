@@ -77,7 +77,7 @@ pub fn World.pick(w: World, c: Camera, x: f64, y: f64, zoom: f64) -> Option<u64>
     let hit: Option<u64> = .None
     let threshold = 100.0f64
     for i in 0..w.places.len() {
-        if !marker_visible(i, w.home, zoom) { continue }
+        if !w.visible(i, zoom) { continue }
         let p = c.place(w.places[i].pos)
         let dx = p.x.to_f64() - x
         let dy = p.y.to_f64() - y
@@ -95,6 +95,13 @@ pub fn World.pick(w: World, c: Camera, x: f64, y: f64, zoom: f64) -> Option<u64>
     hit
 }
 
+pub fn World.visible(w: World, i: u64, zoom: f64) -> bool {
+    if w.civil.towns.is_empty() { return marker_visible(i, w.home, zoom) }
+    let t = w.civil.towns[i]
+    if t.people == 0 { return zoom >= 3.4 }
+    i == w.home || i < STATES || t.station > 0 || (t.city && zoom >= 1.65) || zoom >= 3.4
+}
+
 pub fn marker_visible(i: u64, home: u64, zoom: f64) -> bool {
     i == home || i < STATES || (i < CITIES && zoom >= 1.65) || zoom >= 3.4
 }
@@ -110,6 +117,12 @@ pub struct Ray {
 pub struct Sky {
     background: Canvas
     rays: Vec<Ray> = []
+    longitude: f64 = 100.0
+    political: bool = false
+    layer: u64 = 0
+    stripe: u64 = 0
+    month: u64 = 1000000
+    brightness: Vec<u32> = []
     tilt: f64 = 10.0
     radius: f64 = 0.0
 }
@@ -119,6 +132,7 @@ pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
 priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
     if sky.radius == cam.radius && sky.tilt == tilt &&
         sky.background.w == map.w && sky.background.h == map.h { return }
+    sky.longitude = 100.0
     sky.tilt = tilt
     sky.radius = cam.radius
     sky.rays.clear()
@@ -177,12 +191,13 @@ priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: b
     }
     let bright = blend(colour, 0xf6fbff, cloud)
     let day = blend(0x163553, bright, luminosity)
+    let air = blend(0x3a8bdf, 0xa8f4ff, rim)
+    if sun >= 0.167 { return blend(day, air, rim * 1.03) }
     let lights = tile.lights.to_f64() / 255.0
     let dark = blend(0x030b1a, colour, if borders { 0.32 } else { 0.083 })
     let town = blend(dark, 0xffb55a, lights * 1.12)
     let night = blend(town, 0x637494, cloud * 0.44)
     let dawn = 1.0 - std.num.min(1.0, std.f64.abs(sun) * 6.0)
-    let air = blend(0x3a8bdf, 0xa8f4ff, rim)
     let haze = blend(blend(night, day, daylight), 0xf19a77, dawn * dawn * (0.10 + cloud * 0.28))
     blend(haze, air, rim * (0.38 + daylight * 0.65))
 }
@@ -203,14 +218,39 @@ pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
 pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
     let cam = Camera.new(o, map.w, map.h)
     sky.prepare(map, cam, o.lat)
-    map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
+
     let star = solar(time)
     let light = GlobePoint { x: cam.right.dot(star), y: cam.up.dot(star), z: cam.eye.dot(star) }
     let divisor = 1.0 / std.f64.sqrt(2.0 + 2.0 * std.num.max(-0.9999, light.z))
     let shift = ((o.lon / (2.0 * PI)).rem_euclid(1.0) * MAP_W.to_f64()).to_f32()
     let winds = wind(time).to_f32()
-    let owner = w.places[selected].country
-    for ray in sky.rays {
+    let live = !w.civil.towns.is_empty()
+    let district = w.places[selected].country
+    let owner = if live { w.civil.nations[district].ruler } else { district }
+    let layer = if o.political { owner } else { 0u64 }
+    let refresh = sky.longitude != o.lon || sky.political != o.political || sky.layer != layer
+    sky.longitude = o.lon
+    sky.political = o.political
+    sky.layer = layer
+    if live && w.civil.month != sky.month {
+        sky.month = w.civil.month
+        sky.brightness.clear()
+        for id in 0..w.places.len() {
+            let town = w.civil.towns[id]
+            let base = w.places[id].people.to_i64()
+            let power = if w.civil.nations[w.places[id].country].tech >= 4 { 48i64 } else { 0i64 }
+            let size = if town.people == 0 { 0 } else { 64 + 192 * town.people / base + power + town.works * 6 }
+            sky.brightness.push(std.num.min(512, size).to_u32())
+        }
+    }
+    // With a stationary camera, wind and sunlight move very slowly. Refresh
+    // one strip per frame. Camera changes always paint the complete sphere.
+    let count = sky.rays.len()
+    let start = if refresh { 0u64 } else { count * sky.stripe / 10 }
+    let end = if refresh { count } else { count * (sky.stripe + 1) / 10 }
+    sky.stripe = (sky.stripe + 1) % 10
+    for index in start..end {
+        let ray = sky.rays[index]
         let p = ray.normal
         let sunlight = p.dot(light)
         let x = ray.u + shift
@@ -223,7 +263,14 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         let b = w.tiles[row + (left + 1) % MAP_W]
         let tile = if t < 0.5 { a } else { b }
         tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
-        tile.lights = (a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t).to_u8()
+        if live && o.political && tile.nation > 0 {
+            tile.nation = (w.civil.nations[tile.nation.to_u64() - 1].ruler + 1).to_u8()
+        }
+        if sunlight < 0.167 && (a.lights > 0 || b.lights > 0) {
+            let lights = a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t
+            let gain = if live { sky.brightness[if a.lights > b.lights { a.site.to_u64() } else { b.site.to_u64() }].to_f64() / 256.0 } else { 1.0 }
+            tile.lights = std.num.min(255.0, lights * gain).to_u8()
+        }
         let motion = at + winds
         let west = motion.to_u64()
         let f = (motion - west.to_f32()).to_f64()
@@ -233,8 +280,9 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
             (sunlight + p.z) * divisor, o.political, owner)
         let i = ray.pixel.to_u64()
-        map.data[i] = (rgb >> 16).to_u8()
-        map.data[i + 1] = ((rgb >> 8) & 255).to_u8()
-        map.data[i + 2] = (rgb & 255).to_u8()
+        sky.background.data[i] = (rgb >> 16).to_u8()
+        sky.background.data[i + 1] = ((rgb >> 8) & 255).to_u8()
+        sky.background.data[i + 2] = (rgb & 255).to_u8()
     }
+    map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
 }

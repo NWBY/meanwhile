@@ -23,6 +23,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     let start = std.sys.Clock.now()
     s.world = World.generate()
     s.selected = s.world.home
+    s.ready = true
     s.world.civil = Society.found(s.world.places)
     std.sys.Stdio.write_out("World generation  ${(std.sys.Clock.now() - start) / 1000000} ms\n") ?? ()
     let base = coast()
@@ -40,7 +41,8 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         let task = fork { historian(sites, path, jobs, outbox) }
         let first = outbox.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
         failed = first.failed
-        for zoom in [1.0f64, 4.2f64] {
+        for mode in 0..3u64 {
+            let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
             let busy: Vec<u64> = []
             s.orbit.zoom = zoom
@@ -54,9 +56,10 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     simulation.push(report.compute_us)
                     save.push(report.save_us)
                     s.world.civil = move report.civil
+                    s.lead = front_page(s.world.civil)
                     apply.push((std.sys.Clock.now() - swap) / 1000)
                 }
-                s.orbit.lon = i.to_f64() / 1500.0
+                s.orbit.lon = if mode == 2 { 0.1 } else { i.to_f64() / 1500.0 }
                 s.time = i.to_f64() / 15.0
                 paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
                 let elapsed = (std.sys.Clock.now() - begin) / 1000
@@ -64,7 +67,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     if active { busy.push(elapsed) } else { control.push(elapsed) }
                 }
             }
-            let name = if zoom < 2.0 { "Orbit" } else { "Atlas" }
+            let name = if mode == 0 { "Orbit" } else if mode == 1 { "Atlas pan" } else { "Atlas still" }
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
         }
@@ -81,7 +84,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     timing("Compute", mut simulation)
     timing("Atomic save", mut save)
     timing("UI adoption", mut apply)
-    if failed || simulation.len() != 260 { return 1 }
+    if failed || simulation.len() != 390 { return 1 }
     0
 }
 

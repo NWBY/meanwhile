@@ -18,6 +18,7 @@ priv fn climate(mut c: Society) {
         c.nations[j].harvest = 0
         c.nations[j].exports = 0
         c.nations[j].imports = 0
+        c.nations[j].freight = 0
         c.nations[j].vacancies = 0
     }
     let cell = jitter(79, c.month.to_i64())
@@ -85,6 +86,7 @@ priv fn markets(mut c: Society) {
         let buyer = if seller == j { near } else { j }
         let cargo = ship_grain(mut c, seller, buyer)
         if cargo > 0 {
+            c.nations[j].freight = if seller == j { cargo } else { -cargo }
             c.nations[j].trust += 1
             c.nations[near].trust += 1
             if cargo > largest { largest = cargo; from_id = seller; to_id = buyer }
@@ -202,6 +204,11 @@ priv fn census(mut c: Society, places: Vec<Place>) {
         c.towns[i].change = people - old
         if people == 0 {
             if old > 0 {
+                if c.towns[i].city {
+                    c.towns[i].city = false
+                    c.cities -= 1
+                    c.nations[j].cities -= 1
+                }
                 c.ruins += 1
                 c.nations[j].ruins += 1
                 c.record(.Abandoned, i, j, old)
