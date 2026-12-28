@@ -77,6 +77,17 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
             break
         }
     }
+    if target.is_none() {
+        for ship in s.active().ships {
+            if (ship.last.signal.ended() && ship.distance == 0.0) || ship.age(s.now) >= 180 { continue }
+            let id = s.world.partner(ship.last)
+            let pin = cam.place(s.world.places[id].pos)
+            if pin.z > 0.01 && std.f64.abs(x - pin.x.to_f64()) < 9.0 && std.f64.abs(y - pin.y.to_f64()) < 9.0 {
+                target = .Some(id)
+                break
+            }
+        }
+    }
     if target is .Some(id) {
         s.locate(id)
         return
@@ -204,11 +215,16 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
                         "Permission"
                     } else { ship.status(s.now) }
                     let ink = if alert { v.style(lettering(0xffc266, 14.0, 0.1)) } else { plain }
+                    let partner = if local { 0u64 } else { s.world.partner(ship.last) }
+                    let space = (vp.w - 48.0) / fleet.ships.len().to_f32() - 18.0
+                    let target = if local { "" } else { s.world.place_name(partner) }
+                    let heading = if local { callsign(i) } else if space < 194.0 { "→  $target" } else { "${callsign(i)}   →   $target" }
                     v.col_ix(i, ui.Box { gap: 4.0 }) { mut v =>
-                        v.text("ship", callsign(i), title)
+                        v.text("ship", heading, title)
                         v.text("provider", ship.last.provider.name(), small)
                         v.text("activity", status, ink)
                     }
+                    if !local { v.on_click(.Locate(partner)) }
                 }
             }
         }
@@ -252,7 +268,16 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             let index = district.places[(s.now + next) % district.places.len()]
             s.locate(index)
         }
-        .Flight => s.route = (s.route + 1) % ROUTES
+        .Flight => {
+            s.route = (s.route + 1) % ROUTES
+            let flight = s.world.flight(s.route, s.time)
+            let point = flight.position(s.world, 0.0)
+            s.orbit.lon = std.f64.atan2(point.x, point.z)
+            s.orbit.lat = std.f64.asin(std.num.clamp(point.y, -1.0, 1.0))
+            s.orbit.spin = false
+            s.orbit.zoom = 1.5
+            s.selected = flight.destination
+        }
         .Zoom(factor) => s.orbit.magnify(factor)
         .Press { x, y } => {
             s.last_x = x
@@ -385,6 +410,7 @@ pub fn desktop(dir: str, demo: bool) -> u8
     let start = std.sys.Clock.now()
     let previous = start
     loop {
+        let changed = s.pending.is_some() || s.confirm
         s.handle_settings()
         let tick = std.sys.Clock.now()
         let now = (tick - start) / 1_000_000_000
@@ -392,15 +418,20 @@ pub fn desktop(dir: str, demo: bool) -> u8
         previous = tick
         let before = s.fleet.charts
         for event in receive_events(listener, mut pending, now) {
+            changed = true
             s.rehearsing = false
             s.fleet.observe(event, now)
         }
         if before != s.fleet.charts && !s.save_error {
             std.sys.Fs.write_atomic(chart_path, "${s.fleet.charts}") ?? { s.save_error = true }
         }
+        let refresh = !s.paused || s.harbour || scene.wants_frame_now() || changed || s.now != now
         s.tick(now, dt)
-        paint(mut s, mut frame, base, mut sky, mut window, mut scene, false)
-        let wait = if s.paused { 160u64 } else { 32u64 }
+        if refresh { paint(mut s, mut frame, base, mut sky, mut window, mut scene, false) }
+        // Input wakes the host immediately. Give a slowly turning globe a
+        // lighter idle cadence while continuing to receive hooks when paused.
+        let wait = if s.dragging { 8u64 } else if s.paused { 160u64 }
+            else if s.harbour { 32u64 } else { 64u64 }
         if !window.poll_inputs_with(wait, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
     }
     0
@@ -521,6 +552,11 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     assert s.results.contains(town)
     s.find(" gREyhAVen ")
     assert s.results.len() == 1 && s.results[0] == s.world.home
+    w.invalidate()
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 955.0, y: 222.0 }, draw, on)
+    w.input_with(mut s, .Up { x: 955.0, y: 222.0 }, draw, on)
+    assert s.selected == s.world.home && s.query.is_empty()
     s.find(country_name(27))
     assert s.results.contains(27)
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
@@ -542,4 +578,22 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: nav.child("visit") }, draw, on)
     assert !s.harbour && s.orbit.political
+    s.start_demo()
+    s.tick(12, 0.1)
+    let target = s.world.partner(s.demo.ships[0].last)
+    w.invalidate()
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 80.0, y: 764.0 }, draw, on)
+    w.input_with(mut s, .Up { x: 80.0, y: 764.0 }, draw, on)
+    assert s.selected == target
+    assert s.world.places[target].country != s.world.places[s.world.home].country
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("routes").child("next") }, draw, on)
+    let f = s.world.flight(s.route, s.time)
+    let flight_cam = Camera.new(s.orbit, s.map_width, s.map_height)
+    assert s.selected == f.destination && f.position(s.world, 0.0).dot(flight_cam.eye) > 0.99999
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 32.0, y: 96.0 }, draw, on)
+    w.input_with(mut s, .Up { x: 32.0, y: 96.0 }, draw, on)
+    assert s.orbit.zoom > 1.5
 }

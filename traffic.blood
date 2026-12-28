@@ -42,14 +42,17 @@ priv fn air_traffic(mut frame: Canvas, world: World, cam: Camera, time: f64, hig
         let pin = cam.place(flight.position(world, 0.0))
         if pin.z < 0.04 || pin.x < 0 || pin.y < 0 || pin.x >= frame.w || pin.y >= frame.h { continue }
         let active = highlight == route
-        let length = if active { 65i64 } else { 6i64 }
+        let length = if active { 86i64 } else { 9i64 }
         for n in 0..length {
             let tail = cam.place(flight.position(world, -n.to_f64() * 73.0 / cam.radius))
             if tail.z > 0.0 {
                 frame.wash(tail.x, tail.y, if active { 0xffd882 } else { 0xd7ebff }, 0.75 * (1.0 - n.to_f64() / length.to_f64()))
             }
         }
-        if active { frame.light(pin.x, pin.y, 8, 0xffcd65, 0.85) }
+        if active {
+            frame.light(pin.x, pin.y, 11, 0xffcd65, 0.92)
+            ring(mut frame, pin.x, pin.y, 5, 0xffda81)
+        }
         frame.ink(pin.x, pin.y, 0xffffff)
     }
 }
@@ -71,12 +74,61 @@ priv fn ring(mut frame: Canvas, x: i64, y: i64, radius: i64, ink: u64) {
     }
 }
 
+// The same provider session and turn always links to the same outpost.
+// Use the identifiers only as numbers. Nothing from the prompt enters the map.
+pub fn World.partner(w: World, event: Event) -> u64 {
+    let session = event.session % SETTLEMENTS
+    let turn = event.turn % SETTLEMENTS
+    let source = if event.provider == .Claude { 19u64 } else { 107u64 }
+    let home = w.places[w.home].country
+    let shift = (session * 239 + turn * 37 + source) % (STATES - 1)
+    let country = (home + 1 + shift) % STATES
+    let sites = w.countries[country].places
+    sites[(session * 31 + source + turn) % sites.len()]
+}
+
+priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64, time: f64) {
+    let home = w.places[w.home].pos
+    for ship in fleet.ships {
+        let event = ship.last
+        if (event.signal.ended() && ship.distance == 0.0) || ship.age(now) >= 180 { continue }
+        let id = w.partner(event)
+        let at = w.places[id].pos
+        let colour: u64 = if event.signal == .Request { 0xffc23e }
+            else if event.provider == .Claude { 0xff9170 } else { 0x6fffdc }
+        let angle = std.f64.acos(std.num.clamp(home.dot(at), -1.0, 1.0))
+        let path = Flight { origin: w.home, destination: id, progress: 0.0, duration: 1.0, angle }
+        let length = std.num.clamp((cam.radius * angle).to_i64(), 1, 4096)
+        let pulse = (time * 0.24).rem_euclid(1.0)
+        for n in 0..length {
+            let t = n.to_f64() / length.to_f64()
+            let p = cam.place(path.position(w, t))
+            if p.z <= 0.01 || p.x < 0 || p.y < 0 || p.x >= frame.w || p.y >= frame.h { continue }
+            if n % 9 < 6 {
+                frame.wash(p.x, p.y + 1, 0x09152f, 0.66)
+                frame.wash(p.x, p.y, colour, 0.96)
+            }
+            if n == (pulse * length.to_f64()).to_i64() {
+                frame.light(p.x, p.y, 9, colour, 0.9)
+                frame.box(p.x - 1, p.y - 1, 3, 3, 0xfffbdf)
+            }
+        }
+        let pin = cam.place(at)
+        if pin.z > 0.01 {
+            frame.light(pin.x, pin.y, 12, colour, 0.8)
+            ring(mut frame, pin.x, pin.y, 7, colour)
+            frame.box(pin.x - 2, pin.y - 2, 5, 5, colour)
+        }
+    }
+}
+
 /// Draw only the visible hemisphere. Labels are decluttered independently of
 /// the hit targets, so every town is selectable at high zoom.
 pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, selected: u64,
     fleet: Fleet, now: u64, route: u64) -> Vec<MapLabel> {
     let cam = Camera.new(o, frame.w, frame.h)
     air_traffic(mut frame, world, cam, time, route)
+    uplinks(mut frame, world, cam, fleet, now, time)
     let labels: Vec<MapLabel> = []
     for j in 0..SETTLEMENTS + 2 {
         let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }

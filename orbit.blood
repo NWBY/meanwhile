@@ -189,6 +189,17 @@ priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: b
 
 pub fn solar(time: f64) -> GlobePoint { GlobePoint.at(-1.10 - time * 0.004, 0.33) }
 
+priv fn wind(time: f64) -> f64 { (time * 0.65).rem_euclid(MAP_W.to_f64()) }
+
+pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
+    let row = place.cell / MAP_W * MAP_W
+    let shift = wind(time)
+    let u = place.cell % MAP_W + shift.to_u64()
+    let a = w.tiles[row + u % MAP_W].cloud.to_f64()
+    let b = w.tiles[row + (u + 1) % MAP_W].cloud.to_f64()
+    ((a + (b - a) * (shift - shift.to_u64().to_f64())) * 100.0 / 255.0).round().to_u64()
+}
+
 pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
     let cam = Camera.new(o, map.w, map.h)
     sky.prepare(map, cam, o.lat)
@@ -197,7 +208,7 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     let light = GlobePoint { x: cam.right.dot(star), y: cam.up.dot(star), z: cam.eye.dot(star) }
     let divisor = 1.0 / std.f64.sqrt(2.0 + 2.0 * std.num.max(-0.9999, light.z))
     let shift = ((o.lon / (2.0 * PI)).rem_euclid(1.0) * MAP_W.to_f64()).to_f32()
-    let winds = (time * 0.65).rem_euclid(MAP_W.to_f64()).to_f32()
+    let winds = wind(time).to_f32()
     let owner = w.places[selected].country
     for ray in sky.rays {
         let p = ray.normal

@@ -37,7 +37,7 @@ priv fn globe_labels(s: Desk, mut v: ui.View<Action>) {
         let width = label_width(s, label)
         let _ = v.paint_rect(ui.PaintRect {
             at: ui.Rect { x, y, w: width, h: 22.0 },
-            fill: if selected { tint(0xa3f2d7) } else { ui.Color.srgb(4, 13, 24, 0.79) }, radius: 4.0
+            fill: if selected { tint(0xa3f2d7) } else { ui.Color.srgb(4, 13, 24, 0.9) }, radius: 4.0
         })
         let _ = v.paint_text(text, ui.PaintText {
             at: ui.Rect { x: x + 1.0, y, w: width - 2.0, h: 22.0 },
@@ -145,6 +145,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             detail(mut v, "pop", "Population", grouped(place.people))
             let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }
             detail(mut v, "clock", "Local time", "${clock_text(place, s.time)}   $light")
+            if height >= 620.0 {
+                let clouds = w.sky_cover(place, s.time)
+                detail(mut v, "cloud", "Cloud cover", "$clouds%")
+            }
             v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
                 control(mut v, "locate", "Focus", .Locate(s.selected), false)
                 if s.selected == w.home {
@@ -162,7 +166,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             detail(mut v, "population", "Residents", grouped(nation.people))
             detail(mut v, "towns", "Cities   /   Towns", "${nation.cities}   /   ${nation.places.len() - nation.cities}")
             if height >= 622.0 {
-                let list_size = if height >= 680.0 { 3u64 } else { 2u64 }
+                let list_size = if height >= 714.0 { 3u64 } else if height >= 648.0 { 2u64 } else { 1u64 }
                 let rows: u64 = 0
                 for id in nation.places {
                     if id == s.selected { continue }

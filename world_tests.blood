@@ -6,6 +6,15 @@ test "a populated planet has coastal Greyhaven, valid capitals and a balanced ce
     assert world.countries.len() == STATES
     assert world.places[world.home].coastal && world.home >= STATES
     assert world.place_name(world.home) == "Greyhaven"
+    for i in 0..ROUTES {
+        let flight = world.flight(i, 0.0)
+        assert flight.origin < CITIES && flight.destination < CITIES
+        assert flight.origin != flight.destination
+        let event = Event { provider: .Codex, session: i, turn: i + 3, signal: .Launch }
+        let partner = world.partner(event)
+        assert partner == world.partner(Event { signal: .Survey, ..event })
+        assert world.places[partner].country != world.places[world.home].country
+    }
     let total: u64 = 0
     let cities: u64 = 0
     for id in 0..STATES {
