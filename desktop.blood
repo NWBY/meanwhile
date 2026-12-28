@@ -397,6 +397,8 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
         if frame.w != s.map_width || frame.h != s.map_height {
             frame = Canvas.sized(s.map_width, s.map_height)
         }
+        // Paused and historic views may not paint another frame for a while.
+        if (s.paused || s.reviewing) && sky.month != s.world.civil.month { sky.longitude = 100.0 }
         sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
         if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
         let labels = frame.markers(s.world, s.orbit, s.time, s.selected, s.active(), s.now, s.route, s.panel == 4)

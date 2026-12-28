@@ -30,6 +30,25 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     let frame = Canvas.blank()
     let sky = Sky.empty()
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
+    // Time the actual forecast camera, storm eye, track and inspector over
+    // the first month. Exclude world creation and the initial camera lookup.
+    s.world.civil.sky.bake()
+    if s.world.civil.sky.systems.is_empty() { return 1 }
+    watch_storm(mut s, 0)
+    s.lead = front_page(s.world.civil)
+    let follow: Vec<u64> = []
+    for i in 0..130u64 {
+        s.world.phase = i.to_f64() / 130.0
+        s.time = s.world.phase * 20.0
+        let start_draw = std.sys.Clock.now()
+        paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
+        if i >= 10 { follow.push((std.sys.Clock.now() - start_draw) / 1000) }
+    }
+    timing("Hurricane tracker", mut follow)
+    s.orbit = Orbit {}
+    s.world.phase = 0.0
+    s.selected = s.world.home
+    s.panel = 0
     let sites = s.world.places.clone()
     let jobs = std.sync.Channel.unbounded<Work>()
     let outbox = std.sync.Channel.unbounded<Edition>()

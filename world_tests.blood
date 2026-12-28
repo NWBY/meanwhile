@@ -32,6 +32,26 @@ test "a populated planet has coastal Greyhaven, valid capitals and a balanced ce
         cities += nation.cities
     }
     assert world.population == total && cities == CITIES
+    // The magnified view interpolates only while the texture is oversampled.
+    // Exercise both row endings and all strips of a stationary camera.
+    let sky = Sky.empty()
+    for width in [200i64, 201] {
+        let map = Canvas.sized(width, 141)
+        let o = Orbit { zoom: 18.0 }
+        for _ in 0..11u64 { sky.render(mut map, world, o, 0.0, world.home) }
+        assert sky.paired && sky.rays.len() == (width / 2 + 1).to_u64() * 141
+        for y in 0..map.h {
+            for x in 0..map.w {
+                assert map.sample(x, y) != 0xffffff
+                if x % 2 == 1 && x < map.w - 1 {
+                    assert map.sample(x, y) == blend(map.sample(x - 1, y), map.sample(x + 1, y), 0.5)
+                }
+            }
+        }
+        o.lat = 1.49
+        sky.render(mut map, world, o, 0.0, world.home)
+        assert !sky.paired
+    }
     let c = Society.found(world.places)
     assert c.sky.systems.len() > 0
     let storm = c.sky.systems[0]

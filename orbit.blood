@@ -121,6 +121,7 @@ pub struct Sky {
     longitude: f64 = 100.0
     political: bool = false
     layer: u64 = 0
+    paired: bool = false
     stripe: u64 = 0
     month: u64 = 1000000
     brightness: Vec<u32> = []
@@ -139,9 +140,19 @@ priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
     sky.rays.clear()
     let base = Canvas.sized(map.w, map.h)
     let (s, c) = std.f64.sin_cos(tilt)
+    // Only interpolate between adjacent rays when the entire viewport is
+    // on the globe and even the most oblique texel spans two screen pixels.
+    // Keep weather effects, markers and labels at full resolution.
+    let half_w = cam.cx / cam.radius
+    let half_h = cam.cy / cam.radius
+    let z2 = 1.0 - half_w * half_w - half_h * half_h
+    let max_y = std.f64.abs(s) + half_h * c
+    let limit = MAP_W.to_f64() / PI
+    sky.paired = z2 > 0.0 && max_y < 1.0 && cam.radius * cam.radius * z2 * (1.0 - max_y * max_y) >= limit * limit
     for y in 0..map.h {
         let b = (cam.cy - y.to_f64() - 0.5) / cam.radius
         for x in 0..map.w {
+            if sky.paired && x % 2 == 1 && x + 1 < map.w { continue }
             let a = (x.to_f64() + 0.5 - cam.cx) / cam.radius
             let d = a * a + b * b
             if d > 1.0 {
@@ -178,26 +189,36 @@ pub fn nation_colour(id: u64) -> u64 {
     palette[id % 12]
 }
 
+priv fn night_colour(tile: Tile, colour: u64, borders: bool, cloud: f64) -> u64 {
+    let lights = tile.lights.to_f64() / 255.0
+    let dark = blend(0x030b1a, colour, if borders { 0.32 } else { 0.083 })
+    let town = blend(dark, 0xffb55a, lights * 1.12)
+    blend(town, 0x637494, cloud * 0.44)
+}
+
 priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: bool, owner: u64) -> u64 {
     let daylight = std.num.clamp(0.45 + sun * 4.0, 0.0, 1.0)
     let luminosity = 0.36 + std.f64.sqrt(std.num.max(0.0, sun)) * 0.75
     let colour = tile.colour.to_u64()
     if tile.nation == 0 {
-        let spec = std.num.max(0.0, (glint - 0.958) * 23.0)
-        colour = blend(colour, 0xfff7da, spec * spec * 0.61)
+        if glint > 0.958 {
+            let spec = (glint - 0.958) * 23.0
+            colour = blend(colour, 0xfff7da, spec * spec * 0.61)
+        }
     } else if borders {
         let id = tile.nation.to_u64() - 1
         colour = blend(colour, nation_colour(id), if owner == id { 0.89 } else { 0.56 })
         if tile.border { colour = 0xe0f6ec }
     }
+    if sun <= -0.167 {
+        let night = night_colour(tile, colour, borders, cloud)
+        return blend(night, blend(0x3a8bdf, 0xa8f4ff, rim), rim * 0.38)
+    }
     let bright = blend(colour, 0xf6fbff, cloud)
     let day = blend(0x163553, bright, luminosity)
     let air = blend(0x3a8bdf, 0xa8f4ff, rim)
     if sun >= 0.167 { return blend(day, air, rim * 1.03) }
-    let lights = tile.lights.to_f64() / 255.0
-    let dark = blend(0x030b1a, colour, if borders { 0.32 } else { 0.083 })
-    let town = blend(dark, 0xffb55a, lights * 1.12)
-    let night = blend(town, 0x637494, cloud * 0.44)
+    let night = night_colour(tile, colour, borders, cloud)
     let dawn = 1.0 - std.num.min(1.0, std.f64.abs(sun) * 6.0)
     let haze = blend(blend(night, day, daylight), 0xf19a77, dawn * dawn * (0.10 + cloud * 0.28))
     blend(haze, air, rim * (0.38 + daylight * 0.65))
@@ -254,6 +275,13 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     let start = if refresh { 0u64 } else { count * sky.stripe / 10 }
     let end = if refresh { count } else { count * (sky.stripe + 1) / 10 }
     sky.stripe = (sky.stripe + 1) % 10
+    if sky.paired {
+        let stride = count / map.h.to_u64()
+        start -= start % stride
+        end -= end % stride
+    }
+    let previous = 0u64
+    let last = 0u64
     for index in start..end {
         let ray = sky.rays[index]
         let p = ray.normal
@@ -302,6 +330,16 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
             (sunlight + p.z) * divisor, o.political, owner)
         let i = ray.pixel.to_u64()
+        if sky.paired {
+            if i == last + 8 {
+                let mid = (previous + rgb - ((previous ^ rgb) & 0x010101)) >> 1
+                sky.background.data[i - 4] = (mid >> 16).to_u8()
+                sky.background.data[i - 3] = ((mid >> 8) & 255).to_u8()
+                sky.background.data[i - 2] = (mid & 255).to_u8()
+            }
+            last = i
+            previous = rgb
+        }
         sky.background.data[i] = (rgb >> 16).to_u8()
         sky.background.data[i + 1] = ((rgb >> 8) & 255).to_u8()
         sky.background.data[i + 2] = (rgb & 255).to_u8()
