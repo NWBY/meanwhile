@@ -1,0 +1,170 @@
+namespace meanwhile
+
+// One ration feeds a resident for a month. Use integers throughout so that
+// one month from a save and the same month in a long replay agree exactly.
+pub struct Community {
+    people: i64
+    housing: i64
+    jobs: i64
+    farmland: i64
+    output: i64 = 0
+    meal: i64 = 100
+    price: i64 = 100
+    happiness: i64 = 70
+    savings: i64 = 0
+    works: i64 = 0
+    station: i64 = 0
+    change: i64 = 0
+    high: i64
+    last_mark: i64
+    city: bool
+}
+
+pub struct Government {
+    population: i64 = 0
+    grain: i64 = 0
+    exports: i64 = 0
+    imports: i64 = 0
+    harvest: i64 = 0
+    ration: i64 = 100
+    cities: u64 = 0
+    ruins: u64 = 0
+    vacancies: i64 = 0
+    destination: u64
+    neighbour: u64
+    ruler: u64
+    ports: i64 = 0
+    drought: i64 = 0
+    unrest: i64 = 0
+    trust: i64 = 0
+    treaty: bool = false
+    truce: u64 = 0
+    policy: u64
+    science: i64 = 0
+    tech: i64 = 0
+    roads: i64 = 0
+}
+
+@derive(Copy, Eq)
+pub enum News {
+    Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
+    Road, Disaster, Invention, Station, Treaty, Annexation, Freedom, Election
+}
+
+@derive(Copy)
+pub struct Story {
+    when_month: u64
+    topic: News
+    at: u64
+    other: u64 = 0
+    amount: i64 = 0
+}
+
+pub struct Society {
+    month: u64 = 0
+    towns: Vec<Community> = []
+    nations: Vec<Government> = []
+    news: Vec<Story> = []
+    population: i64 = 0
+    births: i64 = 0
+    deaths: i64 = 0
+    moved: i64 = 0
+    traded: i64 = 0
+    hunger: i64 = 0
+    cities: u64 = CITIES
+    ruins: u64 = 0
+    sovereigns: u64 = STATES
+    builds: u64 = 0
+    discoveries: u64 = 0
+    recoveries: u64 = 0
+    losses: u64 = 0
+    stations: u64 = 0
+}
+
+pub fn calendar(month: u64) -> str {
+    let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    "${names[month % 12]} ${1842 + month / 12}"
+}
+
+pub fn government_name(policy: u64) -> str {
+    ["Agrarian republic", "Trade league", "Kingdom", "Federation", "Military state"][policy].clone()
+}
+
+pub fn invention(level: i64) -> str {
+    ["Hand tools", "Irrigation", "Steam engines", "Railways", "Electric power", "Cold storage", "Solar power"][level.to_u64()].clone()
+}
+
+pub fn Society.found(places: Vec<Place>) -> Society {
+    let c = Society {}
+    for i in 0..STATES {
+        let best = -2.0f64
+        let near = 0u64
+        for j in 0..STATES {
+            if i == j { continue }
+            let score = places[i].pos.dot(places[j].pos)
+            if score > best { best = score; near = j }
+        }
+        c.nations.push(Government { destination: i, ruler: i, neighbour: near, policy: (i * 37 + 3) % 5 })
+    }
+    for i in 0..places.len() {
+        let p = places[i]
+        let n = p.people.to_i64()
+        let j = p.country
+        let roll = jitter(i.to_i64(), 102)
+        let lat = std.f64.abs(p.pos.y)
+        let temperate = (35.0 - 65.0 * std.f64.abs(lat - 0.43)).to_i64()
+        let land = if i < STATES { 65i64 } else if i < CITIES { 92i64 } else { 133i64 }
+        let fields = n * (land + temperate + roll % 40) / 100
+        let jobs = n * (90 + jitter(71, i.to_i64()) % 27 + (if p.coastal { 8 } else { 0 })) / 100
+        c.towns.push(Community { people: n, high: n, last_mark: n, city: i < CITIES,
+            housing: n * (102 + roll % 25) / 100, jobs, farmland: fields, output: fields })
+        c.nations[j].population += n
+        c.nations[j].grain += n
+        if p.coastal { c.nations[j].ports += 1 }
+        if i < CITIES { c.nations[j].cities += 1 }
+        c.population += n
+    }
+    c.news.push(Story { when_month: 0, at: 0, topic: .Census, amount: c.population })
+    move c
+}
+
+pub fn Society.record(mut c: Society, topic: News, at: u64, other: u64, amount: i64) {
+    c.news.push(Story { when_month: c.month, topic, at, other, amount })
+}
+
+pub fn Society.survey(mut c: Society, places: Vec<Place>, id: u64) {
+    let j = places[id].country
+    c.towns[id].station += 1
+    c.nations[j].science += 25
+    if c.towns[id].station == 1 {
+        c.stations += 1
+        c.record(.Station, id, j, 1)
+    }
+}
+
+pub fn Society.balanced(c: Society, places: Vec<Place>) -> bool {
+    let initial = 0i64
+    let people = Vec.filled<i64>(STATES, 0)
+    let cities = Vec.filled<u64>(STATES, 0)
+    let total = 0i64
+    let urban = 0u64
+    let lost = 0u64
+    let trade = 0i64
+    for i in 0..places.len() {
+        let t = c.towns[i]
+        let p = places[i]
+        if t.people < 0 || t.jobs < 0 || t.housing < 0 || t.meal < 0 || t.meal > 100 { return false }
+        initial += p.people.to_i64()
+        people[p.country] += t.people
+        total += t.people
+        if t.city { cities[p.country] += 1; urban += 1 }
+        if t.people == 0 { lost += 1 }
+    }
+    for i in 0..STATES {
+        let g = c.nations[i]
+        if g.population != people[i] || g.cities != cities[i] || g.grain < 0 { return false }
+        if c.nations[g.ruler].ruler != g.ruler { return false }
+        trade += g.imports - g.exports
+    }
+    total == c.population && initial + c.births - c.deaths == total && urban == c.cities && lost == c.ruins && trade == 0
+}

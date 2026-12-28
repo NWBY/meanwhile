@@ -38,3 +38,31 @@ pub fn benchmark() -> u8 needs { ui.WindowHost, std.sys.Clock, std.sys.Stdio } {
     }
     0
 }
+
+pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
+    if years == 0 || years > 1000 { return 2 }
+    let w = World.generate()
+    let c = Society.found(w.places)
+    let samples: Vec<u64> = []
+    let start = std.sys.Clock.now()
+    for i in 0..years * 12 {
+        let begin = std.sys.Clock.now()
+        c.advance(w.places)
+        samples.push((std.sys.Clock.now() - begin) / 1000)
+        if c.population != w.population.to_i64() + c.births - c.deaths { return 1 }
+        if (i + 1) % 120 == 0 || i + 1 == years * 12 {
+            if !c.balanced(w.places) { return 1 }
+            let up = 0u64
+            let down = 0u64
+            for id in 0..SETTLEMENTS {
+                if c.towns[id].people > w.places[id].people.to_i64() { up += 1 }
+                if c.towns[id].people < w.places[id].people.to_i64() { down += 1 }
+            }
+            std.sys.Stdio.write_out("${calendar(c.month)}  population=${c.population}  larger=$up  smaller=$down  cities=${c.cities}  empty=${c.ruins}  states=${c.sovereigns}  hungry=${c.hunger}\n") ?? ()
+        }
+    }
+    let elapsed = (std.sys.Clock.now() - start) / 1000000
+    std.sys.Stdio.write_out("$years years  ${elapsed} ms  births=${c.births}  deaths=${c.deaths}  migrations=${c.moved}  trade=${c.traded}  stories=${c.news.len()}  construction=${c.builds}  discoveries=${c.discoveries}\n") ?? ()
+    timing("One month", mut samples)
+    0
+}

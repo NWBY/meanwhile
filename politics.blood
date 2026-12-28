@@ -1,0 +1,55 @@
+namespace meanwhile
+
+// National policy is reviewed once a year. A state that loses sovereignty
+// keeps its census districts so it can regain independence after recovery.
+priv fn council(mut c: Society) {
+    if c.month % 12 != 0 { return }
+    for id in 0..STATES {
+        let g = c.nations[id]
+        let j = g.neighbour
+        let tension = g.unrest
+        let authority = g.ruler
+        let innovations = 4 + std.num.min(6, g.roads / 60) + (if g.policy == 3 { 4i64 } else { 0 })
+        let research = g.science + innovations
+        let tier = g.tech
+        let required = 95 + tier * 26
+        let ally = g.trust
+        let policy = g.policy
+        let truce = g.truce
+        c.nations[id].science = std.num.min(500, research)
+        if tier < 6 && research >= required {
+            c.nations[id].tech += 1
+            c.nations[id].science -= required
+            c.discoveries += 1
+            c.record(.Invention, id, id, tier + 1)
+        }
+        if authority != id {
+            if truce <= c.month && tension < 10 {
+                c.nations[id].ruler = id
+                c.nations[id].truce = c.month + 120
+                c.sovereigns += 1
+                c.record(.Freedom, id, authority, 0)
+            }
+            continue
+        }
+        if ally >= 48 && !c.nations[id].treaty {
+            c.nations[id].treaty = true
+            c.record(.Treaty, id, j, 0)
+        }
+        if c.month % 48 == 0 && tension > 22 && policy != 0 {
+            c.nations[id].policy = 0
+            c.record(.Election, id, id, tension)
+        }
+        if tension < 66 || truce > c.month || c.nations[j].ruler != j { continue }
+        if c.nations[j].policy != 4 || c.nations[j].population <= c.nations[id].population || c.nations[j].unrest > 30 { continue }
+        let holds = for k in 0..STATES {
+            if k != id && c.nations[k].ruler == id { break true }
+        } else { false }
+        if !holds {
+            c.nations[id].ruler = j
+            c.nations[id].truce = c.month + 60
+            c.sovereigns -= 1
+            c.record(.Annexation, id, j, tension)
+        }
+    }
+}

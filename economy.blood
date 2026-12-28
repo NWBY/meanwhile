@@ -1,0 +1,256 @@
+namespace meanwhile
+
+// Drought is regional. A town can still feed its residents from reserves or
+// imports. Storm damage destroys buildings, leaving employment to recover.
+priv fn climate(mut c: Society) {
+    for j in 0..STATES {
+        let g = c.nations[j]
+        let dry = g.drought
+        let rain = jitter(j.to_i64() + 11, c.month.to_i64())
+        if dry > 0 {
+            c.nations[j].drought -= 1
+            if dry == 1 { c.record(.Rain, j, j, 0) }
+        } else if rain < 14 {
+            let months = 4 + jitter(j.to_i64(), c.month.to_i64()) % 6
+            c.nations[j].drought = months
+            c.record(.Drought, j, j, months)
+        }
+        c.nations[j].harvest = 0
+        c.nations[j].exports = 0
+        c.nations[j].imports = 0
+        c.nations[j].vacancies = 0
+    }
+    let cell = jitter(79, c.month.to_i64())
+    if cell < 280 {
+        let id = noise.Noise { seed: 1021 }.hash(c.month.to_i32(), 17, 0, 0).to_u64() % SETTLEMENTS
+        let damage = c.towns[id].housing / 4
+        if c.towns[id].people > 0 {
+            c.towns[id].housing -= damage
+            c.towns[id].jobs = c.towns[id].jobs * 4 / 5
+            c.record(.Disaster, id, 0, damage)
+        }
+    }
+}
+
+priv fn harvest(mut c: Society, places: Vec<Place>) {
+    let season = [ -12i64, -9, -3, 4, 8, 11, 12, 9, 3, -4, -8, -11 ]
+    for i in 0..places.len() {
+        let p = places[i]
+        let j = p.country
+        let n = c.towns[i].people
+        let weather = if p.pos.y > 0.0 { season[c.month % 12] } else { -season[c.month % 12] }
+        let tech = c.nations[j].tech
+        let water = if c.nations[j].drought > 0 { 41 + 3 * tech } else { 100i64 }
+        let policy = if c.nations[j].policy == 0 { 6i64 } else { 0i64 }
+        let potential = std.num.min(c.towns[i].farmland, n * 3)
+        let crop = potential * water * (100 + policy + weather + tech * 3) / 10000
+        c.towns[i].output = crop
+        c.nations[j].harvest += crop
+    }
+    for g in mut c.nations {
+        // The previous month's reserve is subject to spoilage.
+        g.grain = g.grain * (if g.tech >= 5 { 99 } else { 95 }) / 100 + g.harvest
+    }
+}
+
+priv fn ship_grain(mut c: Society, seller: u64, buyer: u64) -> i64 {
+    let surplus = c.nations[seller].grain - c.nations[seller].population * 13 / 10
+    let need = c.nations[buyer].population * 13 / 10 - c.nations[buyer].grain
+    if surplus <= 0 || need <= 0 { return 0 }
+    let access = c.nations[seller].ports + c.nations[buyer].ports
+    let roads = c.nations[buyer].roads + c.nations[seller].roads
+    let trade = if c.nations[buyer].policy == 1 || c.nations[seller].policy == 1 { 8i64 } else { 0i64 }
+    let pact = if c.nations[buyer].treaty { 10i64 } else { 0i64 }
+    let union = if c.nations[buyer].ruler == c.nations[seller].ruler { 22i64 } else { 0i64 }
+    let rate = union + 6 + std.num.min(20, access + roads / 20) + trade + pact
+    let capacity = c.nations[buyer].population * rate / 100
+    let cargo = std.num.min(capacity, std.num.min(surplus, need))
+    c.nations[seller].grain -= cargo
+    c.nations[buyer].grain += cargo
+    c.nations[seller].exports += cargo
+    c.nations[buyer].imports += cargo
+    c.traded += cargo
+    cargo
+}
+
+priv fn markets(mut c: Society) {
+    let largest = 0i64
+    let from_id = 0u64
+    let to_id = 0u64
+    for j in 0..STATES {
+        let near = c.nations[j].neighbour
+        // Clear a shared route once even if two capitals are mutual neighbours.
+        if near < j && c.nations[near].neighbour == j { continue }
+        let seller = if c.nations[j].grain * 10 >= c.nations[j].population * 13 { j } else { near }
+        let buyer = if seller == j { near } else { j }
+        let cargo = ship_grain(mut c, seller, buyer)
+        if cargo > 0 {
+            c.nations[j].trust += 1
+            c.nations[near].trust += 1
+            if cargo > largest { largest = cargo; from_id = seller; to_id = buyer }
+        }
+    }
+    if largest > 0 && c.month % 4 == 1 { c.record(.Relief, to_id, from_id, largest) }
+    for g in mut c.nations {
+        let need = std.num.max(1, g.population)
+        let eaten = std.num.min(g.grain, need)
+        g.ration = eaten * 100 / need
+        g.grain = std.num.min(g.grain - eaten, need * 2)
+        g.unrest = std.num.clamp(g.unrest + (100 - g.ration) / 3 - 2, 0, 100)
+    }
+}
+
+priv fn labour(mut c: Society, places: Vec<Place>) {
+    c.hunger = 0
+    for i in 0..places.len() {
+        let p = places[i]
+        let j = p.country
+        let n = c.towns[i].people
+        if n == 0 { continue }
+        let ratio = c.nations[j].ration
+        let access = std.num.min(100, 78 + c.towns[i].works * 5 + c.nations[j].tech * 2 + (if p.coastal { 14 } else { 0 }))
+        let local = std.num.min(100, c.towns[i].output * 100 / n)
+        let meal = (access * ratio + (100 - access) * local) / 100
+        let work = std.num.min(100, c.towns[i].jobs * 100 / n)
+        let housing = std.num.min(100, c.towns[i].housing * 100 / n)
+        let price = 100 + (100 - meal) * 2 - std.num.min(20, c.nations[j].grain * 10 / std.num.max(1, c.nations[j].population))
+        let happiness = std.num.clamp((meal * 4 + work * 3 + housing * 3) / 10 - 12 - c.nations[j].unrest / 8, 0, 100)
+        if meal < 80 { c.hunger += n }
+        c.towns[i].meal = meal
+        c.towns[i].price = price
+        c.towns[i].happiness = happiness
+        let open = std.num.min(c.towns[i].housing, c.towns[i].jobs) - n
+        if open > c.nations[j].vacancies && happiness >= 72 {
+            c.nations[j].destination = i
+            c.nations[j].vacancies = open
+        }
+    }
+}
+
+// Reserve vacancies first. New arrivals cannot move again during this step.
+priv fn resettle(mut c: Society, places: Vec<Place>) {
+    let arrivals = Vec.filled<i64>(places.len(), 0)
+    let largest = 0i64
+    let origin = 0u64
+    let dest = 0u64
+    for i in 0..places.len() {
+        let n = c.towns[i].people
+        if n == 0 { continue }
+        let j = places[i].country
+        let near = c.nations[j].neighbour
+        let distress = std.num.max(0, 82 - c.towns[i].happiness)
+        let displaced = std.num.max(0, n - std.num.min(c.towns[i].housing, c.towns[i].jobs))
+        let demand = n * distress / 1500 + displaced / 13
+        if demand == 0 { continue }
+        let abroad = c.nations[near].ration > c.nations[j].ration + 10 || c.nations[j].vacancies == 0
+        let target = if abroad && c.nations[near].vacancies > 0 { near } else { j }
+        let id = c.nations[target].destination
+        if id == i || c.nations[target].vacancies == 0 { continue }
+        let leaving = std.num.min(c.nations[target].vacancies, demand)
+        if i >= CITIES && n - leaving < 300 && c.nations[target].vacancies >= n { leaving = n }
+        c.nations[target].vacancies -= leaving
+        c.towns[i].people -= leaving
+        arrivals[id] += leaving
+        c.moved += leaving
+        if leaving > largest { largest = leaving; origin = i; dest = id }
+    }
+    if largest > 0 && c.month % 4 != 1 { c.record(.Migration, origin, dest, largest) }
+    for i in 0..places.len() { c.towns[i].people += arrivals[i] }
+}
+
+priv fn build_town(mut t: Community, subsidy: i64, tech: i64, land: i64) -> bool {
+    let n = t.people
+    let income = t.happiness - 74 + subsidy + std.num.min(12, t.station * 3)
+    t.savings = std.num.clamp(t.savings + income, 0, 1200)
+    if t.savings < 320 { return false }
+    t.savings -= 320
+    let size = std.num.max(1, n / 40)
+    if t.housing < n * 110 / 100 && t.housing < land {
+        t.housing += size * 2
+    } else if t.jobs < n * 105 / 100 && t.jobs < land {
+        t.jobs += size * 2
+    } else if t.works < 5 && t.farmland > n * 95 / 100 {
+        t.works += 1
+        t.jobs += size
+        return true
+    } else {
+        t.farmland = std.num.min(t.farmland + size * (2 + tech / 3), land * 3)
+        if t.jobs < land { t.jobs += size / 2 }
+    }
+    false
+}
+
+priv fn census(mut c: Society, places: Vec<Place>) {
+    c.population = 0
+    for g in mut c.nations { g.population = 0 }
+    let most = 0i64
+    let road = 0u64
+    for i in 0..places.len() {
+        let p = places[i]
+        let j = p.country
+        let n = c.towns[i].people
+        let old = c.towns[i].change
+        let loss = (100 - c.towns[i].meal) * 6
+        let born = if c.towns[i].housing > n { (n * (86 + c.towns[i].happiness) + 50000) / 100000 } else { n * 66 / 100000 }
+        let died = std.num.min(n, (n * (92 + loss) + 50000) / 100000)
+        let people = n + born - died
+        c.births += born
+        c.deaths += died
+        c.population += people
+        c.nations[j].population += people
+        c.towns[i].people = people
+        c.towns[i].change = people - old
+        if people == 0 {
+            if old > 0 {
+                c.ruins += 1
+                c.nations[j].ruins += 1
+                c.record(.Abandoned, i, j, old)
+            }
+            continue
+        }
+        c.towns[i].high = std.num.max(c.towns[i].high, people)
+        let bonus = if c.nations[j].exports > 0 || p.coastal { 4i64 } else { 0i64 }
+        let tech = c.nations[j].tech
+        let potential = p.people.to_i64() * (113 + jitter(i.to_i64(), 81) % 164 + tech * 7) / 100
+        // Isolated settlements on poor land lose employment when harvests
+        // fail. Roads, research stations and port access can reverse this.
+        let marginal = i >= CITIES && !p.coastal && jitter(75, i.to_i64()) < 132 && c.towns[i].station == 0
+        if marginal && c.month % 12 == 0 {
+            let erosion = if c.towns[i].meal < 90 { 7i64 } else { 3i64 }
+            c.towns[i].jobs = std.num.max(1, c.towns[i].jobs * (100 - erosion) / 100)
+        }
+        let prior = c.towns[i].savings
+        let funding = if marginal { -10i64 } else { bonus }
+        if build_town(mut c.towns[i], funding, tech, potential) {
+            c.nations[j].roads += 1
+            if people > most { most = people; road = i }
+        }
+        if prior - c.towns[i].savings > 200 { c.builds += 1 }
+        if !c.towns[i].city && people >= 80000 {
+            c.towns[i].city = true
+            c.nations[j].cities += 1
+            c.cities += 1
+            c.record(.Charter, i, j, people)
+        }
+        let mark = c.towns[i].last_mark
+        if people * 5 >= mark * 6 || people * 5 <= mark * 4 {
+            let up = people > mark
+            if up { c.recoveries += 1 } else { c.losses += 1 }
+            c.towns[i].last_mark = people
+            c.record(if up { .Growth } else { .Decline }, i, j, people)
+        }
+    }
+    if most > 0 { c.record(.Road, road, places[road].country, most) }
+}
+
+pub fn Society.advance(mut c: Society, places: Vec<Place>) {
+    c.month += 1
+    climate(mut c)
+    harvest(mut c, places)
+    markets(mut c)
+    labour(mut c, places)
+    for t in mut c.towns { t.change = t.people }
+    resettle(mut c, places)
+    census(mut c, places)
+    council(mut c)
+}

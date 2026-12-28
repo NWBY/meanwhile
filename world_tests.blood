@@ -34,3 +34,24 @@ test "a populated planet has coastal Greyhaven, valid capitals and a balanced ce
     assert world.population == total && cities == CITIES
     assert grouped(124567890) == "124,567,890"
 }
+
+test "the census reconciles after drought, migration, investment and research" {
+    let sites: Vec<Place> = []
+    for i in 0..SETTLEMENTS {
+        let p = point_at(i * 103)
+        sites.push(Place { pos: p, cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
+    }
+    let c = Society.found(sites)
+    let other = Society.found(sites)
+    c.survey(sites, 2000)
+    c.nations[7].drought = 8
+    for i in 0..48u64 {
+        c.advance(sites)
+        other.advance(sites)
+        assert c.balanced(sites)
+        if i == 0 { assert c.nations[7].harvest * 2 < other.nations[7].harvest }
+    }
+    assert c.moved > 0 && c.births > 0 && c.deaths > 0
+    assert c.builds > 0 && c.stations == 1 && c.news.len() > 1
+    assert c.towns[2000].station == 1 && other.towns[2000].station == 0
+}
