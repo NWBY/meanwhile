@@ -1,0 +1,72 @@
+namespace meanwhile
+
+pub fn Provider.parse(name: str) -> Option<Provider> {
+    match name {
+        "codex" => .Some(.Codex)
+        "claude" => .Some(.Claude)
+        _ => .None
+    }
+}
+
+pub fn Provider.key(p: Provider) -> str {
+    match p { .Codex => "codex", .Claude => "claude" }
+}
+
+/// Only inspect envelope fields. Never follow transcript paths or decode tool payloads.
+pub fn filtered(provider: Provider, bytes: [u8]) -> Option<Event> fails { std.json.Bad } {
+    let root = std.json.Cursor.new(bytes)
+    let check = std.json.Cursor.new(bytes)
+    check.skip_value()?
+    if !check.at_end() { return .None }
+    let session = root.field("session_id")?.as_str()?
+    let key = if provider == .Claude { "prompt_id" } else { "turn_id" }
+    let turn = root.str_or(key, "")?
+    if session.is_empty() || session.len() > 512 || turn.len() > 512 { return .None }
+    let signal: Signal = match root.field("hook_event_name")?.as_str()? {
+        "UserPromptSubmit" => .Launch
+        "PostToolUse" => .Survey
+        "PermissionRequest" => .Request
+        "Stop" => .Return
+        "Interrupt" => .Recall
+        "StopFailure" if provider == .Claude => .Error
+        _ => return .None
+    }
+    .Some(Event {
+        provider, signal,
+        session: std.hash.wyhash(session, 1),
+        turn: if turn.is_empty() { 0 } else { std.hash.wyhash(turn, 2) }
+    })
+}
+
+pub fn harbour_home() -> str needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty("MEANWHILE_HOME") is .Some(dir) { return dir }
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    if home.is_empty() { return "" }
+    std.path.join(home, ".meanwhile")
+}
+
+pub fn send_event(path: str, e: Event) needs { std.sys.Unix, std.sys.Net } fails { std.sys.IoError } {
+    let client = std.sys.Unix.connect(path)?
+    defer std.sys.Net.close_quiet(move client)
+    std.sys.Net.set_nonblocking(client, true)?
+    std.sys.Net.send(client, std.json.encode(e))?
+}
+
+priv fn relay(p: Provider) needs { std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net } {
+    let home = harbour_home()
+    if home.is_empty() { return }
+    let bytes = std.sys.Stdio.read_all_bytes(4 * 1024 * 1024) ?? return
+    let .Some(e) = filtered(p, bytes.view_of()) ?? .None else { return }
+    send_event(std.path.join(home, "fleet.sock"), e) ?? ()
+}
+
+
+pub fn receive_event(listener: std.os.Fd) -> Option<Event> needs { std.sys.Unix, std.sys.Net } {
+    let client = std.sys.Unix.accept(listener) ?? return .None
+    defer std.sys.Net.close_quiet(move client)
+    std.sys.Net.set_nonblocking(client, true) ?? return .None
+    let buf = std.bytes.Bytes.new()
+    let _ = std.sys.Net.recv_upto(client, mut buf, 512) ?? return .None
+    let text = buf.to_str() ?? return .None
+    .Some(std.json.decode<Event>(text) ?? return .None)
+}

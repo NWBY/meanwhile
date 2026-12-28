@@ -1,0 +1,40 @@
+namespace meanwhile
+
+test "agent input is reduced to opaque identities and a signal" {
+    let raw = r#"{"hook_event_name":"PermissionRequest","session_id":"sensitive_chat","turn_id":"ticket","tool_input":{"command":"secret"},"cwd":"/private/project","prompt":"sensitive prompt"}"#
+    let e = filtered(.Codex, raw)?
+    assert e.is_some()
+    if e is .Some(value) {
+        let wire = std.json.encode(value)
+        assert !wire.contains("sensitive")
+        assert !wire.contains("secret")
+        assert !wire.contains("ticket")
+        assert !wire.contains("project")
+        assert value.signal == .Request
+        assert std.json.decode<Event>(wire)? == value
+    }
+}
+
+test "Claude uses the prompt id and ignores unrelated events" {
+    let .Some(a) = filtered(.Claude, r#"{"session_id":"a","prompt_id":"1","hook_event_name":"UserPromptSubmit"}"#)? else { assert false; return }
+    let .Some(b) = filtered(.Claude, r#"{"session_id":"a","prompt_id":"2","hook_event_name":"StopFailure"}"#)? else { assert false; return }
+    assert a.session == b.session && a.turn != b.turn
+    assert b.signal == .Error
+    assert filtered(.Codex, r#"{"session_id":"b","hook_event_name":"Notification"}"#)?.is_none()
+    assert (filtered(.Claude, "{") ?? .None).is_none()
+}
+
+test "a local socket delivers a single event and empty polling never stalls" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "harbour")?
+        defer dir.close_quiet()
+        let path = dir.join("test.sock")?
+        let server = std.sys.Unix.listen_with_mode(path, 8, 0o600)?
+        defer std.sys.Net.close_quiet(move server)
+        std.sys.Net.set_nonblocking(server, true)?
+        assert receive_event(server).is_none()
+        let e = Event { provider: .Claude, session: 1, turn: 2, signal: .Survey }
+        send_event(path, e)?
+        assert receive_event(server) == .Some(e)
+    }
+}
