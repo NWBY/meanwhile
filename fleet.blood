@@ -54,7 +54,7 @@ pub fn Vessel.status(v: Vessel, now: u64) -> str {
 pub const BERTHS: u64 = 6
 
 pub fn callsign(index: u64) -> str {
-    ["Petrel", "Kestrel", "Puffin", "Gannet", "Fulmar", "Osprey"][index]
+    ["Petrel", "Kestrel", "Puffin", "Gannet", "Fulmar", "Osprey"][index].clone()
 }
 
 pub struct Fleet {

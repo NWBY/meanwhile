@@ -1,0 +1,65 @@
+namespace meanwhile
+
+pub const WIDTH: i64 = 1000
+pub const HEIGHT: i64 = 460
+
+/// An opaque, straight-alpha RGBA8 surface shared by the desktop and PNG exporters.
+pub struct Canvas { data: Vec<u8> }
+
+pub fn Canvas.blank() -> Canvas {
+    Canvas { data: Vec.filled<u8>((WIDTH * HEIGHT * 4).to_u64(), 255) }
+}
+
+pub fn Canvas.save(c: Canvas, path: str) -> bool needs { std.sys.Fs } {
+    let pixels = c.data.clone()
+    let png = image.png_encode(image.Image { w: WIDTH.to_u32(), h: HEIGHT.to_u32(), pixels: move pixels }) ?? return false
+    std.sys.Fs.write(path, png) ?? return false
+    true
+}
+
+priv fn index_of(x: i64, y: i64) -> u64 { ((y * WIDTH + x) * 4).to_u64() }
+
+pub fn Canvas.ink(mut c: Canvas, x: i64, y: i64, rgb: u64) {
+    if x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT { return }
+    let i = index_of(x, y)
+    c.data[i] = ((rgb >> 16) & 255).to_u8()
+    c.data[i + 1] = ((rgb >> 8) & 255).to_u8()
+    c.data[i + 2] = (rgb & 255).to_u8()
+}
+
+pub fn Canvas.sample(c: Canvas, x: i64, y: i64) -> u64 {
+    let i = index_of(std.num.clamp(x, 0, WIDTH - 1), std.num.clamp(y, 0, HEIGHT - 1))
+    c.data[i].to_u64() * 65536 + c.data[i + 1].to_u64() * 256 + c.data[i + 2].to_u64()
+}
+
+pub fn blend(a: u64, b: u64, amount: f64) -> u64 {
+    let q = (std.num.clamp(amount, 0.0, 1.0) * 256.0).to_u64()
+    let p = 256 - q
+    let rb = ((a & 0xff00ff) * p + (b & 0xff00ff) * q) >> 8
+    let g = ((a & 0x00ff00) * p + (b & 0x00ff00) * q) >> 8
+    (rb & 0xff00ff) | (g & 0x00ff00)
+}
+
+pub fn Canvas.wash(mut c: Canvas, x: i64, y: i64, rgb: u64, amount: f64) {
+    let old = c.sample(x, y)
+    c.ink(x, y, blend(old, rgb, amount))
+}
+
+pub fn Canvas.box(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, rgb: u64) {
+    for dy in 0..h {
+        for dx in 0..w { c.ink(x + dx, y + dy, rgb) }
+    }
+}
+
+pub fn Canvas.light(mut c: Canvas, x: i64, y: i64, r: i64, rgb: u64, intensity: f64) {
+    for j in -r..=r {
+        for i in -r..=r {
+            let a = 1.0 - std.f64.sqrt((i * i + j * j).to_f64()) / r.to_f64()
+            if a > 0.0 { c.wash(x + i, y + j, rgb, a * a * intensity) }
+        }
+    }
+}
+
+pub fn jitter(x: i64, y: i64) -> i64 {
+    (noise.Noise { seed: 129 }.hash(x.to_i32(), y.to_i32(), 0, 0) % 1000).to_i64()
+}

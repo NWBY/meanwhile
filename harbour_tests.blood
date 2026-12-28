@@ -1,0 +1,13 @@
+namespace meanwhile
+
+test "a postcard contains the live frame and preserves the cached coast" {
+    let scene = coast()
+    let frame = Canvas.blank()
+    let ships = demonstration()
+    frame.render(scene, ships, 0.5, 12)
+    assert frame.sample(625, 257) == 0x70f3ce
+    assert frame.sample(755, 257) == 0x54405a
+    assert frame.sample(625, 257) != scene.sample(625, 257)
+    assert frame.data.len() == 4 * 1000 * 460
+    assert frame.sample(0, 0) == scene.sample(0, 0)
+}

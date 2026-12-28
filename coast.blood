@@ -1,0 +1,153 @@
+namespace meanwhile
+
+priv const SUN_X: i64 = 681
+priv const SUN_Y: i64 = 158
+pub const HORIZON: i64 = 227
+
+priv fn sky(mut c: Canvas) {
+    let n = noise.Noise { seed: 41 }
+    for y in 0..HORIZON {
+        let t = y.to_f64() / HORIZON.to_f64()
+        let top = blend(0x102039, 0x616486, t / 0.56)
+        let dusk = blend(top, 0xfa9379, (t - 0.42) / 0.48)
+        for x in 0..WIDTH {
+            let dx = (x - SUN_X).to_f64()
+            let dy = (y - SUN_Y).to_f64()
+            let dist = std.f64.sqrt(dx * dx + dy * dy)
+            let warmth = std.num.max(0.0, 1.0 - dist / 365.0)
+            let sun = blend(dusk, 0xffce8c, warmth * warmth * 0.95)
+            let haze = blend(sun, 0xffe9af, 0.55 - dist / 165.0)
+            let scatter = n.fractal2(x.to_f32() / 147.0, y.to_f32() / 17.0, noise.Fractal { octaves: 4 }).value.to_f64()
+            let cloud = blend(0x323252, 0xe88171, t)
+            let lit = if dist < 32.5 { 0xfff4c9u64 } else { haze }
+            let fog = std.num.clamp((scatter - 0.06) * 4.4, 0.0, 0.76)
+            let paint = blend(lit, cloud, fog * (0.42 + t))
+            c.ink(x, y, paint)
+        }
+    }
+    for i in 0..125i64 {
+        let x = jitter(i, 0)
+        let y = jitter(i, 1) % 109
+        c.wash(x, y, 0xf5e5c9, 0.7 - y.to_f64() / 170.0)
+        if i % 13 == 0 { c.light(x, y, 3, 0xffefd2, 0.6) }
+    }
+}
+
+priv fn ridge(mut c: Canvas, layer: i64, colour: u64) {
+    let n = noise.Noise { seed: (66 + layer).to_u32() }
+    for x in 0..WIDTH {
+        let hill = n.fractal2(x.to_f32() / 122.0, 0.74, noise.Fractal {}).value.to_f64()
+        let slope = std.i64.abs(x - 620).to_f64() / 500.0
+        let rise = (hill * 64.0 + slope * (98 + 18 * layer).to_f64()).to_i64()
+        let peak = HORIZON + layer * 32 - 28 - rise
+        if peak >= HORIZON { continue }
+        for y in peak..HORIZON {
+            let mist = (y - peak).to_f64() / 200.0
+            c.ink(x, y, blend(colour, 0xf39380, mist * 0.6))
+        }
+    }
+}
+
+priv fn pine(mut c: Canvas, x: i64, foot: i64, h: i64, colour: u64) {
+    c.box(x, foot - h, 1, h + 1, colour)
+    for dy in 1..h {
+        let w = (dy + 3 * (dy % 4)) / 7
+        c.box(x - w, foot - h + dy, 2 * w + 1, 1, colour)
+    }
+}
+
+priv fn cottage(mut c: Canvas, x: i64, base: i64, w: i64, colour: u64) {
+    let h = w * 3 / 4
+    let roof = base - h
+    c.box(x, roof, w, h, colour)
+    c.box(x + w * 2 / 3, roof, w / 3, h, 0x714453)
+    c.box(x + 3, roof - w / 3, 2, w / 3, 0x231f32)
+    for k in 0..=w / 3 {
+        c.box(x + k - 2, roof - k, w + 4 - 2 * k, 1, 0x1b2032)
+        c.ink(x + w - k + 1, roof - k, 0xd08368)
+    }
+    for i in 0..w / 5 {
+        let u = x + 2 + 5 * i
+        if jitter(u, base) < 700 {
+            c.box(u, roof + 2, 2, 3, 0xffcf88)
+            c.light(u, roof + 3, 6, 0xff982e, 0.34)
+        }
+    }
+}
+
+priv fn town(mut c: Canvas) {
+    let n = noise.Noise { seed: 6 }
+    for x in 0..WIDTH {
+        let slope = if x < 505 { 312 - x } else { x - 827 }
+        if slope < 0 { continue }
+        let base = 239 + slope / 8
+        let y = 224 - slope / 6 + (n.perlin2(x.to_f32() / 64.0, 0.1).value * 32.0).to_i64()
+        c.box(x, y, 1, base - y, 0x202838)
+        if jitter(x, 5) < 420 { pine(mut c, x, y + 3, 6 + jitter(x, 2) % 17, 0x242939) }
+    }
+    for row in 0..3i64 {
+        for j in 0..16i64 {
+            let x = j * 14 + jitter(j, row) % 7
+            let y = 213 + jitter(x, 2) % 13 + row * 18 - (200 - x) / 10
+            cottage(mut c, x, y, 10 + jitter(x, 7) % 14, if j % 2 == 0 { 0x31354b } else { 0x433145 })
+        }
+    }
+    for j in 0..9i64 {
+        cottage(mut c, 874 + j * 16, 235 + jitter(j, 8) % 10, 11 + jitter(j, 7) % 9, 0x493849)
+    }
+    // A breakwater with piles, bollards and sodium lamps.
+    c.box(0, 264, 340, 6, 0x131e2c)
+    for j in 0..29i64 { c.box(j * 12, 261, 4, 18, 0x131e2c) }
+    for j in 0..8i64 {
+        let x = 27 + j * 43
+        c.box(x, 246, 2, 18, 0x131e2c)
+        c.light(x, 245, 15, 0xff8f37, 0.65)
+        c.box(x - 1, 244, 4, 3, 0xffdc91)
+    }
+}
+
+pub const BEACON: i64 = 256
+pub const LANTERN: i64 = 127
+
+priv fn tower(mut c: Canvas) {
+    let x = BEACON
+    for j in 0..97i64 {
+        let w = 7 + j / 15
+        let y = 137 + j
+        let red = j / 21 % 2 == 1
+        c.box(x - w, y, w * 2, 1, if red { 0x81384a } else { 0xb79283 })
+        c.box(x - w, y, w, 1, if red { 0x502c41 } else { 0x74617a })
+        c.box(x + 3, y, w - 3, 1, if red { 0xe65946 } else { 0xffd197 })
+        if j % 21 < 6 { c.box(x - 4, y, 3, 1, 0x222b40) }
+    }
+    c.box(x - 13, 135, 26, 4, 0x18243a)
+    c.box(x - 9, 117, 18, 18, 0x201e34)
+    c.box(x - 6, 120, 12, 12, 0xffdc88)
+    for y in 0..10i64 { c.box(x - 12 + y, 117 - y, 24 - y * 2, 1, 0x201e34) }
+    c.box(x, 99, 1, 15, 0x191e2f)
+    c.light(x, LANTERN, 36, 0xffb849, 0.87)
+    c.box(x - 4, 123, 8, 8, 0xfff3c5)
+    cottage(mut c, 217, 236, 29, 0x723846)
+    for j in 0..15i64 { pine(mut c, 184 + j * 9, 253, 12 + jitter(j, 52) % 14, 0x152331) }
+}
+
+pub fn coast() -> Canvas {
+    let c = Canvas.blank()
+    sky(mut c)
+    ridge(mut c, 0, 0xab6871)
+    ridge(mut c, 1, 0x694e69)
+    ridge(mut c, 2, 0x34374e)
+    for y in HORIZON..HEIGHT {
+        let t = (y - HORIZON).to_f64() / (HEIGHT - HORIZON).to_f64()
+        let water = blend(0x675975, 0x0a2135, std.f64.sqrt(t))
+        for x in 0..WIDTH {
+            let dx = std.i64.abs(x - SUN_X)
+            let band = std.num.max(0.0, 1.0 - dx.to_f64() / 500.0)
+            let reflection = blend(water, 0xff9470, (1.0 - t) * band * band)
+            c.ink(x, y, reflection)
+        }
+    }
+    town(mut c)
+    tower(mut c)
+    c
+}

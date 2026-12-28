@@ -1,0 +1,130 @@
+namespace meanwhile
+
+priv fn water(mut c: Canvas, time: f64) {
+    let phase = (time * 9.0).to_i64()
+    for j in 0..4200i64 {
+        let y = HORIZON + jitter(j, 19) % (HEIGHT - HORIZON)
+        let d = y - HORIZON
+        let x = (jitter(j, 20) + phase * (1 + j % 3) / 5) % WIDTH
+        if (x < 348 && y < 280) || (x > 826 && y < 262) { continue }
+        let w = 2 + jitter(j, 21) % (4 + d / 11)
+        let sun = std.i64.abs(x - 675) < 8 + jitter(j, 45) % (50 + d / 5)
+        let light = if sun { 0xffdb8eu64 } else if j % 3 == 0 { 0x9bb5c8u64 } else { 0x151e36u64 }
+        let strength = if sun { 0.68 - d.to_f64() / 400.0 } else { 0.19 }
+        for i in 0..w { c.wash(x + i, y, light, strength) }
+    }
+    for j in 0..8i64 {
+        for row in 0..96i64 {
+            let width = 2 + jitter(j, row + phase / 4) % 10
+            let x = 27 + j * 43 + jitter(row, phase / 3) % 11 - 5
+            for i in 0..width {
+                c.wash(x + i, 280 + row, 0xff9453, 0.59 - row.to_f64() / 130.0)
+            }
+        }
+    }
+}
+
+priv fn beam(mut c: Canvas, time: f64) {
+    let angle = time * 0.72
+    let h = std.f64.cos(angle)
+    let end = (375.0 * h).to_i64()
+    let len = std.i64.abs(end)
+    for j in 0..len {
+        let x = if end > 0 { BEACON + j } else { BEACON - j }
+        let centre = LANTERN + (j.to_f64() * (0.025 + 0.12 * std.f64.sin(angle))).to_i64()
+        let width = 4 + j / 17
+        for y in centre - width..centre + width {
+            c.wash(x, y, 0xffefac, 0.26 * (1.0 - j.to_f64() / len.to_f64()))
+        }
+    }
+    c.light(BEACON, LANTERN, 46, 0xffedc4, 0.45 * (1.0 - h * h))
+}
+
+priv fn vessel(mut c: Canvas, x: i64, y: i64, accent: u64, alert: bool, time: f64, dir: i64) {
+    for j in 0..28i64 {
+        let dx = (jitter(j, 8) % 9) - 4
+        for i in -20..20i64 {
+            let tint = if j % 3 == 1 { accent } else { 0x051629u64 }
+            c.wash(x + dx + i, y + j + 1, tint, 0.58 - j.to_f64() / 48.0)
+        }
+    }
+    for j in 0..7i64 {
+        c.box(x - 26 + j, y - 7 + j, 52 - j * 2, 1, if j < 2 { accent } else { 0x08182au64 })
+    }
+    c.box(x - 17, y - 15, 30, 8, 0x192339)
+    c.box(x - 12, y - 20, 16, 6, 0x151f2e)
+    c.box(x - 14, y - 21, 21, 2, accent)
+    c.box(x - 1, y - 34, 1, 14, 0x191c2b)
+    c.box(x - 5, y - 30, 9, 1, 0x191c2b)
+    for j in 0..4i64 { c.box(x - 11 + j * 4, y - 18, 3, 3, 0xffdc95) }
+    for j in 0..6i64 { c.box(x - 15 + j * 5, y - 12, 3, 2, accent) }
+    c.box(x - 2, y - 34, 3, 2, accent)
+    c.light(x, y - 33, 7, accent, 0.66)
+    for j in 0..47i64 {
+        let k = (j + (time * 18.0).to_i64()) % 47
+        c.wash(x - (19 + k) * dir, y + jitter(k, 91) % 4, 0xffded0, 0.53 - k.to_f64() / 90.0)
+    }
+    if alert {
+        c.light(x, y - 49, 21, 0xff9e32, 0.63 + 0.36 * std.f64.sin(time * 4.0))
+        for i in -6..=6i64 {
+            let w = 6 - std.i64.abs(i)
+            c.box(x - w, y - 49 + i, 1 + w * 2, 1, 0xffbf55)
+        }
+        c.box(x, y - 52, 1, 4, 0x222131)
+        c.ink(x, y - 47, 0x222131)
+    }
+}
+
+priv fn headland(mut c: Canvas) {
+    for x in 0..WIDTH {
+        let rise = if x < 200 { 115 - x } else { x - 775 }
+        if rise < 0 { continue }
+        let y = HEIGHT - rise * 2 / 5 + jitter(x / 12, 1) % 12
+        if y < HEIGHT { c.box(x, y, 1, HEIGHT - y, 0x0a1525) }
+        if jitter(x, 3) < 88 {
+            let h = 11 + jitter(x, 54) % (12 + rise / 2)
+            pine(mut c, x, y + 12, h, 0x0a1525)
+        }
+    }
+}
+
+/// Keep terrain and lighting cached. Only moving layers touch the frame buffer.
+pub fn Canvas.render(mut c: Canvas, background: Canvas, fleet: Fleet, time: f64, now: u64) {
+    c.data.copy_from_slice(0, background.data.view_of(), 0, background.data.len())
+    water(mut c, time)
+    beam(mut c, time)
+    let short = fleet.charts == 3
+    let x = ((time * (if short { 21.0 } else { 14.0 })).to_i64() + 470) % 1100 - 50
+    let ferry_y: i64 = if short { 280 } else { 300 }
+    vessel(mut c, x, ferry_y + (std.f64.sin(time * 1.6) * 2.0).to_i64(), 0xffeccb, false, time, 1)
+    for j in 0..3u64 {
+        let bx = 625 + j.to_i64() * 65
+        let colour: u64 = if j < fleet.charts { 0x70f3ce } else { 0x54405a }
+        c.box(bx - 2, 264, 5, 3, 0x1f2732)
+        c.box(bx, 258, 1, 7, 0x1f2732)
+        c.box(bx - 1, 257, 3, 3, colour)
+        if j < fleet.charts { c.light(bx, 258, 10, colour, 0.65) }
+    }
+    for i in 0..fleet.ships.len() {
+        let ship = fleet.ships[i]
+        let lane = i.to_i64() / 2
+        let start = 135 + i.to_i64() % 2 * 103
+        let end = 435 + i.to_i64() % 2 * 289 - lane * 34
+        let pos = start + ((end - start).to_f64() * ship.distance).to_i64()
+        let bob = (std.f64.sin(time * 2.4 + i.to_f64()) * 2.0).to_i64()
+        let colour = if ship.last.provider == .Claude { 0xff8c64u64 } else { 0x6fe4d5u64 }
+        let request = ship.last.signal == .Request && ship.age(now) < 180
+        vessel(mut c, pos, 341 + lane * 48 + bob, colour, request, time, if ship.last.signal.ended() { -1 } else { 1 })
+    }
+    headland(mut c)
+}
+
+pub fn demonstration() -> Fleet {
+    let f = Fleet {}
+    let first = Event { provider: .Claude, session: 1, turn: 1, signal: .Survey }
+    f.observe(first, 0)
+    f.observe(Event { provider: .Codex, ..first }, 0)
+    f.sail(12, 12.0)
+    f.observe(Event { provider: .Codex, signal: .Request, ..first }, 12)
+    f
+}
