@@ -1,6 +1,6 @@
 # Meanwhile
 
-A fictional planet to watch on your second monitor while Claude Code and Codex work. Meanwhile opens in orbit around **Orra**, with 128 countries, 1,152 cities including capitals and 11,136 towns.
+A fictional planet to watch on your second monitor while Claude Code and Codex work. **Orra** starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements.
 
 ![Orra seen from orbit, with lights on the night side, a searchable atlas and two agent links.](docs/planet.png)
 
@@ -17,7 +17,30 @@ Open `build/Meanwhile.app` on a Mac with a local build. The planet takes a few s
 
 ![The political map around the port of Greyhaven in Faran.](docs/atlas.png)
 
-Orra is generated locally from fixed seeds. Its terrain, national borders, names and populations are stable between launches. Local solar time, daylight, moving cloud cover, flights and agent links change while the app runs. There is no population growth or political simulation yet. A new session restarts the planetary clock.
+## Watch civilisation evolve
+
+- The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×** and **20×**. Speed returns to 1× on launch. **Pause** also stops offline progress.
+- Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
+- **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
+- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Survey events still reach the live world. The archive reconstructs civilisation, while the sky, flights and vessel animations use a separate ambient clock.
+
+![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
+
+### How the simulation works
+
+The economy uses a monthly census of groups of people. A unit of grain feeds one resident for a month. Latitude, local farmland, workforce, seasons, drought and technology affect each harvest. Reserves lose grain to spoilage. Neighbouring markets exchange surpluses, subject to available roads, ports and trade pacts. Gold dotted lines show shipments. Faint lines show roads in the selected district at high zoom.
+
+Households move towards open jobs and housing. The simulation reserves places before anyone moves, so a new arrival cannot migrate twice in one month. Prosperity funds homes, jobs and transport. A town earns a city charter at 80,000 people. Shrinking communities can lose their last residents. Night lights respond to population, roads and electrification.
+
+Governments respond to food shortages, trade and research. Wars interrupt trade and disrupt harvests. Occupation changes control of a whole district and recovery can restore independence. The 128 original districts keep their names and census records. The model uses aggregate decisions, fixed initial geography and deterministic weather. It does not model individual people or armies.
+
+![Greyhaven's economy during a drought, with the surrounding road network.](docs/economy.png)
+
+### Saves and offline time
+
+The app writes a versioned journal to `~/.meanwhile/orra-v1.json` using atomic replacement. It contains the calendar, pause state, last save time and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+
+While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
 
 ## Watch agents from orbit
 
@@ -27,7 +50,7 @@ Click **Demo voyage** or press **D**. Two research vessels light up links betwee
 
 ![Greyhaven at sunset. Petrel surveys the reef while Kestrel signals a permission request.](docs/greyhaven.png)
 
-The demo repeats every 32 seconds. Its discoveries stay separate from the real chart. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
+The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and research journal. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
 
 ## Connect your agents
 
@@ -59,18 +82,18 @@ The installer merges [Claude Code hooks](https://code.claude.com/docs/en/hooks) 
 | Signal | Result |
 | --- | --- |
 | `UserPromptSubmit` | The conversation's vessel sets sail. |
-| `PostToolUse` | The first observed tool result per turn charts one area, up to three. |
+| `PostToolUse` | The first tool result in a turn funds research at the partner settlement and charts one reef area, up to three. |
 | `PermissionRequest` | An amber diamond marks a recent request. The host may have already resolved it. |
 | `Stop` | The ship heads home. A returned ship makes no claim about test results. |
 | `Interrupt` or Claude's `StopFailure` | The ship is recalled. |
 | Three minutes of silence during a voyage | The status shows when the last event arrived. |
 
-Six conversations fit in the harbour. When it's full, a new conversation can take the oldest inactive berth. Ships are session-local. Only the reef survey count survives a restart.
+Six conversations fit in the harbour. When it's full, a new conversation can take the oldest inactive berth. Ships are session-local. The reef survey and scientific contributions survive a restart. Each accepted survey contributes 25 points towards the partner country's next technology and boosts the local building fund. The first survey establishes a field station.
 
 ### Local data and limits
 
 - The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. It extracts the provider, event kind and locally hashed session and turn identifiers. It never opens transcripts or saves the input. It replies with an empty JSON object.
-- The window listens on a local Unix socket at `~/.meanwhile/fleet.sock`. This directory also holds a lock and the `reef-v1` count. Use the same absolute `MEANWHILE_HOME` for the window and hook processes to isolate another instance. No account or network service is required.
+- The window listens on a local Unix socket at `~/.meanwhile/fleet.sock`. This directory also holds a lock, the world journal and the reef survey count. Use the same absolute `MEANWHILE_HOME` for the window and hook processes to isolate another instance. No account or network service is required.
 - Delivery is best effort. Events sent while the window is closed are discarded. Background hooks can arrive late. Missing turn IDs limit how well the fleet can distinguish duplicate and overlapping voyages.
 - Development checks cover synthetic payloads, native window controls, real Unix sockets and disposable settings files. Live client compatibility still needs testing. The first build targets local interactive sessions on Apple Silicon.
 
@@ -106,9 +129,22 @@ build/meanwhile --postcard build/harbour.png
 build/meanwhile --preview build/planet.png
 build/meanwhile --preview-borders build/atlas.png
 build/meanwhile --preview-harbour build/greyhaven.png
+build/meanwhile --preview-chronicle build/chronicle.png
+build/meanwhile --preview-economy build/economy.png
 ```
 
 The postcard contains the harbour alone. The previews use Blood's native offscreen renderer and include the app controls. None of these commands install hooks.
+
+## Performance and simulation checks
+
+Run these against a release build. Neither command opens the user's world.
+
+```sh
+build/meanwhile --simulate 100
+build/meanwhile --benchmark
+```
+
+The first command advances a fresh Orra by 1 to 1,000 years. It checks the population equation every month and reconciles national totals, imports and exports at least every decade. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -119,10 +155,13 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `world.blood`, `terrain.blood` | Spherical terrain, borders, place names and population |
 | `orbit.blood`, `traffic.blood` | Projection, lighting, picking, labels, flights and agent links |
 | `atlas.blood` | Globe controls, directory and inspection panel |
+| `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
+| `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
+| `benchmark.blood` | Performance and century checks |
 | `fleet.blood` | Ship identity, voyage transitions and survey progress |
 | `hooks.blood`, `settings.blood` | Local event transport and reversible configuration |
 | `paint.blood`, `coast.blood`, `harbour.blood` | Procedural scenery, light, water and ship animation |
 | `desktop.blood`, `main.blood` | Window, controls, demo, persistence and CLI |
 | `bundle.blood` | Mac application bundle and icon |
 
-The next milestone is to verify each host's live event sequence and measure resource use over a working day. Weather-driven routes and a persistent almanac are future work.
+Live Claude Code and Codex event sequences and resource use over a full working day still need testing.
