@@ -2,24 +2,30 @@
 
 A fictional planet to watch on your second monitor while Claude Code and Codex work. **Orra** starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements.
 
-![Orra seen from orbit, with lights on the night side, a searchable atlas and two agent links.](docs/planet.png)
+![World view with Orra, a census by latitude and the lead story about Hurricane Alba.](docs/planet.png)
+
+## Try the Observatory interface
+
+This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds share the same local world and agent socket. The planet takes a few seconds to generate at launch.
+
+**World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
+
+**Hide UI** or **H** expands the globe across the window. The return button fades after four seconds. Move the pointer to the upper left, press **H** again or use **Escape** to restore the controls. [See the globe on its own.](docs/quiet.png)
 
 ## Explore the world
 
-Open `build/Meanwhile.app` on a Mac with a local build. The planet takes a few seconds to generate on first opening each session.
-
 - Drag or use the arrow keys to turn the globe. Scroll or use **+** and **−** to zoom. **Orbit** returns to the rotating world view.
-- Click a marker to inspect a place, or click a label to move closer. Capitals appear first, followed by other cities at 1.65× and towns at 3.4×. Click land between markers to select a nearby settlement in that country.
-- Toggle **Borders** for a political map. Uppercase map labels name countries at their capitals. Choose **Countries** to browse the directory, then **All places** to see every settlement in the selected country.
+- Switch to **Atlas** to see place names and flights. Click a marker to inspect a place, or click a label to move closer. Capitals appear first, followed by other cities at 1.65× and towns at 3.4×. Click land between markers to select a nearby settlement in that country.
+- Toggle **Borders** for a political map. Uppercase map labels name countries at their capitals. In **Atlas**, choose **Countries** to browse the directory, then **All places** to see every settlement in the selected country.
 - Search by the beginning of a country, city or town name. Try `Faran`, `Fenelton` or `Greyhaven`. **Explore** jumps to a place in another country.
 - **Next flight** centres the camera on one of 512 scheduled flights. **Destination** takes you to the arrival city.
-- **F** toggles full screen. **Pause** freezes the planet, clouds, flights and ambient animation. Agent events still arrive.
+- **F** toggles full screen. Pause with **Space** or the button beside the date. This freezes the planet, clouds, flights and ambient animation. Agent events still arrive.
 
 ![The political map around the port of Greyhaven in Faran.](docs/atlas.png)
 
 ## Follow a storm
 
-Choose **Weather** on the left of the globe. Click a storm in the list or click its eye. The view frames the storm and its destination. The orange dashes show the forecast track. Click land to inspect a nearby settlement's temperature, wind, precipitation and cloud cover.
+Choose **Weather** at the top of the window. Click a storm in the list or click its eye. The view frames the storm and its destination. The orange dashes show the forecast track. Click land to inspect a nearby settlement's temperature, wind, precipitation and cloud cover.
 
 On a fresh Orra, **Hurricane Alba** forms in January 1842 over 34°C water. It reaches **Koresport** in May, about 80 seconds after the world starts at 1× speed. Leave the panel open at landfall to see how much housing the town must restore. **Local history** shows the warning, damage and eventual completion of repairs. You can revisit the same months in the Chronicle.
 
@@ -45,7 +51,7 @@ The atmosphere updates once per simulated month on a 128 × 64 grid. The rendere
 
 ### How the simulation works
 
-The economy uses a monthly census of groups of people. A unit of grain feeds one resident for a month. Latitude, local farmland, workforce, seasons, drought and technology affect each harvest. Reserves lose grain to spoilage. Neighbouring markets exchange surpluses, subject to available roads, ports and trade pacts. Gold dotted lines show shipments. Faint lines show roads in the selected district at high zoom.
+The economy uses a monthly census of groups of people. A unit of grain feeds one resident for a month. Latitude, local farmland, workforce, seasons, drought and technology affect each harvest. Reserves lose grain to spoilage. Neighbouring markets exchange surpluses, subject to available roads, ports and trade pacts. In **Economy**, gold dotted lines show shipments. Faint lines show roads in the selected district at high zoom.
 
 Households move towards open jobs and housing. The simulation reserves places before anyone moves, so a new arrival cannot migrate twice in one month. Prosperity funds homes, jobs and transport. A town earns a city charter at 80,000 people. Shrinking communities can lose their last residents. Night lights respond to population, roads and electrification.
 
@@ -63,13 +69,17 @@ While the app is closed, each five minutes away adds one simulated month, up to 
 
 ## Watch agents from orbit
 
-Click **Demo voyage** or press **D**. Two research vessels light up links between Greyhaven and partner settlements in other countries. Click a vessel in the footer to visit its partner. Amber marks a recent permission request. The links represent communications with the team abroad. They do not plot shipping routes.
+Click **Demo voyage** or press **D** in World view. Two research vessels light up links between Greyhaven and partner settlements in other countries. Click a vessel in the footer to visit its partner. Amber marks a recent permission request. The links represent communications with the team abroad. They do not plot shipping routes.
+
+![Two agent connections on the globe and their live statuses below it.](docs/agents.png)
+
+[See six simultaneous voyages in the compact window.](docs/compact.png) In the compact layout, hover over a numbered agent to reveal its vessel name.
 
 **Greyhaven** opens the port's animated close-up. The lighthouse sweeps the bay, gulls cross the headland and a ferry runs between islands. Three separate voyages with tool activity chart the reef, opening a shorter ferry route. Choose **World** to return to your previous view. Greyhaven is the first place with its own local scene.
 
 ![Greyhaven at sunset. Petrel surveys the reef while Kestrel signals a permission request.](docs/greyhaven.png)
 
-The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and research journal. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
+The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and research journal. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/observatory --demo`.
 
 ## Connect your agents
 
@@ -78,20 +88,20 @@ Keep the app in its intended location before connecting. Hooks refer to the abso
 1. Open **Connections** and select **Claude Code** or **Codex**.
 2. Review the settings file and command, then click **Connect**. This adds user-level hooks across your local projects.
 3. For Codex, review and trust the commands in its Hooks settings or the CLI's `/hooks` menu. Existing policy still applies.
-4. Send a normal prompt in a new local session. Select **Back** to watch the ship. Approve any requests in your coding tool.
+4. Send a normal prompt in a new local session. Select **Close** to watch the ship. Approve any requests in your coding tool.
 5. Before moving or removing the app, open the same panel and choose **Disconnect**.
 
 You can use the standalone executable instead. Use the same executable to connect and disconnect. The CLI commands write settings immediately.
 
 ```sh
-build/meanwhile connect claude
-build/meanwhile connect codex
-build/meanwhile
+build/observatory connect claude
+build/observatory connect codex
+build/observatory
 ```
 
 ```sh
-build/meanwhile disconnect claude
-build/meanwhile disconnect codex
+build/observatory disconnect claude
+build/observatory disconnect codex
 ```
 
 The installer merges [Claude Code hooks](https://code.claude.com/docs/en/hooks) into `~/.claude/settings.json` and [Codex hooks](https://learn.chatgpt.com/docs/hooks) into `~/.codex/hooks.json`. It honours `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in its own environment. For a custom profile launch from the same shell as your agent. Changes can reformat JSON. The installer refuses invalid JSON, symlinked settings files and conflicting Meanwhile commands. A moved or manually edited command may need manual removal.
@@ -133,10 +143,10 @@ blood check
 blood lint
 blood test
 mkdir -p build
-blood build -o build/meanwhile
-blood run meanwhile.bundle.main
-codesign --force --sign - build/Meanwhile.app
-open build/Meanwhile.app
+blood build -o build/observatory
+blood run meanwhile.bundle.main -- --observatory
+codesign --force --sign - "build/Meanwhile Observatory.app"
+open "build/Meanwhile Observatory.app"
 ```
 
 Local ad-hoc signing is for development. The app has no distribution signature or notarisation. Rebuild the bundle after changing the executable.
@@ -144,25 +154,28 @@ Local ad-hoc signing is for development. The app has no distribution signature o
 ### Inspect a frame
 
 ```sh
-build/meanwhile --postcard build/harbour.png
-build/meanwhile --preview build/planet.png
-build/meanwhile --preview-borders build/atlas.png
-build/meanwhile --preview-harbour build/greyhaven.png
-build/meanwhile --preview-chronicle build/chronicle.png
-build/meanwhile --preview-economy build/economy.png
-build/meanwhile --preview-weather build/weather.png
-build/meanwhile --preview-recovery build/recovery.png
+build/observatory --postcard build/harbour.png
+build/observatory --preview build/planet.png
+build/observatory --preview-demo build/agents.png
+build/observatory --preview-compact build/compact.png
+build/observatory --preview-hidden build/quiet.png
+build/observatory --preview-borders build/atlas.png
+build/observatory --preview-harbour build/greyhaven.png
+build/observatory --preview-chronicle build/chronicle.png
+build/observatory --preview-economy build/economy.png
+build/observatory --preview-weather build/weather.png
+build/observatory --preview-recovery build/recovery.png
 ```
 
-The postcard contains the harbour alone. The previews use Blood's native offscreen renderer and include the app controls. None of these commands install hooks.
+The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. None of these commands install hooks.
 
 ## Performance and simulation checks
 
 Run these against a release build. Neither command opens the user's world.
 
 ```sh
-build/meanwhile --simulate 100
-build/meanwhile --benchmark
+build/observatory --simulate 100
+build/observatory --benchmark
 ```
 
 The first command advances a fresh Orra by 1 to 1,000 years. It counts events, settlement strikes and completed repairs. It checks the population equation every month and reconciles national totals, imports and exports at least every decade. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
@@ -175,7 +188,8 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | --- | --- |
 | `world.blood`, `terrain.blood` | Spherical terrain, borders, place names and population |
 | `orbit.blood`, `traffic.blood` | Projection, lighting, picking, labels, flights and agent links |
-| `atlas.blood` | Globe controls, directory and inspection panel |
+| `observatory.blood`, `latitude.blood` | World overview, population chart, navigation and agent activity |
+| `atlas.blood` | Globe input, directory and inspection panel |
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
 | `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
