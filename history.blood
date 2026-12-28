@@ -1,0 +1,170 @@
+namespace meanwhile
+
+// A versioned journal stores only events that cannot be derived from Orra's
+// seeds. Replaying it rebuilds the census and every newspaper entry.
+pub const MONTH_MS: u64 = 20000
+pub const AWAY_MS: u64 = 300000
+
+@derive(Copy, std.Json)
+pub struct Grant { month: u64, id: u64 }
+
+@derive(std.Json)
+pub struct Journal {
+    version: u64 = 1
+    through: u64 = 0
+    stamp: u64 = 0
+    partial: u64 = 0
+    paused: bool = false
+    grants: Vec<Grant> = []
+}
+
+pub fn Journal.valid(j: Journal) -> bool {
+    if j.version != 1 || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    let previous = 0u64
+    for g in j.grants {
+        if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
+        previous = g.month
+    }
+    true
+}
+
+pub fn Journal.away(mut j: Journal, now: u64) -> u64 {
+    if j.stamp == 0 || j.paused || j.stamp >= now { return 0 }
+    let elapsed = std.num.min(now - j.stamp, AWAY_MS * 1200)
+    let progress = j.partial + elapsed * MONTH_MS / AWAY_MS
+    let steps = std.num.min(progress / MONTH_MS, 120000 - j.through)
+    j.partial = progress % MONTH_MS
+    j.through += steps
+    steps
+}
+
+pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
+    let c = Society.found(places)
+    let next = 0u64
+    loop {
+        while next < j.grants.len() && j.grants[next].month == c.month {
+            c.survey(places, j.grants[next].id)
+            next += 1
+        }
+        if c.month >= until { break }
+        c.advance(places)
+    }
+    move c
+}
+
+priv fn wall_ms() -> u64 needs { std.sys.Clock } {
+    std.num.max(0, std.time.wall_ns() / 1000000).to_u64()
+}
+
+pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
+    if path.is_empty() || !(std.sys.Fs.exists(path) ?? return .None) { return .Some(Journal {}) }
+    let stat = std.sys.Fs.lstat(path) ?? return .None
+    if stat.kind != .File || stat.len > 64 * 1024 * 1024 { return .None }
+    let data = std.sys.Fs.read_text(path) ?? return .None
+    let j = std.json.decode<Journal>(data) ?? return .None
+    if !j.valid() { return .None }
+    .Some(move j)
+}
+
+pub fn write_history(mut j: Journal, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if path.is_empty() { return true }
+    j.stamp = wall_ms()
+    std.sys.Fs.write_atomic(path, std.json.encode(j)) ?? return false
+    true
+}
+
+@derive(Copy)
+pub struct Work {
+    months: u64 = 0
+    station: u64 = SETTLEMENTS
+    clock: bool = false
+    paused: bool = false
+    partial: u64 = 0
+    seek: Option<u64> = .None
+    live: bool = false
+}
+
+pub struct Edition {
+    civil: Society
+    failed: bool
+    paused: bool
+    partial: u64
+    away: u64 = 0
+    live_month: u64
+    compute_us: u64 = 0
+    save_us: u64 = 0
+}
+
+priv fn publish(outbox: std.sync.Channel<Edition>, move edition: Edition) {
+    let _ = outbox.send(move edition)
+}
+
+// Only the worker owns mutable civilisation state and touches the journal.
+// Each publication transfers an independent read model to the UI.
+pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, outbox: std.sync.Channel<Edition>)
+    needs { std.sys.Clock, std.sys.Fs } {
+    let loaded = read_history(path)
+    let invalid = loaded.is_none()
+    let j = move loaded ?? Journal {}
+    let away = j.away(wall_ms())
+    let c = j.replay(places, j.through)
+    let failed = invalid || !write_history(mut j, path)
+    publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through })
+    let past = false
+    loop {
+        let job = jobs.recv() ?? break
+        let start = std.sys.Clock.now()
+        if job.seek is .Some(month) {
+            past = true
+            let edition = j.replay(places, std.num.min(month, j.through))
+            publish(outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through })
+            continue
+        }
+        if job.live { past = false }
+        if job.clock { j.partial = job.partial; j.paused = job.paused }
+        if job.station < SETTLEMENTS {
+            c.survey(places, job.station)
+            j.grants.push(Grant { month: c.month, id: job.station })
+        }
+        for _ in 0..std.num.min(job.months, 120000 - c.month) { c.advance(places) }
+        j.through = c.month
+        let ready = std.sys.Clock.now()
+        if !job.live { failed = invalid || !write_history(mut j, path) }
+        let saved = std.sys.Clock.now()
+        if !past && (job.months > 0 || job.station < SETTLEMENTS || job.live || failed) {
+            publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, live_month: j.through,
+                compute_us: (ready - start) / 1000, save_us: (saved - ready) / 1000 })
+        }
+    }
+}
+
+test "paused journals, clock rollback, bounded catch-up and malformed entries" {
+    let j = Journal { stamp: 5000, paused: true }
+    assert j.away(5000000) == 0
+    j.paused = false
+    assert j.away(4000) == 0
+    assert j.away(5000 + AWAY_MS * 2 + AWAY_MS / 2) == 2 && j.partial == MONTH_MS / 2
+    assert j.away(5000 + AWAY_MS * 4000) == 1200
+    assert j.valid()
+    j.grants.push(Grant { month: 2, id: 4 })
+    j.grants.push(Grant { month: 1, id: 3 })
+    assert !j.valid()
+}
+
+test "journal replays contributions at their original month and excludes future work" {
+    let sites: Vec<Place> = []
+    for i in 0..SETTLEMENTS {
+        sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
+    }
+    let j = Journal { through: 6, grants: [Grant { month: 3, id: 42 }, Grant { month: 6, id: 72 }] }
+    let json = std.json.encode(j)
+    let loaded = std.json.decode<Journal>(json) ?? Journal {}
+    let past = loaded.replay(sites, 4)
+    let now = loaded.replay(sites, 6)
+    assert past.stations == 1 && now.stations == 2
+    past.advance(sites)
+    past.advance(sites)
+    past.survey(sites, 72)
+    assert past.population == now.population && past.traded == now.traded
+    assert past.news.len() == now.news.len() && past.balanced(sites)
+}

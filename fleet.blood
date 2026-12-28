@@ -108,8 +108,15 @@ priv fn Vessel.observe(mut v: Vessel, event: Event, now: u64) -> bool {
 }
 
 pub fn Fleet.observe(mut f: Fleet, event: Event, now: u64) {
-    let .Some(slot) = f.berth(event, now) else { return }
-    if f.ships[slot].observe(event, now) && f.charts < 3 { f.charts += 1 }
+    let _ = f.accept(event, now)
+}
+
+// One scientific contribution per accepted voyage, even after the reef opens.
+pub fn Fleet.accept(mut f: Fleet, event: Event, now: u64) -> bool {
+    let .Some(slot) = f.berth(event, now) else { return false }
+    if !f.ships[slot].observe(event, now) { return false }
+    if f.charts < 3 { f.charts += 1 }
+    true
 }
 
 pub fn Fleet.sail(mut f: Fleet, now: u64, dt: f64) {

@@ -55,6 +55,7 @@ pub struct Nation {
 }
 
 pub struct World {
+    civil: Society = Society {}
     tiles: Vec<Tile>
     countries: Vec<Nation> = []
     places: Vec<Place> = []

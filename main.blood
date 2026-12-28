@@ -21,7 +21,7 @@ pub fn main() -> u8 {
         if args.len() == 2 && (args[0] == "connect" || args[0] == "disconnect") {
             if Provider.parse(args[1]) is .Some(p) { return setup(p, args[0] == "connect") }
         }
-        provide { ui.WindowHost } {
+        provide { ui.WindowHost, std.tasks.PoolTasks } {
             if args.len() == 1 && args[0] == "--benchmark" { return benchmark() }
             if args.len() == 2 && (args[0] == "--preview" || args[0] == "--preview-borders" || args[0] == "--preview-harbour") {
                 return if preview(args[1], args[0]) { 0 } else { 1 }
