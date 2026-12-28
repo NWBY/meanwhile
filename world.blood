@@ -143,6 +143,21 @@ priv fn sites(elevation: Vec<f32>) -> Vec<u64> {
     move cells
 }
 
+// Gently distort the land before assigning it to the nearest capital.
+// Both sides of the date line sample the same three-dimensional noise.
+priv fn frontier(p: GlobePoint) -> GlobePoint {
+    let n = noise.Noise { seed: 975 }
+    let spec = noise.Fractal { basis: .Simplex, octaves: 4, gain: 0.55 }
+    let a = p.x.to_f32() * 9.0
+    let b = p.y.to_f32() * 9.0
+    let c = p.z.to_f32() * 9.0
+    GlobePoint {
+        x: p.x + 0.045 * n.fractal3(a, b, c, spec).value.to_f64(),
+        y: p.y + 0.045 * n.fractal3(b, c, a, spec).value.to_f64(),
+        z: p.z + 0.045 * n.fractal3(c, a, b, spec).value.to_f64()
+    }
+}
+
 pub fn World.settle(mut w: World, elevation: Vec<f32>) {
     let cells = sites(elevation)
     let seeds: Vec<GlobePoint> = []
@@ -158,13 +173,19 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
             if elevation[cell] < 0.0 { continue }
             let (s, c) = std.f64.sin_cos(longitude(x))
             let p = GlobePoint { x: s * radius, y: py, z: c * radius }
-            let id = closest(p, seeds).0
+            let id = closest(frontier(p), seeds).0
             let country = (id + 1).to_u8()
             w.tiles[cell].nation = country
             let west = if x == 0 { 0u8 } else { w.tiles[cell - 1].nation }
             let north = if y == 0 { 0u8 } else { w.tiles[cell - MAP_W].nation }
             w.tiles[cell].border = (west > 0 && west != country) || (north > 0 && north != country)
         }
+    }
+    for y in 0..MAP_H {
+        let first = y * MAP_W
+        let west = w.tiles[first + MAP_W - 1].nation
+        let east = w.tiles[first].nation
+        if west > 0 && east > 0 && west != east { w.tiles[first].border = true }
     }
     let nearest: f64 = -2.0
     let target = GlobePoint.at(-0.32, 0.42)
@@ -182,11 +203,11 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
             for i in -r..=r {
                 let d = i * i + j * j
                 if d > r * r { continue }
-                let xx = (cell.to_i64() % 2048 + 2048 + i).to_u64() % MAP_W
+                let xx = ((cell % MAP_W + MAP_W).to_i64() + i).to_u64() % MAP_W
                 let at = (cell / MAP_W).to_i64() + j
                 let k = at.to_u64() * MAP_W + xx
                 if elevation[k] < 0.0 {
-                    if d <= 16 { coastal = true }
+                    if d <= 4 { coastal = true }
                     continue
                 }
                 let glow = if d == 0 { 255i64 } else { (55 + jitter(i, k.to_i64()) / 5) * (r * r - d) / (r * r) }

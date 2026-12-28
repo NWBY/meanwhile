@@ -1,0 +1,121 @@
+namespace meanwhile
+
+// Scheduled flights interpolate along the short great-circle arc between
+// two cities. The timetable advances independently of frame rate and camera.
+pub const ROUTES: u64 = 512
+
+@derive(Copy)
+pub struct Flight {
+    origin: u64, destination: u64
+    progress: f64, duration: f64, angle: f64
+}
+
+pub fn World.flight(w: World, route: u64, time: f64) -> Flight {
+    let a = (route * 73 + 17) % CITIES
+    let b = (a + 1 + (route * 589 + 138) % (CITIES - 1)) % CITIES
+    let angle = std.f64.acos(std.num.clamp(w.places[a].pos.dot(w.places[b].pos), -1.0, 1.0))
+    let duration = 28.0 + 97.0 * angle
+    let t = (time / duration + route.to_f64() * 0.61803398875).rem_euclid(2.0)
+    let outbound = t < 1.0
+    Flight {
+        origin: if outbound { a } else { b },
+        destination: if outbound { b } else { a },
+        progress: if outbound { t } else { t - 1.0 },
+        duration, angle
+    }
+}
+
+pub fn Flight.position(f: Flight, w: World, offset: f64) -> GlobePoint {
+    let t = std.num.clamp(f.progress + offset / f.duration, 0.0, 1.0)
+    let a = w.places[f.origin].pos
+    let b = w.places[f.destination].pos
+    let denom = std.f64.sin(f.angle)
+    if denom < 0.000001 { return a }
+    let p = std.f64.sin((1.0 - t) * f.angle) / denom
+    let q = std.f64.sin(t * f.angle) / denom
+    GlobePoint { x: p * a.x + q * b.x, y: p * a.y + q * b.y, z: p * a.z + q * b.z }
+}
+
+priv fn air_traffic(mut frame: Canvas, world: World, cam: Camera, time: f64, highlight: u64) {
+    for route in 0..ROUTES {
+        let flight = world.flight(route, time)
+        let pin = cam.place(flight.position(world, 0.0))
+        if pin.z < 0.04 || pin.x < 0 || pin.y < 0 || pin.x >= frame.w || pin.y >= frame.h { continue }
+        let active = highlight == route
+        let length = if active { 65i64 } else { 6i64 }
+        for n in 0..length {
+            let tail = cam.place(flight.position(world, -n.to_f64() * 73.0 / cam.radius))
+            if tail.z > 0.0 {
+                frame.wash(tail.x, tail.y, if active { 0xffd882 } else { 0xd7ebff }, 0.75 * (1.0 - n.to_f64() / length.to_f64()))
+            }
+        }
+        if active { frame.light(pin.x, pin.y, 8, 0xffcd65, 0.85) }
+        frame.ink(pin.x, pin.y, 0xffffff)
+    }
+}
+
+@derive(Copy)
+pub struct MapLabel { id: u64, x: i64, y: i64 }
+
+priv fn label_fits(labels: Vec<MapLabel>, x: i64, y: i64) -> bool {
+    for item in labels {
+        if std.i64.abs(x - item.x) < 119 && std.i64.abs(y - item.y) < 36 { return false }
+    }
+    true
+}
+
+priv fn ring(mut frame: Canvas, x: i64, y: i64, radius: i64, ink: u64) {
+    for i in 0..72i64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64() * PI / 36.0)
+        frame.ink(x + (s * radius.to_f64()).round().to_i64(), y + (c * radius.to_f64()).round().to_i64(), ink)
+    }
+}
+
+/// Draw only the visible hemisphere. Labels are decluttered independently of
+/// the hit targets, so every town is selectable at high zoom.
+pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, selected: u64,
+    fleet: Fleet, now: u64, route: u64) -> Vec<MapLabel> {
+    let cam = Camera.new(o, frame.w, frame.h)
+    air_traffic(mut frame, world, cam, time, route)
+    let labels: Vec<MapLabel> = []
+    for j in 0..SETTLEMENTS + 2 {
+        let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }
+        if j == 1 && selected == world.home { continue }
+        if j >= 2 && (i == selected || i == world.home || !marker_visible(i, world.home, o.zoom)) { continue }
+        let pt = cam.place(world.places[i].pos)
+        if pt.z < 0.035 || pt.x < 0 || pt.y < 0 || pt.x >= frame.w || pt.y >= frame.h { continue }
+        let x = pt.x
+        let y = pt.y
+        let ink: u64 = if i == selected { 0xa6ffde } else if i == world.home { 0xffbf76 } else { 0xffebbb }
+        let major = i < STATES || j < 2
+        let r = if major { 2i64 } else if i < CITIES { 1i64 } else { 0i64 }
+        frame.box(x - r - 1, y - r, 2 * r + 3, 2 * r + 1, 0x111f2b)
+        frame.box(x - r, y - r - 1, 2 * r + 1, 2 * r + 3, 0x111f2b)
+        frame.box(x - r, y - r, 2 * r + 1, 2 * r + 1, ink)
+        if j < 2 { ring(mut frame, x, y, 8, ink) }
+        if i == world.home && !fleet.ships.is_empty() {
+            let alert = false
+            for ship in fleet.ships {
+                if ship.last.signal == .Request && ship.age(now) < 180 { alert = true }
+            }
+            let distance = 11 + (time * 3.0).to_i64() % 9
+            ring(mut frame, x, y, distance, if alert { 0xffbf4a } else { 0x84d8d1 })
+        }
+        if (x < 86 && y < 135) || labels.len() >= (if o.zoom > 2.0 { 22u64 } else { 10u64 }) || (pt.z < 0.45 && j > 1) || y < 38 || y > frame.h - 32 { continue }
+        let anchor = if x > frame.w - 124 { x - 116 } else { x + 11 }
+        if label_fits(labels, anchor, y) {
+            labels.push(MapLabel { id: i, x: anchor, y })
+        }
+    }
+    move labels
+}
+
+pub fn clock_text(p: Place, time: f64) -> str {
+    let hour = (12.0 + (longitude(p.cell % MAP_W) + 1.10 + time * 0.004) * 12.0 / PI).rem_euclid(24.0)
+    let minutes = (hour * 60.0).to_u64()
+    let h = minutes / 60
+    let m = minutes % 60
+    let hh = if h < 10 { "0$h" } else { "$h" }
+    let mm = if m < 10 { "0$m" } else { "$m" }
+    "$hh:$mm"
+}

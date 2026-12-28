@@ -1,0 +1,230 @@
+namespace meanwhile
+
+@derive(Copy)
+pub struct Orbit {
+    lon: f64 = 0.0
+    lat: f64 = 0.16
+    zoom: f64 = 1.0
+    spin: bool = true
+    political: bool = false
+}
+
+pub fn Orbit.focus(mut o: Orbit, place: Place) {
+    o.lon = longitude(place.cell % MAP_W)
+    o.lat = latitude(place.cell / MAP_W)
+    o.spin = false
+}
+
+pub fn Orbit.pan(mut o: Orbit, dx: f64, dy: f64) {
+    o.spin = false
+    o.lon = (o.lon - dx + PI).rem_euclid(2.0 * PI) - PI
+    o.lat = std.num.clamp(o.lat + dy, -PI * 0.5, PI * 0.5)
+}
+
+pub fn Orbit.magnify(mut o: Orbit, factor: f64) {
+    o.zoom = std.num.clamp(o.zoom * factor, 0.78, 18.0)
+    if o.zoom > 1.12 { o.spin = false }
+}
+
+@derive(Copy)
+pub struct Camera {
+    right: GlobePoint, up: GlobePoint, eye: GlobePoint,
+    radius: f64, cx: f64, cy: f64
+}
+
+pub fn Camera.new(o: Orbit, w: i64, h: i64) -> Camera {
+    let (s, c) = std.f64.sin_cos(o.lon)
+    let (v, r) = std.f64.sin_cos(o.lat)
+    Camera {
+        right: GlobePoint { x: c, y: 0.0, z: -s },
+        up: GlobePoint { x: -s * v, y: r, z: -c * v },
+        eye: GlobePoint { x: s * r, y: v, z: c * r },
+        radius: std.num.min(w, h).to_f64() * 0.451 * o.zoom,
+        cx: w.to_f64() * 0.5, cy: h.to_f64() * 0.5
+    }
+}
+
+@derive(Copy)
+pub struct Pin { x: i64, y: i64, z: f64 }
+
+pub fn Camera.place(c: Camera, p: GlobePoint) -> Pin {
+    Pin {
+        x: (c.cx + c.radius * p.dot(c.right)).round().to_i64(),
+        y: (c.cy - c.radius * p.dot(c.up)).round().to_i64(),
+        z: p.dot(c.eye)
+    }
+}
+
+pub fn Camera.surface(c: Camera, x: f64, y: f64) -> Option<GlobePoint> {
+    let a = (x - c.cx) / c.radius
+    let b = (c.cy - y) / c.radius
+    let d = 1.0 - a * a - b * b
+    if d < 0.0 { return .None }
+    let z = std.f64.sqrt(d)
+    .Some(GlobePoint {
+        x: a * c.right.x + b * c.up.x + z * c.eye.x,
+        y: a * c.right.y + b * c.up.y + z * c.eye.y,
+        z: a * c.right.z + b * c.up.z + z * c.eye.z
+    })
+}
+
+/// On a land click prefer a visible marker, then the closest settlement within
+/// the country under the pointer. Open water has no administrative owner.
+pub fn World.pick(w: World, c: Camera, x: f64, y: f64, zoom: f64) -> Option<u64> {
+    let .Some(point) = c.surface(x, y) else { return .None }
+    let u = ((std.f64.atan2(point.x, point.z) + PI) * MAP_H.to_f64() / PI).to_u64() % MAP_W
+    let v = std.num.min(MAP_H - 1, ((PI * 0.5 - std.f64.asin(std.num.clamp(point.y, -1.0, 1.0))) * MAP_H.to_f64() / PI).to_u64())
+    let country = w.tiles[v * MAP_W + u].nation
+    let hit: Option<u64> = .None
+    let threshold = 100.0f64
+    for i in 0..w.places.len() {
+        if !marker_visible(i, w.home, zoom) { continue }
+        let p = c.place(w.places[i].pos)
+        let dx = p.x.to_f64() - x
+        let dy = p.y.to_f64() - y
+        if p.z > 0.0 && dx * dx + dy * dy < threshold {
+            hit = .Some(i)
+            threshold = dx * dx + dy * dy
+        }
+    }
+    if hit.is_some() || country == 0 { return hit }
+    let score = -2.0f64
+    for i in w.countries[country.to_u64() - 1].places {
+        let d = w.places[i].pos.dot(point)
+        if d > score { hit = .Some(i); score = d }
+    }
+    hit
+}
+
+pub fn marker_visible(i: u64, home: u64, zoom: f64) -> bool {
+    i == home || i < STATES || (i < CITIES && zoom >= 1.65) || zoom >= 3.4
+}
+
+@derive(Copy)
+pub struct Ray {
+    u: f32, row: u32, normal: GlobePoint,
+    pixel: u32, rim: f32
+}
+
+/// Changing longitude only offsets texture addresses. Rebuild this lookup when
+/// the viewport, zoom or latitude changes, keeping the idle orbit inexpensive.
+pub struct Sky {
+    background: Canvas
+    rays: Vec<Ray> = []
+    tilt: f64 = 10.0
+    radius: f64 = 0.0
+}
+
+pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
+
+priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
+    if sky.radius == cam.radius && sky.tilt == tilt &&
+        sky.background.w == map.w && sky.background.h == map.h { return }
+    sky.tilt = tilt
+    sky.radius = cam.radius
+    sky.rays.clear()
+    let base = Canvas.sized(map.w, map.h)
+    let (s, c) = std.f64.sin_cos(tilt)
+    for y in 0..map.h {
+        let b = (cam.cy - y.to_f64() - 0.5) / cam.radius
+        for x in 0..map.w {
+            let a = (x.to_f64() + 0.5 - cam.cx) / cam.radius
+            let d = a * a + b * b
+            if d > 1.0 {
+                let gap = (std.f64.sqrt(d) - 1.0) * cam.radius
+                let star = jitter(x, y)
+                let colour = blend(0x030811, 0x0d1c2f, 1.0 - gap / 340.0)
+                let halo = std.f64.exp(-gap / 9.0) * 0.42 + std.f64.exp(-gap / 42.0) * 0.12
+                let space = blend(colour, 0x3b94df, halo)
+                base.ink(x, y, space)
+                if star < 4 {
+                    let power = jitter(y, x).to_f64() / 1000.0
+                    base.wash(x, y, 0xe5f8ff, power * power * 0.87)
+                    if power > 0.965 { base.light(x, y, 3, 0x90cfff, 0.7) }
+                }
+                continue
+            }
+            let z = std.f64.sqrt(1.0 - d)
+            let lon = std.f64.atan2(a, z * c - b * s)
+            let lat = std.f64.asin(std.num.clamp(b * c + z * s, -1.0, 1.0))
+            let u = (lon + PI) * MAP_H.to_f64() / PI
+            let row = std.num.min(MAP_H - 1, ((PI * 0.5 - lat) * MAP_H.to_f64() / PI).to_u64())
+            let r = 1.0 - z
+            sky.rays.push(Ray { u: u.to_f32(), row: (row * MAP_W).to_u32(),
+                normal: GlobePoint { x: a, y: b, z }, pixel: ((y * map.w + x) * 4).to_u32(),
+                rim: (r * r * r * (0.47 + 0.53 * r)).to_f32() })
+        }
+    }
+    sky.background = move base
+}
+
+pub fn nation_colour(id: u64) -> u64 {
+    let palette: [u64; 12] = [0xf49b68, 0x52b5c5, 0xbca3fa, 0xe88093, 0x2ad8ad, 0xe9b953,
+        0x889de3, 0x6bb779, 0xe98863, 0x68cadd, 0xb9cc81, 0xc689c5]
+    palette[id % 12]
+}
+
+priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: bool, owner: u64) -> u64 {
+    let daylight = std.num.clamp(0.45 + sun * 4.0, 0.0, 1.0)
+    let luminosity = 0.36 + std.f64.sqrt(std.num.max(0.0, sun)) * 0.75
+    let colour = tile.colour.to_u64()
+    if tile.nation == 0 {
+        let spec = std.num.max(0.0, (glint - 0.958) * 23.0)
+        colour = blend(colour, 0xfff7da, spec * spec * 0.61)
+    } else if borders {
+        let id = tile.nation.to_u64() - 1
+        colour = blend(colour, nation_colour(id), if owner == id { 0.89 } else { 0.56 })
+        if tile.border { colour = 0xe0f6ec }
+    }
+    let bright = blend(colour, 0xf6fbff, cloud)
+    let day = blend(0x163553, bright, luminosity)
+    let lights = tile.lights.to_f64() / 255.0
+    let dark = blend(0x030b1a, colour, if borders { 0.32 } else { 0.083 })
+    let town = blend(dark, 0xffb55a, lights * 1.12)
+    let night = blend(town, 0x637494, cloud * 0.44)
+    let dawn = 1.0 - std.num.min(1.0, std.f64.abs(sun) * 6.0)
+    let air = blend(0x3a8bdf, 0xa8f4ff, rim)
+    let haze = blend(blend(night, day, daylight), 0xf19a77, dawn * dawn * (0.10 + cloud * 0.28))
+    blend(haze, air, rim * (0.38 + daylight * 0.65))
+}
+
+pub fn solar(time: f64) -> GlobePoint { GlobePoint.at(-1.10 - time * 0.004, 0.33) }
+
+pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
+    let cam = Camera.new(o, map.w, map.h)
+    sky.prepare(map, cam, o.lat)
+    map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
+    let star = solar(time)
+    let light = GlobePoint { x: cam.right.dot(star), y: cam.up.dot(star), z: cam.eye.dot(star) }
+    let divisor = 1.0 / std.f64.sqrt(2.0 + 2.0 * std.num.max(-0.9999, light.z))
+    let shift = ((o.lon / (2.0 * PI)).rem_euclid(1.0) * MAP_W.to_f64()).to_f32()
+    let winds = (time * 0.65).rem_euclid(MAP_W.to_f64()).to_f32()
+    let owner = w.places[selected].country
+    for ray in sky.rays {
+        let p = ray.normal
+        let sunlight = p.dot(light)
+        let x = ray.u + shift
+        let row = ray.row.to_u64()
+        // Filter across the rotating longitude, including the wrap at ±180°.
+        let at = x + MAP_W.to_f32() - 0.5
+        let left = at.to_u64()
+        let t = (at - left.to_f32()).to_f64()
+        let a = w.tiles[row + left % MAP_W]
+        let b = w.tiles[row + (left + 1) % MAP_W]
+        let tile = if t < 0.5 { a } else { b }
+        tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
+        tile.lights = (a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t).to_u8()
+        let motion = at + winds
+        let west = motion.to_u64()
+        let f = (motion - west.to_f32()).to_f64()
+        let low = w.tiles[row + west % MAP_W].cloud.to_f64()
+        let high = w.tiles[row + (west + 1) % MAP_W].cloud.to_f64()
+        let cloud = (low + (high - low) * f) / 255.0
+        let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
+            (sunlight + p.z) * divisor, o.political, owner)
+        let i = ray.pixel.to_u64()
+        map.data[i] = (rgb >> 16).to_u8()
+        map.data[i + 1] = ((rgb >> 8) & 255).to_u8()
+        map.data[i + 2] = (rgb & 255).to_u8()
+    }
+}

@@ -4,31 +4,33 @@ pub const WIDTH: i64 = 1000
 pub const HEIGHT: i64 = 460
 
 /// An opaque, straight-alpha RGBA8 surface shared by the desktop and PNG exporters.
-pub struct Canvas { data: Vec<u8> }
+pub struct Canvas { data: Vec<u8>, w: i64, h: i64 }
 
-pub fn Canvas.blank() -> Canvas {
-    Canvas { data: Vec.filled<u8>((WIDTH * HEIGHT * 4).to_u64(), 255) }
+pub fn Canvas.blank() -> Canvas { Canvas.sized(WIDTH, HEIGHT) }
+
+pub fn Canvas.sized(w: i64, h: i64) -> Canvas {
+    Canvas { w, h, data: Vec.filled<u8>((w * h * 4).to_u64(), 255) }
 }
 
 pub fn Canvas.save(c: Canvas, path: str) -> bool needs { std.sys.Fs } {
     let pixels = c.data.clone()
-    let png = image.png_encode(image.Image { w: WIDTH.to_u32(), h: HEIGHT.to_u32(), pixels: move pixels }) ?? return false
+    let png = image.png_encode(image.Image { w: c.w.to_u32(), h: c.h.to_u32(), pixels: move pixels }) ?? return false
     std.sys.Fs.write(path, png) ?? return false
     true
 }
 
-priv fn index_of(x: i64, y: i64) -> u64 { ((y * WIDTH + x) * 4).to_u64() }
+priv fn Canvas.offset(c: Canvas, x: i64, y: i64) -> u64 { ((y * c.w + x) * 4).to_u64() }
 
 pub fn Canvas.ink(mut c: Canvas, x: i64, y: i64, rgb: u64) {
-    if x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT { return }
-    let i = index_of(x, y)
+    if x < 0 || y < 0 || x >= c.w || y >= c.h { return }
+    let i = c.offset(x, y)
     c.data[i] = ((rgb >> 16) & 255).to_u8()
     c.data[i + 1] = ((rgb >> 8) & 255).to_u8()
     c.data[i + 2] = (rgb & 255).to_u8()
 }
 
 pub fn Canvas.sample(c: Canvas, x: i64, y: i64) -> u64 {
-    let i = index_of(std.num.clamp(x, 0, WIDTH - 1), std.num.clamp(y, 0, HEIGHT - 1))
+    let i = c.offset(std.num.clamp(x, 0, c.w - 1), std.num.clamp(y, 0, c.h - 1))
     c.data[i].to_u64() * 65536 + c.data[i + 1].to_u64() * 256 + c.data[i + 2].to_u64()
 }
 

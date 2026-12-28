@@ -1,0 +1,34 @@
+namespace meanwhile
+
+test "projection, tilt and longitude wrap keep the visible hemisphere consistent" {
+    let o = Orbit { lon: PI - 0.01, lat: 0.53 }
+    let cam = Camera.new(o, 960, 640)
+    let p = GlobePoint.at(-PI + 0.1, 0.71)
+    let pin = cam.place(p)
+    assert pin.z > 0.0
+    let back = cam.surface(pin.x.to_f64(), pin.y.to_f64()) ?? cam.eye
+    assert p.dot(back) > 0.99999
+    assert cam.place(GlobePoint.at(-0.01, -0.53)).z < 0.0
+    assert cam.surface(0.0, 0.0).is_none()
+    o.pan(-0.1, 2.0)
+    assert o.lon < 0.0 && o.lat == PI * 0.5 && !o.spin
+    o.magnify(2000.0)
+    assert o.zoom == 18.0
+    assert !marker_visible(CITIES, 3, 1.0)
+    assert marker_visible(CITIES, 3, o.zoom)
+}
+
+test "flights stay on the sphere and reverse at the destination" {
+    let w = World { tiles: [], places: Vec.filled<Place>(CITIES, Place {
+        cell: 0, pos: GlobePoint.at(0.0, 0.0), country: 0, people: 800, coastal: false
+    }) }
+    let end = w.flight(0, 0.0).destination
+    w.places[end].pos = GlobePoint.at(1.57, 0.52)
+    let f = w.flight(0, 0.0)
+    assert f.origin != f.destination && f.angle > 1.0
+    let mid = f.position(w, f.duration * 0.5)
+    assert std.f64.abs(mid.dot(mid) - 1.0) < 0.000001
+    let returning = w.flight(0, f.duration)
+    assert returning.origin == end && returning.destination == f.origin
+    assert returning.position(w, 0.0).dot(f.position(w, f.duration)) > 0.99999
+}
