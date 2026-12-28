@@ -15,7 +15,18 @@ pub fn main() -> u8 {
             frame.render(scene, demonstration(), 0.5, 12)
             return if frame.save(args[1]) { 0 } else { 1 }
         }
-        std.sys.Stdio.eprintln("Usage: meanwhile --hook claude|codex")
-        2
+        provide { ui.WindowHost } {
+            if args.len() == 2 && args[0] == "--preview" {
+                return if preview(args[1]) { 0 } else { 1 }
+            }
+            if args.is_empty() || (args.len() == 1 && args[0] == "--demo") {
+                return desktop(harbour_home(), !args.is_empty()) ?? {
+                    std.sys.Stdio.eprintln("Could not open the local harbour. Check MEANWHILE_HOME.")
+                    1
+                }
+            }
+            std.sys.Stdio.eprintln("Usage: meanwhile [--demo | --postcard FILE | --preview FILE | --hook claude|codex]")
+            2
+        }
     }
 }

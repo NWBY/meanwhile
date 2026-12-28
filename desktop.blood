@@ -1,0 +1,220 @@
+namespace meanwhile
+
+@derive(Copy, Eq)
+priv enum Action { Demo, Motion, Fullscreen }
+
+priv struct Desk {
+    scene: ui.ImageId = ui.ImageId.none()
+    fleet: Fleet = Fleet {}
+    demo: Fleet = Fleet {}
+    rehearsing: bool = false
+    paused: bool = false
+    time: f64 = 0.0
+    now: u64 = 0
+    demo_start: u64 = 0
+    save_error: bool = false
+}
+
+priv fn Desk.start_demo(mut s: Desk) {
+    s.rehearsing = true
+    s.demo = Fleet {}
+    s.demo_start = s.now
+}
+
+priv fn Desk.tick(mut s: Desk, now: u64, dt: f64) {
+    s.now = now
+    s.fleet.sail(now, dt)
+    if !s.paused { s.time += dt }
+    if !s.rehearsing { return }
+    let elapsed = now - s.demo_start
+    let phase = elapsed % 32
+    let turn = 1 + elapsed / 32
+    let first = Event { provider: .Claude, session: 1, turn, signal: .Launch }
+    let second = Event { provider: .Codex, session: 2, turn, signal: .Launch }
+    s.demo.observe(first, now)
+    if phase >= 2 { s.demo.observe(second, now) }
+    if phase >= 5 { s.demo.observe(Event { signal: .Survey, ..first }, now) }
+    if phase >= 8 { s.demo.observe(Event { signal: .Survey, ..second }, now) }
+    if phase >= 12 && phase < 19 { s.demo.observe(Event { signal: .Request, ..second }, now) }
+    if phase >= 22 { s.demo.observe(Event { signal: .Return, ..first }, now) }
+    if phase >= 25 { s.demo.observe(Event { signal: .Return, ..second }, now) }
+    s.demo.sail(now, dt)
+}
+
+priv fn Desk.active(s: view Desk) -> view Fleet from { s } {
+    if s.rehearsing { return s.demo }
+    s.fleet
+}
+
+priv fn tint(rgb: u64) -> ui.Color {
+    ui.Color.srgb((rgb >> 16).to_u8(), ((rgb >> 8) & 255).to_u8(), (rgb & 255).to_u8(), 1.0)
+}
+
+priv fn lettering(rgb: u64, size: f32, tracking: f32) -> ui.Style {
+    ui.Style {
+        color: .Some(tint(rgb)),
+        font: ui.Font { size_pt: size, letter_spacing: tracking, tabular_digits: true }
+    }
+}
+
+priv fn control(mut v: ui.View<Action>, key: str, title: str, action: Action, lit: bool) {
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(15.0, 8.0), radius: 7.0,
+        bg: .Some(tint(if lit { 0x9ce2ce } else { 0x203142 })),
+        hover_bg: .Some(tint(if lit { 0xb7efdb } else { 0x34485a })),
+        ..lettering(if lit { 0x122432 } else { 0xe6e8e7 }, 13.0, 0.1)
+    })
+    v.button_styled(key, title, style, action)
+}
+
+priv fn draw(s: Desk, mut v: ui.View<Action>) {
+    let vp = v.vp()
+    let bg = v.style(ui.Style { bg: .Some(tint(0x101c2a)) })
+    let name = v.style(lettering(0xffecd2, 22.0, 0.2))
+    let small = v.style(lettering(0x9cabb8, 11.0, 1.35))
+    let plain = v.style(lettering(0xdce5ec, 14.0, 0.1))
+    let label = v.style(lettering(0x9ce2ce, 12.0, 0.6))
+    let pad = ui.Insets.xy(24.0, 0.0)
+    let fleet = s.active()
+    v.col("screen", ui.Box { h: .Fill, style: bg }) { mut v =>
+        v.row("nav", ui.Box { h: .Fixed(64.0), align: .Center, gap: 10.0, pad }) { mut v =>
+            v.text("wordmark", "Meanwhile", name)
+            v.text("place", "   /   GREYHAVEN", small)
+            v.space()
+            control(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing)
+            control(mut v, "motion", if s.paused { "Resume" } else { "Still water" }, .Motion, s.paused)
+        }
+        v.image("harbour", ui.Size { w: vp.w, h: vp.h - 190.0 }, s.scene)
+        v.describe_image("Greyhaven at dusk, a ferry and research vessels below the lighthouse")
+        v.row("log", ui.Box { h: .Fixed(44.0), align: .Center, pad, gap: 14.0 }) { mut v =>
+            v.text("status", if s.rehearsing { "DEMO FLEET" } else { "RESEARCH FLEET" }, small)
+            v.space()
+            let channel = if fleet.charts == 3 { "Reef passage open" } else { "Reef survey   ${fleet.charts} / 3" }
+            v.text("chart", if s.save_error { "Chart unavailable" } else { channel }, label)
+        }
+        v.row("vessels", ui.Box { pad, gap: 18.0, h: .Fill }) { mut v =>
+            if fleet.ships.is_empty() {
+                v.text("empty", "Harbour clear. Start a connected session or try a demo voyage.", plain)
+            }
+            for i in 0..fleet.ships.len() {
+                let ship = fleet.ships[i]
+                let accent = if ship.last.provider == .Claude { 0xff9876u64 } else { 0x88ded3u64 }
+                let title = v.style(lettering(accent, 14.0, 0.1))
+                v.col_ix(i, ui.Box { gap: 4.0 }) { mut v =>
+                    v.text("ship", callsign(i), title)
+                    v.text("provider", ship.last.provider.name(), small)
+                    v.text("activity", ship.status(s.now), plain)
+                }
+            }
+        }
+        v.key(.Char('d'), ui.Mods {}, .Demo)
+        v.key(.Char('f'), ui.Mods {}, .Fullscreen)
+    }
+}
+
+priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
+    match action {
+        .Demo => {
+            if s.rehearsing { s.rehearsing = false } else { s.start_demo() }
+        }
+        .Motion => s.paused = !s.paused
+        .Fullscreen => commands.fullscreen()
+    }
+    move commands
+}
+
+priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut window: ui.Window,
+    mut scene: ui.Scene<Action>, offscreen: bool) needs { ui.WindowHost } {
+    frame.render(base, s.active(), s.time, s.now)
+    s.scene = window.replace_image(s.scene, frame.data.view_of(), WIDTH.to_u64(), HEIGHT.to_u64())
+    scene.invalidate()
+    let kind = scene.step_host_with(s, mut window, draw)
+    if offscreen {
+        let _ = window.present_offscreen(mut scene, kind, false)
+    } else {
+        let _ = window.present(mut scene, kind, false)
+    }
+}
+
+pub fn preview(path: str) -> bool needs { ui.WindowHost } {
+    let window = ui.Window.open(1000.0, 650.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
+    let base = coast()
+    let frame = Canvas.blank()
+    let scene = ui.Scene.open<Action>(128, 1000.0, 650.0)
+    paint(mut s, mut frame, base, mut window, mut scene, true)
+    window.screenshot(path)
+}
+
+priv fn load_charts(mut s: Desk, path: str) needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(path) ?? true) { return }
+    let charts = std.num.parse_u64(std.sys.Fs.read_text(path) ?? "") ?? 4
+    if charts > 3 { s.save_error = true } else { s.fleet.charts = charts }
+}
+
+pub fn desktop(dir: str, demo: bool) -> u8
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Unix, std.sys.Net, std.sys.Stdio }
+    fails { std.sys.IoError } {
+    if dir.is_empty() { return 2 }
+    if !std.sys.Fs.exists(dir)? { std.sys.Fs.create_dir_mode(dir, 0o700)? }
+    let .Some(lock) = std.sys.Fs.try_lock_path(std.path.join(dir, "harbour"))? else {
+        std.sys.Stdio.eprintln("Meanwhile is already running.")
+        return 2
+    }
+    defer lock.release()
+    let path = std.path.join(dir, "fleet.sock")
+    if std.sys.Fs.exists(path)? {
+        if std.sys.Fs.lstat(path)?.kind != .Other { return 2 }
+        std.sys.Fs.remove(path)?
+    }
+    let listener = std.sys.Unix.listen_with_mode(path, 32, 0o600)?
+    defer { std.sys.Fs.remove(path) ?? () }
+    defer std.sys.Net.close_quiet(move listener)
+    std.sys.Net.set_nonblocking(listener, true)?
+    let window = ui.Window.open(1000.0, 650.0, "Meanwhile", .Dark, .Standard { min_w_pt: 760.0, min_h_pt: 460.0 })
+    if !window.is_open() { return 2 }
+    defer window.close()
+    let base = coast()
+    let frame = Canvas.blank()
+    let scene = ui.Scene.open<Action>(128, 1000.0, 650.0)
+    let events = Vec.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let s = Desk {}
+    if demo { s.start_demo() }
+    let chart_path = std.path.join(dir, "reef-v1")
+    load_charts(mut s, chart_path)
+    let start = std.sys.Clock.now()
+    let previous = start
+    loop {
+        let tick = std.sys.Clock.now()
+        let now = (tick - start) / 1_000_000_000
+        let dt = std.num.min(0.25, (tick - previous).to_f64() / 1e9)
+        previous = tick
+        let before = s.fleet.charts
+        for _ in 0..32u64 {
+            let .Some(event) = receive_event(listener) else { break }
+            s.rehearsing = false
+            s.fleet.observe(event, now)
+        }
+        if before != s.fleet.charts && !s.save_error {
+            std.sys.Fs.write_atomic(chart_path, "${s.fleet.charts}") ?? { s.save_error = true }
+        }
+        s.tick(now, dt)
+        paint(mut s, mut frame, base, mut window, mut scene, false)
+        let wait = if s.paused { 160u64 } else { 32u64 }
+        if !window.poll_inputs_with(wait, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+    }
+    0
+}
+
+test "demo mode never contributes to the saved survey" {
+    let s = Desk {}
+    s.start_demo()
+    for i in 0..15u64 { s.tick(i, 1.0) }
+    assert s.active().ships.len() == 2
+    assert s.active().ships[1].last.signal == .Request
+    assert s.active().charts == 2
+    assert s.fleet.charts == 0
+    assert s.fleet.ships.is_empty()
+}
