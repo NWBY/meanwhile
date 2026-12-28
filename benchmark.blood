@@ -41,6 +41,14 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         let task = fork { historian(sites, path, jobs, outbox) }
         let first = outbox.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
         failed = first.failed
+        // A century of history is already in memory before the paired test.
+        // The first batch times offline reconstruction independently.
+        let _ = jobs.send(Work { months: 1200 })
+        let history = outbox.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
+        failed = failed || history.failed
+        std.sys.Stdio.write_out("100-year catch-up on worker  ${history.compute_us / 1000} ms\n") ?? ()
+        s.world.civil = move history.civil
+        s.lead = front_page(s.world.civil)
         for mode in 0..3u64 {
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
@@ -111,6 +119,17 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
         }
     }
     let elapsed = (std.sys.Clock.now() - start) / 1000000
+    let conquests = 0u64
+    let free = 0u64
+    let treaties = 0u64
+    let elections = 0u64
+    for h in c.news {
+        if h.topic == .Annexation { conquests += 1 }
+        if h.topic == .Freedom { free += 1 }
+        if h.topic == .Treaty { treaties += 1 }
+        if h.topic == .Election { elections += 1 }
+    }
+    std.sys.Stdio.write_out("annexations=$conquests  independence=$free  treaties=$treaties  elections=$elections\n") ?? ()
     std.sys.Stdio.write_out("$years years  ${elapsed} ms  births=${c.births}  deaths=${c.deaths}  migrations=${c.moved}  trade=${c.traded}  stories=${c.news.len()}  construction=${c.builds}  discoveries=${c.discoveries}\n") ?? ()
     timing("One month", mut samples)
     0
