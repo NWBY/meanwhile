@@ -32,6 +32,24 @@ test "a populated planet has coastal Greyhaven, valid capitals and a balanced ce
         cities += nation.cities
     }
     assert world.population == total && cities == CITIES
+    let c = Society.found(world.places)
+    assert c.sky.systems.len() > 0
+    let storm = c.sky.systems[0]
+    let origin = point_at(storm.origin)
+    let coast = world.places[storm.target]
+    assert storm.kind == .Hurricane && coast.coastal
+    assert world.tiles[storm.origin].nation == 0
+    assert c.sky.field[air_index(storm.origin)].heat >= 26
+    assert storm.eye(world.places, 0.0).dot(origin) > 0.99999
+    let before = c.towns[storm.target].housing
+    for i in 0..storm.length { c.advance(world.places) }
+    assert c.towns[storm.target].repairs > 0 && c.towns[storm.target].housing < before
+    assert c.sky.field[air_index(coast.cell)].rain >= 185
+    assert c.sky.icebound > 0
+    assert c.balanced(world.places)
+    let later = Journal { through: storm.length }.replay(world.places, storm.length)
+    assert later.towns[storm.target].repairs == c.towns[storm.target].repairs
+    assert later.population == c.population
     assert grouped(124567890) == "124,567,890"
 }
 

@@ -1,0 +1,277 @@
+namespace meanwhile
+
+priv fn cyclone(a: Atmosphere, sites: Vec<Place>, month: u64) -> Option<System> {
+    let first = month == a.starts
+    let lead = GlobePoint.at(-0.05, 0.24)
+    let best = -3.0f64
+    let pick: Option<System> = .None
+    let offset = month * 733 % SETTLEMENTS
+    for k in 0..sites.len() {
+        let id = (offset + k) % sites.len()
+        let p = sites[id]
+        if !p.coastal || std.f64.abs(p.pos.y) < 0.09 || std.f64.abs(p.pos.y) > 0.51 { continue }
+        let coast = air_index(p.cell)
+        let clear = for d in 1..=5i64 {
+            if !a.field[downwind(coast, -d)].sea { break false }
+        } else { true }
+        if !clear { continue }
+        let ocean = downwind(coast, -5)
+        let sea = a.field[ocean]
+        if sea.heat < 26 || sea.humidity < 50 { continue }
+        let cell = air_centre(ocean)
+        let score = point_at(cell).dot(lead)
+        if score > best {
+            let strength = std.num.clamp(100 + (sea.heat.to_i64() - 26) * 12 + sea.humidity.to_i64() / 3, 100, 225)
+            pick = .Some(System { kind: .Hurricane, target: id, origin: cell, born: month, strength, length: 4 })
+            best = score
+            if !first { break }
+        }
+    }
+    pick
+}
+
+priv fn Society.issue(mut c: Society, system: System) {
+    if system.kind == .Hurricane || system.kind == .Tsunami {
+        c.news.push(Story { when_month: c.month, topic: .Alert, at: system.target,
+            other: system.born, amount: system.strength, cause: system.kind })
+    }
+    c.sky.systems.push(system)
+}
+
+priv fn storm_rain(mut sky: Atmosphere, sites: Vec<Place>) {
+    for storm in sky.systems {
+        if storm.kind != .Hurricane { continue }
+        let eye = storm.eye(sites, 0.0)
+        let x = ((std.f64.atan2(eye.x, eye.z) + PI) * WY.to_f64() / PI).to_i64()
+        let y = ((PI * 0.5 - std.f64.asin(eye.y)) * WY.to_f64() / PI).to_i64()
+        for dy in -2..=2i64 {
+            for dx in -2..=2i64 {
+                let d = dx * dx + dy * dy
+                if d > 5 || y + dy < 0 || y + dy >= WY.to_i64() { continue }
+                let i = (y + dy).to_u64() * WX + (WX.to_i64() + x + dx).to_u64() % WX
+                sky.field[i].rain += (185 - d * 23).to_i32()
+                sky.field[i].cloud = std.num.max(sky.field[i].cloud, (99 - d * 5).to_i32())
+                sky.field[i].gust = std.num.max(sky.field[i].gust, (storm.strength - d * 15).to_i32())
+                sky.field[i].soil = std.num.min(100, sky.field[i].soil + 45)
+                sky.field[i].fire = 0
+                sky.field[i].spread = false
+            }
+        }
+    }
+}
+
+pub fn Society.begin_weather(mut c: Society, places: Vec<Place>) {
+    c.sky = Atmosphere.new(c.month)
+    c.sky.circulate(c.month, c.discoveries)
+    if cyclone(c.sky, places, c.month) is .Some(storm) { c.issue(storm) }
+    storm_rain(mut c.sky, places)
+}
+
+// Choose affected terrain first. A cold or wet forest cannot ignite and
+// atmospheric events are only seeded where the weather supports them.
+priv fn originate(mut c: Society, sites: Vec<Place>, kind: Hazard, seed: i32) {
+    let hash = noise.Noise { seed: 1982 }
+    let start = hash.hash(c.month.to_i32(), seed, 4, 0).to_u64() % sites.len()
+    for k in 0..sites.len() {
+        let id = (start + k * 157) % sites.len()
+        let p = sites[id]
+        if c.towns[id].people == 0 { continue }
+        let ix = air_index(p.cell)
+        let cell = c.sky.field[ix]
+        let suitable = match kind {
+            .Fire => cell.forest && cell.soil < 32 && cell.heat >= 21 && cell.scar == 0
+            .Thunder => cell.heat > 9 && cell.rain >= 86 && cell.gust >= 59
+            .Blizzard => cell.heat <= -3 && cell.snow >= 45 && cell.gust >= 51 && cell.cloud >= 45
+            .Eruption => cell.high
+            .Quake => cell.high || p.coastal
+            .Impact => true
+            _ => false
+        }
+        if !suitable { continue }
+        let force = 40 + jitter(c.month.to_i64(), seed.to_i64()) % 61
+        let duration = if kind == .Eruption { 4u64 } else if kind == .Fire { 3u64 } else { 1u64 }
+        c.issue(System { kind, origin: p.cell, target: id, born: c.month, strength: force, length: duration })
+        if kind == .Fire {
+            c.sky.field[ix].fire = 3
+            c.sky.field[ix].scar = 48
+            c.sky.burning += 1
+        }
+        if kind == .Eruption || kind == .Impact {
+            c.sky.field[ix].ash = 100
+            c.sky.haze = std.num.min(80, c.sky.haze + (if kind == .Impact { 45i64 } else { 7i64 }))
+        }
+        if kind == .Quake && p.coastal && force > 64 {
+            for d in [-1i64, 1, -2, 2] {
+                let j = downwind(ix, d)
+                if c.sky.field[j].sea {
+                    c.issue(System { kind: .Tsunami, origin: air_centre(j), target: id, born: c.month, strength: force, length: 2 })
+                    break
+                }
+            }
+        }
+        break
+    }
+}
+
+priv fn systems(mut c: Society, sites: Vec<Place>) {
+    let prior = std.mem.replace(mut c.sky.systems, [])
+    for system in prior {
+        let age = system.age + 1
+        if system.kind == .Hurricane {
+            if age <= system.length { c.sky.systems.push(System { age, ..system }) }
+        } else if age < system.length {
+            if system.kind == .Fire && c.sky.field[air_index(system.origin)].fire == 0 { continue }
+            c.sky.systems.push(System { age, ..system })
+        }
+    }
+    let m = c.month.to_i64()
+    if (c.month - c.sky.starts) % 6 == 0 {
+        if cyclone(c.sky, sites, c.month) is .Some(storm) { c.issue(storm) }
+    }
+    originate(mut c, sites, .Thunder, 1)
+    if jitter(m, 7) < 400 { originate(mut c, sites, .Blizzard, 7) }
+    if jitter(m, 42) < 255 { originate(mut c, sites, .Fire, 42) }
+    if jitter(m, 61) < 103 { originate(mut c, sites, .Quake, 61) }
+    if jitter(m, 82) < 31 { originate(mut c, sites, .Eruption, 82) }
+    if (noise.Noise { seed: 793 }).hash(m.to_i32(), 7, 0, 0) % 4800 == 0 { originate(mut c, sites, .Impact, 600) }
+}
+
+priv fn repair(mut t: Community, tech: i64) -> bool {
+    if t.repairs == 0 { return false }
+    // Restore actual lost capacity gradually. Research and reserves speed up
+    // construction, with a minimum emergency crew even during shortages.
+    let pace = 18 + tech * 3 + std.num.min(10, t.savings / 32)
+    let restored = std.num.min(t.repairs, std.num.max(1, t.damage * pace / 1000))
+    let jobs = if restored == t.repairs { t.workplaces } else { t.workplaces * restored / t.repairs }
+    t.housing += restored
+    t.jobs += jobs
+    t.repairs -= restored
+    t.workplaces -= jobs
+    t.repairs == 0
+}
+
+pub fn Society.strike(mut c: Society, id: u64, storm: System, force: i64) {
+    if force <= 0 || c.towns[id].people == 0 { return }
+    let pct = std.num.clamp(force, 1, 75)
+    let loss = c.towns[id].housing * pct / 100
+    let jobs = c.towns[id].jobs * pct / 125
+    if loss == 0 { return }
+    if c.towns[id].repairs == 0 {
+        c.towns[id].since = c.month
+        c.towns[id].damage = 0
+    }
+    c.towns[id].damage += loss
+    c.towns[id].repairs += loss
+    c.towns[id].workplaces += jobs
+    c.towns[id].housing -= loss
+    c.towns[id].jobs -= jobs
+    c.towns[id].disruption = std.num.max(c.towns[id].disruption, pct)
+    c.towns[id].cause = storm.kind
+    c.sky.damage += loss
+    c.news.push(Story { when_month: c.month, topic: .Strike, at: id, other: storm.born, cause: storm.kind, amount: loss })
+}
+
+// Distance is measured on the sphere so paths cross the date line cleanly.
+pub fn footprint(kind: Hazard) -> f64 {
+    match kind {
+        .Hurricane => 0.081
+        .Eruption => 0.042
+        .Thunder | .Fire => 0.026
+        .Quake => 0.055
+        .Tsunami => 0.135
+        .Blizzard => 0.083
+        .Impact => 0.16
+    }
+}
+
+priv fn landfall(mut c: Society, sites: Vec<Place>, storm: System) {
+    if storm.kind == .Hurricane && storm.age < storm.length { return }
+    if storm.kind == .Tsunami && storm.age == 0 { return }
+    if storm.kind != .Hurricane && storm.kind != .Tsunami && storm.age != 0 { return }
+    let origin = storm.eye(sites, 0.0)
+    let radius = footprint(storm.kind)
+    let cut = std.f64.cos(radius)
+    let peak = match storm.kind {
+        .Hurricane => storm.strength / 5
+        .Eruption => 46i64
+        .Thunder => 2i64
+        .Blizzard => 6i64
+        .Fire => 26i64
+        .Tsunami => 42i64
+        .Quake => storm.strength / 3
+        .Impact => 75i64
+    }
+    for i in 0..sites.len() {
+        let p = sites[i]
+        if storm.kind == .Tsunami && !p.coastal { continue }
+        let d = p.pos.dot(origin)
+        if d <= cut { continue }
+        if storm.kind == .Fire && !c.sky.field[air_index(p.cell)].forest { continue }
+        let weight = (d - cut) / (1.0 - cut)
+        let pct = std.num.max(1, (weight * peak.to_f64()).round().to_i64())
+        c.strike(i, storm, pct)
+    }
+}
+
+pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
+    c.sky.circulate(c.month, c.discoveries)
+    systems(mut c, sites)
+    storm_rain(mut c.sky, sites)
+    let rain = Vec.filled<i64>(STATES, 0)
+    let count = Vec.filled<i64>(STATES, 0)
+    c.sky.icebound = 0
+    for g in mut c.nations {
+        g.harvest = 0
+        g.exports = 0
+        g.imports = 0
+        g.freight = 0
+        g.vacancies = 0
+        g.frozen = 0
+    }
+    for i in 0..sites.len() {
+        let p = sites[i]
+        let j = p.country
+        let a = c.sky.field[air_index(p.cell)]
+        if p.coastal && a.heat <= -4 {
+            c.nations[j].frozen += 1
+            c.sky.icebound += 1
+        }
+        rain[j] += a.soil.to_i64()
+        count[j] += 1
+        let tech = c.nations[j].tech
+        let left = c.towns[i].repairs
+        if left > 0 && c.towns[i].people > 0 {
+            let done = repair(mut c.towns[i], tech)
+            c.sky.rebuilt += left - c.towns[i].repairs
+            if done {
+                c.news.push(Story { when_month: c.month, topic: .Rebuilt, at: i, cause: c.towns[i].cause,
+                    amount: (c.month - c.towns[i].since).to_i64() })
+            }
+        }
+        let burn = if a.fire > 0 { 55i64 } else if a.scar > 30 { 15i64 } else { 0i64 }
+        let snow = if a.snow > 60 { 22i64 } else { 0i64 }
+        c.towns[i].disruption = std.num.min(90, burn + snow + a.ash.to_i64() / 2)
+        // An advancing fire can ignite a second forest cell downwind.
+        if a.spread {
+            c.strike(i, System { kind: .Fire, born: c.month, origin: p.cell, target: i, strength: 50 }, 12)
+        }
+    }
+    for j in 0..STATES {
+        let moisture = rain[j] / std.num.max(1, count[j])
+        let old = c.nations[j].drought
+        let dry = if moisture < 30 { c.nations[j].dry_months + 1 } else { 0i64 }
+        c.nations[j].dry_months = dry
+        if old > 0 {
+            c.nations[j].drought = if moisture > 60 && old <= 3 { 0 } else { old - 1 }
+            if c.nations[j].drought == 0 { c.record(.Rain, j, j, 0) }
+        } else if dry >= 2 {
+            c.nations[j].drought = 4 + (30 - moisture) / 6
+            c.nations[j].rain = 15 + moisture
+            c.record(.Drought, j, j, c.nations[j].drought)
+        }
+    }
+    for index in 0..c.sky.systems.len() {
+        let storm = c.sky.systems[index]
+        landfall(mut c, sites, storm)
+    }
+}

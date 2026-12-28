@@ -100,6 +100,9 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     if years == 0 || years > 1000 { return 2 }
     let w = World.generate()
     let c = Society.found(w.places)
+    for storm in c.sky.systems {
+        std.sys.Stdio.write_out("${storm.title()}  destination=${w.place_name(storm.target)}  landfall=${calendar(storm.length)}  sea=${c.sky.field[air_index(storm.origin)].heat} C\n") ?? ()
+    }
     let samples: Vec<u64> = []
     let start = std.sys.Clock.now()
     for i in 0..years * 12 {
@@ -123,14 +126,32 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     let free = 0u64
     let treaties = 0u64
     let elections = 0u64
+    let strikes = Vec.filled<u64>(8, 0)
+    let rebuilt = 0u64
     for h in c.news {
+        if h.topic == .Rebuilt { rebuilt += 1 }
+        if h.topic == .Strike { strikes[hazard_slot(h.cause)] += 1 }
         if h.topic == .Annexation { conquests += 1 }
         if h.topic == .Freedom { free += 1 }
         if h.topic == .Treaty { treaties += 1 }
         if h.topic == .Election { elections += 1 }
     }
+    std.sys.Stdio.write_out("Settlement strikes  hurricanes=${strikes[0]}  thunder=${strikes[1]}  blizzards=${strikes[2]}  fires=${strikes[3]}  eruptions=${strikes[4]}  quakes=${strikes[5]}  tsunamis=${strikes[6]}  impacts=${strikes[7]}  repairs completed=$rebuilt\n") ?? ()
     std.sys.Stdio.write_out("annexations=$conquests  independence=$free  treaties=$treaties  elections=$elections\n") ?? ()
     std.sys.Stdio.write_out("$years years  ${elapsed} ms  births=${c.births}  deaths=${c.deaths}  migrations=${c.moved}  trade=${c.traded}  stories=${c.news.len()}  construction=${c.builds}  discoveries=${c.discoveries}\n") ?? ()
     timing("One month", mut samples)
     0
+}
+
+priv fn hazard_slot(kind: Hazard) -> u64 {
+    match kind {
+        .Hurricane => 0
+        .Thunder => 1
+        .Blizzard => 2
+        .Fire => 3
+        .Eruption => 4
+        .Quake => 5
+        .Tsunami => 6
+        .Impact => 7
+    }
 }

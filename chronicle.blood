@@ -9,7 +9,7 @@ pub fn signed_count(n: i64) -> str {
 pub fn story_tag(kind: News) -> str {
     match kind {
         .Census => "CENSUS"
-        .Drought | .Rain | .Disaster => "WEATHER"
+        .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "WEATHER"
         .Relief => "TRADE"
         .Growth | .Decline | .Migration | .Charter | .Abandoned => "PEOPLE"
         .Road => "TRANSPORT"
@@ -22,6 +22,9 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
+        .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
+        .Rebuilt => "$place finishes repairs"
         .Census => "Orra records $amount residents"
         .Drought => "Drought hits ${country_name(h.at)}"
         .Rain => "Rain returns to ${country_name(h.at)}"
@@ -47,6 +50,9 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
+        .Strike => "Housing lost for $amount people"
+        .Rebuilt => "Housing restored after $amount months"
         .Census => "128 countries  ·  12,288 settlements"
         .Drought => "Crop yields fall as fields dry out"
         .Rain => "Harvests return to seasonal levels"
@@ -78,6 +84,7 @@ pub fn front_page(c: Society) -> u64 {
         let h = c.news[i]
         if h.when_month < c.month { break }
         let weight = match h.topic {
+            .Alert | .Strike | .Rebuilt => if h.cause == .Hurricane || h.cause == .Impact { 16i64 } else { 9i64 }
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
             .Charter | .Disaster | .Road => 8i64
@@ -218,7 +225,7 @@ priv fn world_strip(s: Desk, mut v: ui.View<Action>, width: f32) {
         } else {
             control(mut v, "speed", "${s.speed}×", .Speed, false)
         }
-        let title = if s.history_error { "Could not save history. Check orra-v1.json." }
+        let title = if s.history_error { "Could not save history. Check the Orra journals." }
             else if !s.ready { "Reading the world archive…" }
             else { headline(s.world, story) }
         v.text("story", title, h)

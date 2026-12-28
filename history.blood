@@ -9,8 +9,19 @@ pub const AWAY_MS: u64 = 300000
 pub struct Grant { month: u64, id: u64 }
 
 @derive(std.Json)
+priv struct LegacyJournal {
+    version: u64
+    through: u64
+    stamp: u64
+    partial: u64
+    paused: bool
+    grants: Vec<Grant>
+}
+
+@derive(std.Json)
 pub struct Journal {
-    version: u64 = 1
+    version: u64 = 2
+    weather_from: u64 = 0
     through: u64 = 0
     stamp: u64 = 0
     partial: u64 = 0
@@ -19,7 +30,7 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.version != 1 || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.version != 2 || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -39,9 +50,10 @@ pub fn Journal.away(mut j: Journal, now: u64) -> u64 {
 }
 
 pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
-    let c = Society.found(places)
+    let c = Society.settle(places)
     let next = 0u64
     loop {
+        if c.month == j.weather_from { c.begin_weather(places) }
         while next < j.grants.len() && j.grants[next].month == c.month {
             c.survey(places, j.grants[next].id)
             next += 1
@@ -57,11 +69,20 @@ priv fn wall_ms() -> u64 needs { std.sys.Clock } {
 }
 
 pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
-    if path.is_empty() || !(std.sys.Fs.exists(path) ?? return .None) { return .Some(Journal {}) }
-    let stat = std.sys.Fs.lstat(path) ?? return .None
+    if path.is_empty() { return .Some(Journal {}) }
+    let fresh = !(std.sys.Fs.exists(path) ?? return .None)
+    let source = if fresh && path.ends_with("/orra-v2.json") {
+        std.path.join(std.path.parent(path) ?? return .None, "orra-v1.json")
+    } else { path.clone() }
+    if !(std.sys.Fs.exists(source) ?? return .None) { return .Some(Journal {}) }
+    let stat = std.sys.Fs.lstat(source) ?? return .None
     if stat.kind != .File || stat.len > 64 * 1024 * 1024 { return .None }
-    let data = std.sys.Fs.read_text(path) ?? return .None
-    let j = std.json.decode<Journal>(data) ?? return .None
+    let data = std.sys.Fs.read_text(source) ?? return .None
+    let j = if fresh {
+        let v1 = std.json.decode<LegacyJournal>(data) ?? return .None
+        if v1.version != 1 { return .None }
+        Journal { through: v1.through, weather_from: v1.through, partial: v1.partial, paused: v1.paused, stamp: v1.stamp, grants: move v1.grants }
+    } else { std.json.decode<Journal>(data) ?? return .None }
     if !j.valid() { return .None }
     .Some(move j)
 }
@@ -223,5 +244,21 @@ test "the worker replays past editions without rewinding the saved world" {
         defer std.sync.Channel.release(move errors)
         assert errors.recv()?.failed
         assert std.sys.Fs.read_text(path)? == "{"
+    }
+}
+
+test "upgrading an existing world preserves old months and leaves its v1 file intact" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "weather")?
+        defer dir.close_quiet()
+        let old = dir.join("orra-v1.json")?
+        let path = dir.join("orra-v2.json")?
+        let data = r#"{"version":1,"through":20,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
+        std.sys.Fs.write_atomic(old, data)?
+        let j = read_history(path) ?? Journal {}
+        assert j.through == 20 && j.weather_from == 20 && j.paused && j.grants.len() == 1
+        assert write_history(mut j, path)
+        assert std.sys.Fs.read_text(old)? == data
+        assert (read_history(path) ?? Journal {}).weather_from == 20
     }
 }

@@ -3,6 +3,12 @@ namespace meanwhile
 // One ration feeds a resident for a month. Use integers throughout so that
 // one month from a save and the same month in a long replay agree exactly.
 pub struct Community {
+    repairs: i64 = 0
+    workplaces: i64 = 0
+    disruption: i64 = 0
+    damage: i64 = 0
+    since: u64 = 0
+    cause: Hazard = .Thunder
     people: i64
     housing: i64
     jobs: i64
@@ -35,6 +41,8 @@ pub struct Government {
     neighbour: u64
     ruler: u64
     ports: i64 = 0
+    frozen: i64 = 0
+    dry_months: i64 = 0
     drought: i64 = 0
     rain: i64 = 30
     unrest: i64 = 0
@@ -50,12 +58,13 @@ pub struct Government {
 
 @derive(Copy, Eq)
 pub enum News {
-    Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
+    Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
     Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election
 }
 
 @derive(Copy)
 pub struct Story {
+    cause: Hazard = .Thunder
     when_month: u64
     topic: News
     at: u64
@@ -64,6 +73,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    sky: Atmosphere = Atmosphere {}
     month: u64 = 0
     towns: Vec<Community> = []
     nations: Vec<Government> = []
@@ -98,6 +108,12 @@ pub fn invention(level: i64) -> str {
 }
 
 pub fn Society.found(places: Vec<Place>) -> Society {
+    let c = Society.settle(places)
+    c.begin_weather(places)
+    move c
+}
+
+pub fn Society.settle(places: Vec<Place>) -> Society {
     let c = Society {}
     for i in 0..STATES {
         let best = -2.0f64
