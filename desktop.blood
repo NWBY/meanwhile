@@ -442,7 +442,7 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
         s.lead = front_page(s.world.civil)
         s.live_month = s.world.civil.month
     }
-    s.world.civil.sky.bake()
+    s.world.civil.prepare_display(s.world.places)
     s.harbour = layer == "--preview-harbour"
     let base = coast()
     let frame = Canvas.blank()

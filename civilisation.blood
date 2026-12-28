@@ -75,6 +75,8 @@ pub struct Story {
 }
 
 pub struct Society {
+    bands: Vec<Band> = []
+    change: i64 = 0
     sky: Atmosphere = Atmosphere {}
     month: u64 = 0
     towns: Vec<Community> = []

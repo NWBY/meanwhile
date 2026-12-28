@@ -32,7 +32,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
     // Time the actual forecast camera, storm eye, track and inspector over
     // the first month. Exclude world creation and the initial camera lookup.
-    s.world.civil.sky.bake()
+    s.world.civil.prepare_display(s.world.places)
     if s.world.civil.sky.systems.is_empty() { return 1 }
     watch_storm(mut s, 0)
     s.lead = front_page(s.world.civil)

@@ -1,0 +1,58 @@
+namespace meanwhile
+
+// Each column covers three degrees, from south to north. The census is
+// summarised only for published months, including archived editions.
+pub const BANDS: u64 = 60
+
+@derive(Copy)
+pub struct Band {
+    residents: i64 = 0
+    largest: u64 = SETTLEMENTS
+    peak: i64 = 0
+}
+
+pub fn band_index(cell: u64) -> u64 {
+    let row = cell / MAP_W
+    (2 * (MAP_H - row) - 1) * BANDS / (2 * MAP_H)
+}
+
+pub fn Society.prepare_display(mut c: Society, places: Vec<Place>) {
+    c.sky.bake()
+    c.bands = Vec.filled<Band>(BANDS, Band {})
+    c.change = 0
+    for i in 0..places.len() {
+        let band = band_index(places[i].cell)
+        let n = c.towns[i].people
+        c.change += c.towns[i].change
+        c.bands[band].residents += n
+        if n > c.bands[band].peak {
+            c.bands[band].peak = n
+            c.bands[band].largest = i
+        }
+    }
+}
+
+test "latitude bands count every resident once and locate the largest inhabited place" {
+    let sites: Vec<Place> = []
+    for i in 0..SETTLEMENTS {
+        let cell = i * MAP_W * MAP_H / SETTLEMENTS
+        sites.push(Place { cell, pos: point_at(cell), people: 20000 + i, country: i % STATES, coastal: false })
+    }
+    let c = Society.found(sites)
+    let before = c.population
+    c.advance(sites)
+    c.prepare_display(sites)
+    assert band_index(0) == BANDS - 1 && band_index(MAP_W * MAP_H - 1) == 0
+    assert c.change == c.population - before
+    let people = 0i64
+    for i in 0..BANDS {
+        let b = c.bands[i]
+        people += b.residents
+        assert b.largest < SETTLEMENTS && band_index(sites[b.largest].cell) == i
+        assert c.towns[b.largest].people == b.peak
+    }
+    assert people == c.population
+    for i in 0..sites.len() {
+        assert c.towns[i].people <= c.bands[band_index(sites[i].cell)].peak
+    }
+}
