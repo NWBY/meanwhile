@@ -24,7 +24,7 @@ pub fn Provider.settings_path(p: Provider) -> str needs { std.sys.Env } {
 priv fn original(path: str) -> Option<str> needs { std.sys.Fs } {
     let stat = std.sys.Fs.lstat(path) catch {
         std.sys.IoError { kind: .NotFound, .. } => return .Some("{}")
-        _ => return .None
+        std.sys.IoError { .. } => return .None
     }
     if stat.kind != .File || stat.len > 4 * 1024 * 1024 { return .None }
     .Some(std.sys.Fs.read_text(path) ?? return .None)

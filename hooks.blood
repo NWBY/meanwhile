@@ -60,13 +60,56 @@ priv fn relay(p: Provider) needs { std.sys.Env, std.sys.Stdio, std.sys.Unix, std
     send_event(std.path.join(home, "fleet.sock"), e) ?? ()
 }
 
+/// Stream sockets may be readable one frame after accept, or split a short JSON
+/// value across reads. Keep incomplete messages bounded in size, age and count.
+pub linear struct Peer {
+    fd: std.os.Fd
+    data: std.bytes.Bytes
+    opened: u64
+}
 
-pub fn receive_event(listener: std.os.Fd) -> Option<Event> needs { std.sys.Unix, std.sys.Net } {
-    let client = std.sys.Unix.accept(listener) ?? return .None
-    defer std.sys.Net.close_quiet(move client)
-    std.sys.Net.set_nonblocking(client, true) ?? return .None
-    let buf = std.bytes.Bytes.new()
-    let _ = std.sys.Net.recv_upto(client, mut buf, 512) ?? return .None
-    let text = buf.to_str() ?? return .None
-    .Some(std.json.decode<Event>(text) ?? return .None)
+priv fn Peer.close(move peer: Peer) needs { std.sys.Net } {
+    let Peer { fd, .. } = move peer
+    std.sys.Net.close_quiet(move fd)
+}
+
+pub fn close_peers(move peers: Vec<Peer>) needs { std.sys.Net } {
+    for peer in move peers { peer.close() }
+}
+
+priv fn Peer.collect(mut peer: Peer, mut events: Vec<Event>) -> bool needs { std.sys.Net } {
+    let size = peer.data.len()
+    if size >= 512 { return true }
+    let n = std.sys.Net.recv_upto(peer.fd, mut peer.data, 512 - size) catch {
+        std.sys.IoError { kind: .WouldBlock, .. } => return false
+        std.sys.IoError { .. } => return true
+    }
+    if n == 0 { return true }
+    let text = peer.data.to_str() ?? return true
+    if !text.ends_with("}") { return false }
+    let event = std.json.decode<Event>(text) ?? return true
+    events.push(event)
+    true
+}
+
+pub fn receive_events(listener: std.os.Fd, mut pending: Vec<Peer>, now: u64) -> Vec<Event>
+    needs { std.sys.Unix, std.sys.Net } {
+    while pending.len_linear() < 32 {
+        let client = std.sys.Unix.accept(listener) ?? break
+        std.sys.Net.set_nonblocking(client, true) ?? {
+            std.sys.Net.close_quiet(move client)
+            break
+        }
+        pending.push_linear(Peer { fd: move client, data: std.bytes.Bytes.new(), opened: now })
+    }
+    let events: Vec<Event> = []
+    let waiting = std.mem.replace(mut pending, Vec.new_linear<Peer>())
+    for peer in move waiting {
+        if now > peer.opened + 1 || peer.collect(mut events) {
+            peer.close()
+        } else {
+            pending.push_linear(move peer)
+        }
+    }
+    move events
 }

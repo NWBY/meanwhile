@@ -54,3 +54,14 @@ test "a full harbour protects active ships" {
     f.observe(sample(7, .Launch), 10)
     assert f.ships[0].last == sample(7, .Launch)
 }
+
+test "sessions without a turn identifier can sail again" {
+    let f = Fleet {}
+    f.observe(sample(0, .Launch), 1)
+    f.observe(sample(0, .Survey), 2)
+    f.observe(sample(0, .Return), 3)
+    f.observe(sample(0, .Launch), 4)
+    f.observe(sample(0, .Survey), 5)
+    assert f.charts == 2
+    assert f.ships.len() == 1
+}

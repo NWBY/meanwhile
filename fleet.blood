@@ -85,8 +85,12 @@ priv fn Fleet.berth(mut f: Fleet, e: Event, now: u64) -> Option<u64> {
 
 /// Background hooks may be duplicated or arrive after the next prompt.
 priv fn Vessel.observe(mut v: Vessel, event: Event, now: u64) -> bool {
-    if v.last.turn != event.turn {
-        if event.signal != .Launch || v.retired.contains(event.turn) { return false }
+    if event.turn == 0 && event.signal == .Launch && v.last.signal.ended() {
+        // Some clients omit the turn ID. A prompt after a terminal signal is
+        // the only safe boundary between two such voyages.
+        v.surveyed = false
+    } else if v.last.turn != event.turn {
+        if event.signal != .Launch || (event.turn != 0 && v.retired.contains(event.turn)) { return false }
         if v.retired.len() >= 16 { v.retired = v.retired.slice(1, 16) }
         v.retired.push(v.last.turn)
         v.surveyed = false

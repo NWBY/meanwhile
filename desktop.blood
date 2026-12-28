@@ -202,6 +202,8 @@ pub fn desktop(dir: str, demo: bool) -> u8
     if demo { s.start_demo() }
     let chart_path = std.path.join(dir, "reef-v1")
     load_charts(mut s, chart_path)
+    let pending = Vec.new_linear<Peer>()
+    defer close_peers(move pending)
     let start = std.sys.Clock.now()
     let previous = start
     loop {
@@ -211,8 +213,7 @@ pub fn desktop(dir: str, demo: bool) -> u8
         let dt = std.num.min(0.25, (tick - previous).to_f64() / 1e9)
         previous = tick
         let before = s.fleet.charts
-        for _ in 0..32u64 {
-            let .Some(event) = receive_event(listener) else { break }
+        for event in receive_events(listener, mut pending, now) {
             s.rehearsing = false
             s.fleet.observe(event, now)
         }

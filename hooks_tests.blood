@@ -32,9 +32,22 @@ test "a local socket delivers a single event and empty polling never stalls" {
         let server = std.sys.Unix.listen_with_mode(path, 8, 0o600)?
         defer std.sys.Net.close_quiet(move server)
         std.sys.Net.set_nonblocking(server, true)?
-        assert receive_event(server).is_none()
+        let pending = Vec.new_linear<Peer>()
+        defer close_peers(move pending)
+        assert receive_events(server, mut pending, 0).is_empty()
         let e = Event { provider: .Claude, session: 1, turn: 2, signal: .Survey }
         send_event(path, e)?
-        assert receive_event(server) == .Some(e)
+        let batch = receive_events(server, mut pending, 0)
+        assert batch.len() == 1 && batch[0] == e
+        let slow = std.sys.Unix.connect(path)?
+        defer std.sys.Net.close_quiet(move slow)
+        assert receive_events(server, mut pending, 0).is_empty()
+        let wire = std.json.encode(e)
+        std.sys.Net.send(slow, wire[0..4])?
+        assert receive_events(server, mut pending, 0).is_empty()
+        std.sys.Net.send(slow, wire[4..wire.len()])?
+        let completed = receive_events(server, mut pending, 1)
+        assert completed.len() == 1 && completed[0] == e
+        assert pending.is_empty_linear()
     }
 }
