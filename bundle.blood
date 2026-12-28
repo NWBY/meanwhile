@@ -1,0 +1,70 @@
+namespace meanwhile.bundle
+
+/// Build a local macOS application from the compiled desktop executable.
+priv const INFO: str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Meanwhile</string>
+    <key>CFBundleDisplayName</key><string>Meanwhile</string>
+    <key>CFBundleExecutable</key><string>meanwhile</string>
+    <key>CFBundleIconFile</key><string>Harbour.icns</string>
+    <key>CFBundleIdentifier</key><string>com.bodgelabs.meanwhile</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>"#
+
+// Reuse the beacon and the dusk palette directly from the harbour renderer.
+priv fn lantern() -> image.Image {
+    let base = meanwhile.coast()
+    let picture = meanwhile.Canvas.blank()
+    picture.render(base, meanwhile.Fleet {}, 0.42, 0)
+    let pixels = Vec.filled<u8>(256 * 256 * 4, 0)
+    for y in 0..256i64 {
+        for x in 0..256i64 {
+            let dx = std.num.max(0, std.i64.abs(x - 128) - 63)
+            let dy = std.num.max(0, std.i64.abs(y - 128) - 63)
+            if dx * dx + dy * dy > 46 * 46 { continue }
+            let from_x = meanwhile.BEACON + (x - 128) * 4 / 5
+            let from_y = 167 + (y - 128) * 4 / 5
+            let at = ((from_y * meanwhile.WIDTH + from_x) * 4).to_u64()
+            pixels.copy_from_slice(((y * 256 + x) * 4).to_u64(), picture.data.view_of(), at, 4)
+        }
+    }
+    image.Image { w: 256, h: 256, pixels: move pixels }
+}
+
+priv fn icon() -> Vec<u8> fails { image.Error } {
+    let art = lantern()
+    let chunks = std.bytes.Bytes.new()
+    let types = ["icp4", "icp5", "icp6", "ic07", "ic08", "ic09", "ic10"]
+    let size: u32 = 16
+    for tag in types {
+        let level = image.resize(art, size, size)?
+        let bytes = image.png_encode(level)?
+        chunks.push_str(tag)
+        chunks.push_u32_be(bytes.len().to_u32() + 8)
+        chunks.push_bytes(bytes.view_of())
+        size *= 2
+    }
+    let result = std.bytes.Bytes.new()
+    result.push_str("icns")
+    result.push_u32_be(chunks.len().to_u32() + 8)
+    result.push_bytes(chunks.view_of())
+    result.into_vec()
+}
+
+pub fn main() fails { std.sys.IoError, image.Error } {
+    provide { std.sys.Host } {
+        let root = "build/Meanwhile.app/Contents"
+        std.sys.Fs.make_dir_all("$root/MacOS")?
+        std.sys.Fs.make_dir_all("$root/Resources")?
+        let _ = std.sys.Fs.copy_file("build/meanwhile", "$root/MacOS/meanwhile")?
+        std.sys.write_text("$root/Info.plist", INFO)?
+        std.sys.Fs.write("$root/Resources/Harbour.icns", icon()?)?
+        std.sys.Stdio.write_out("Built build/Meanwhile.app\n")?
+    }
+}
