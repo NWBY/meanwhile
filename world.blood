@@ -46,6 +46,7 @@ pub struct Place {
     country: u64
     people: u64
     coastal: bool
+    hub: u64 = 0
 }
 
 pub struct Nation {
@@ -226,7 +227,17 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
         w.population += people
         w.countries[country].people += people
         if id < CITIES { w.countries[country].cities += 1 }
+        // Link towns to the nearest city and cities to their capital.
+        let hub = country
+        if id >= CITIES {
+            let best = -2.0f64
+            for city in w.countries[country].places {
+                if city >= CITIES { break }
+                let score = pos.dot(w.places[city].pos)
+                if score > best { best = score; hub = city }
+            }
+        }
         w.countries[country].places.push(id)
-        w.places.push(Place { cell, pos, country, people, coastal })
+        w.places.push(Place { cell, pos, country, people, coastal, hub })
     }
 }

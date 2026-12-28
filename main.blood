@@ -32,7 +32,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-borders FILE | --preview-harbour FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --hook claude|codex]")
             2
         }
     }

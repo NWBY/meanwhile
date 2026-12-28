@@ -77,6 +77,7 @@ pub fn write_history(mut j: Journal, path: str) -> bool needs { std.sys.Fs, std.
 pub struct Work {
     months: u64 = 0
     station: u64 = SETTLEMENTS
+    charts: u64 = 0
     clock: bool = false
     paused: bool = false
     partial: u64 = 0
@@ -91,6 +92,7 @@ pub struct Edition {
     partial: u64
     away: u64 = 0
     live_month: u64
+    chart_error: bool = false
     compute_us: u64 = 0
     save_us: u64 = 0
 }
@@ -111,6 +113,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let failed = invalid || !write_history(mut j, path)
     publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through })
     let past = false
+    let charts_failed = false
     loop {
         let job = jobs.recv() ?? break
         let start = std.sys.Clock.now()
@@ -122,6 +125,10 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         }
         if job.live { past = false }
         if job.clock { j.partial = job.partial; j.paused = job.paused }
+        if job.charts > 0 && !path.is_empty() {
+            let reef = std.path.join(std.path.parent(path) ?? ".", "reef-v1")
+            std.sys.Fs.write_atomic(reef, "${job.charts}") ?? { charts_failed = true }
+        }
         if job.station < SETTLEMENTS {
             c.survey(places, job.station)
             j.grants.push(Grant { month: c.month, id: job.station })
@@ -132,7 +139,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if !job.live { failed = invalid || !write_history(mut j, path) }
         let saved = std.sys.Clock.now()
         if !past && (job.months > 0 || job.station < SETTLEMENTS || job.live || failed) {
-            publish(outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, live_month: j.through,
+            publish(outbox, Edition { civil: c.clone(), failed, chart_error: charts_failed, paused: j.paused, partial: j.partial, live_month: j.through,
                 compute_us: (ready - start) / 1000, save_us: (saved - ready) / 1000 })
         }
     }
@@ -167,4 +174,54 @@ test "journal replays contributions at their original month and excludes future 
     past.survey(sites, 72)
     assert past.population == now.population && past.traded == now.traded
     assert past.news.len() == now.news.len() && past.balanced(sites)
+}
+
+test "the worker replays past editions without rewinding the saved world" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "orra")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v1.json")?
+        let sites: Vec<Place> = []
+        for i in 0..SETTLEMENTS {
+            sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
+        }
+        let jobs = std.sync.Channel.unbounded<Work>()
+        let outbox = std.sync.Channel.unbounded<Edition>()
+        scope {
+            let task = fork { historian(sites, path, jobs, outbox) }
+            let _ = jobs.send(Work { months: 5, paused: true, clock: true, partial: 120 })
+            let _ = jobs.send(Work { station: 702, charts: 1 })
+            let _ = jobs.send(Work { seek: .Some(3) })
+            let _ = jobs.send(Work { live: true })
+            jobs.close()
+            task.join_ok()
+        }
+        std.sync.Channel.release(move jobs)
+        defer std.sync.Channel.release(move outbox)
+        assert outbox.len() == 5
+        let first = outbox.recv()?
+        let running = outbox.recv()?
+        let surveyed = outbox.recv()?
+        let historic = outbox.recv()?
+        let current = outbox.recv()?
+        assert first.civil.month == 0 && running.civil.month == 5
+        assert surveyed.civil.stations == 1 && !surveyed.chart_error
+        assert historic.civil.month == 3 && historic.civil.stations == 0
+        assert current.civil.month == 5 && !current.failed && current.paused
+        assert std.sys.Fs.read_text(dir.join("reef-v1")?)? == "1"
+        let j = read_history(path) ?? Journal {}
+        assert j.through == 5 && j.partial == 120 && j.paused
+        let loaded = j.replay(sites, 5)
+        assert loaded.population == current.civil.population && loaded.stations == 1
+        assert loaded.news.len() == current.civil.news.len()
+        std.sys.Fs.write_atomic(path, "{")?
+        let closed = std.sync.Channel.unbounded<Work>()
+        let errors = std.sync.Channel.unbounded<Edition>()
+        closed.close()
+        historian(sites, path, closed, errors)
+        std.sync.Channel.release(move closed)
+        defer std.sync.Channel.release(move errors)
+        assert errors.recv()?.failed
+        assert std.sys.Fs.read_text(path)? == "{"
+    }
 }

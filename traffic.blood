@@ -145,7 +145,11 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         let r = if major { 2i64 } else if t.city { 1i64 } else { 0i64 }
         if t.people == 0 { ink = 0x8897a3 }
         if t.station > 0 { ring(mut frame, x, y, 6, 0x66ffde) }
-        if i < STATES && world.civil.nations[i].drought > 0 { ring(mut frame, x, y, 5, 0xff9855) }
+        if i < STATES {
+            let state = world.civil.nations[i]
+            if state.drought > 0 { ring(mut frame, x, y, 5, 0xff9855) }
+            if state.invader < STATES { ring(mut frame, x, y, 9, 0xff5063) }
+        }
         frame.box(x - r - 1, y - r, 2 * r + 3, 2 * r + 1, 0x111f2b)
         frame.box(x - r, y - r - 1, 2 * r + 1, 2 * r + 3, 0x111f2b)
         frame.box(x - r, y - r, 2 * r + 1, 2 * r + 1, ink)
@@ -202,7 +206,7 @@ priv fn commerce(mut frame: Canvas, w: World, cam: Camera, time: f64, selected: 
         let town = w.civil.towns[id]
         if town.works == 0 || town.people == 0 || id == district { continue }
         let a = cam.place(w.places[id].pos)
-        let b = cam.place(w.places[district].pos)
+        let b = cam.place(w.places[w.places[id].hub].pos)
         if a.z <= 0.0 || b.z <= 0.0 { continue }
         let steps = std.num.max(std.i64.abs(b.x - a.x), std.i64.abs(b.y - a.y))
         for n in 0..steps {

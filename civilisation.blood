@@ -36,8 +36,10 @@ pub struct Government {
     ruler: u64
     ports: i64 = 0
     drought: i64 = 0
+    rain: i64 = 30
     unrest: i64 = 0
     trust: i64 = 0
+    invader: u64 = STATES
     treaty: bool = false
     truce: u64 = 0
     policy: u64
@@ -49,7 +51,7 @@ pub struct Government {
 @derive(Copy, Eq)
 pub enum News {
     Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
-    Road, Disaster, Invention, Station, Treaty, Annexation, Freedom, Election
+    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election
 }
 
 @derive(Copy)

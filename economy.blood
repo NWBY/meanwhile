@@ -13,6 +13,7 @@ priv fn climate(mut c: Society) {
         } else if rain < 14 {
             let months = 4 + jitter(j.to_i64(), c.month.to_i64()) % 6
             c.nations[j].drought = months
+            c.nations[j].rain = 9 + jitter(j.to_i64() + 84, c.month.to_i64()) % 35
             c.record(.Drought, j, j, months)
         }
         c.nations[j].harvest = 0
@@ -41,10 +42,15 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
         let n = c.towns[i].people
         let weather = if p.pos.y > 0.0 { season[c.month % 12] } else { -season[c.month % 12] }
         let tech = c.nations[j].tech
-        let water = if c.nations[j].drought > 0 { 41 + 3 * tech } else { 100i64 }
+        let water = if c.nations[j].drought > 0 { c.nations[j].rain + 2 * tech } else { 100i64 }
         let policy = if c.nations[j].policy == 0 { 6i64 } else { 0i64 }
-        let potential = std.num.min(c.towns[i].farmland, n * 3)
-        let crop = potential * water * (100 + policy + weather + tech * 3) / 10000
+        // Labour and local soil cap yields even when construction funds
+        // are abundant. Urban centres stay dependent on their hinterland.
+        let soil = 24 - (std.f64.abs(std.f64.abs(p.pos.y) - 0.43) * 50.0).to_i64()
+        let ceiling = if i < STATES { 79i64 } else if i < CITIES { 106i64 } else { 142i64 }
+        let potential = std.num.min(c.towns[i].farmland, n * (ceiling + soil) / 100)
+        let usable = if c.nations[j].invader < STATES { potential * 4 / 5 } else { potential }
+        let crop = usable * water * (100 + policy + weather + tech * 3) / 10000
         c.towns[i].output = crop
         c.nations[j].harvest += crop
     }
@@ -55,6 +61,7 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
 }
 
 priv fn ship_grain(mut c: Society, seller: u64, buyer: u64) -> i64 {
+    if c.nations[seller].invader == buyer || c.nations[buyer].invader == seller { return 0 }
     let surplus = c.nations[seller].grain - c.nations[seller].population * 13 / 10
     let need = c.nations[buyer].population * 13 / 10 - c.nations[buyer].grain
     if surplus <= 0 || need <= 0 { return 0 }

@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
+    Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
     Zoom { factor: f64 }, Press { x: f64, y: f64 }, Drag { x: f64, y: f64 },
@@ -21,6 +21,7 @@ priv struct Desk {
     away: u64 = 0
     live_month: u64 = 0
     reviewing: bool = false
+    scrub: Option<u64> = .None
     pending_work: Option<Work> = .None
     clock_dirty: bool = false
     world: World = World { tiles: [] }
@@ -62,6 +63,7 @@ priv fn Desk.load_world(mut s: Desk) {
 }
 
 priv fn show_page(mut s: Desk, page: u64) {
+    if s.panel != page { s.scrub = .None }
     s.panel = page
     s.page_at = 0
     s.clips.clear()
@@ -219,16 +221,12 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
             if !local {
                 world_strip(s, mut v, vp.w)
             } else {
-            v.row("log", ui.Box { h: .Fixed(44.0), align: .Center, pad, gap: 14.0 }) { mut v =>
-                v.text("status", if s.rehearsing { "DEMO FLEET" } else { "RESEARCH FLEET" }, small)
-                v.space()
-                if !local && vp.w > 930.0 {
-                    v.text("census", "$STATES countries    /    ${grouped(CITIES)} cities    /    ${grouped(SETTLEMENTS - CITIES)} towns", plain)
+                v.row("log", ui.Box { h: .Fixed(44.0), align: .Center, pad, gap: 14.0 }) { mut v =>
+                    v.text("status", if s.rehearsing { "DEMO FLEET" } else { "RESEARCH FLEET" }, small)
                     v.space()
+                    let channel = if fleet.charts == 3 { "Reef passage open" } else { "Reef survey   ${fleet.charts} / 3" }
+                    v.text("chart", if s.save_error { "Chart unavailable" } else { channel }, label)
                 }
-                let channel = if fleet.charts == 3 { "Reef passage open" } else { "Reef survey   ${fleet.charts} / 3" }
-                v.text("chart", if s.save_error { "Chart unavailable" } else { channel }, label)
-            }
             }
             v.row("vessels", ui.Box { pad, gap: 18.0, h: .Fill }) { mut v =>
                 if fleet.ships.is_empty() {
@@ -282,11 +280,15 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .More(start) => s.page_at = start
         .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else { 1 }
         .Tour => { s.tour = !s.tour; s.harbour = false }
+        .Scrub(month) => s.scrub = .Some(month)
         .Seek(month) => {
+            s.scrub = .None
+            s.tour = false
             s.reviewing = month < s.live_month
             s.pending_work = .Some(if s.reviewing { Work { seek: .Some(month) } } else { Work { live: true } })
         }
         .Live => {
+            s.scrub = .None
             s.reviewing = false
             s.pending_work = .Some(Work { live: true })
         }
@@ -450,6 +452,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             s.away = report.away
         }
         s.history_error = report.failed
+        s.save_error = s.save_error || report.chart_error
         s.live_month = report.live_month
         s.world.civil = move report.civil
         s.lead = front_page(s.world.civil)
@@ -529,16 +532,14 @@ pub fn desktop(dir: str, demo: bool) -> u8
             let dt = std.num.min(0.25, elapsed)
             if advance_clock(mut s, elapsed, jobs, outbox) { changed = true }
             previous = tick
-            let before = s.fleet.charts
             for event in receive_events(listener, mut pending, now) {
                 changed = true
                 s.rehearsing = false
+                let before = s.fleet.charts
                 if s.fleet.accept(event, now) {
-                    let _ = jobs.send(Work { station: s.world.partner(event) })
+                    let charts = if before != s.fleet.charts && !s.save_error { s.fleet.charts } else { 0u64 }
+                    let _ = jobs.send(Work { station: s.world.partner(event), charts })
                 }
-            }
-            if before != s.fleet.charts && !s.save_error {
-                std.sys.Fs.write_atomic(chart_path, "${s.fleet.charts}") ?? { s.save_error = true }
             }
             let refresh = !s.paused || s.harbour || scene.wants_frame_now() || changed || s.now != now
             s.tick(now, dt)
@@ -717,4 +718,20 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     w.input_with(mut s, .Down { x: 32.0, y: 96.0 }, draw, on)
     w.input_with(mut s, .Up { x: 32.0, y: 96.0 }, draw, on)
     assert s.orbit.zoom > 1.5
+    s.ready = true
+    s.live_month = 40
+    let log = root.child("log")
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: log.child("speed") }, draw, on)
+    assert s.speed == 5
+    w.input_with(mut s, .Activate { id: log.child("news") }, draw, on)
+    assert s.panel == 1 && !s.clips.is_empty()
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("history").child("year") }, draw, on)
+    assert s.reviewing && s.pending_work.is_some()
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: log.child("return") }, draw, on)
+    assert !s.reviewing
+    w.input_with(mut s, .Activate { id: nav.child("motion") }, draw, on)
+    assert s.paused && s.clock_dirty
 }

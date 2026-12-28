@@ -36,9 +36,11 @@ pub fn headline(w: World, h: Story) -> str {
         .Invention => "${invention(h.amount)} in ${country_name(h.at)}"
         .Station => "Researchers arrive in $place"
         .Treaty => "${country_name(h.at)} signs a trade pact"
+        .Conflict => "Conflict in ${country_name(h.at)}"
+        .Ceasefire => "Truce in ${country_name(h.at)}"
         .Annexation => "${country_name(h.other)} annexes ${country_name(h.at)}"
         .Freedom => "${country_name(h.at)} regains independence"
-        .Election => "${country_name(h.at)} backs farm reform"
+        .Election => if h.amount == 0 { "${country_name(h.at)} backs trade" } else { "${country_name(h.at)} backs farm reform" }
     }
 }
 
@@ -59,9 +61,11 @@ priv fn byline(w: World, h: Story) -> str {
         .Invention => "National research pays off"
         .Station => "An expedition funds a field station"
         .Treaty => "New markets in ${country_name(h.other)}"
+        .Conflict => "Grain trade with ${country_name(h.other)} stops"
+        .Ceasefire => "Trade can resume with ${country_name(h.other)}"
         .Annexation => "Unrest reached $amount%"
         .Freedom => "Unrest recedes after occupation"
-        .Election => "Voters respond to food shortages"
+        .Election => if h.amount == 0 { "Exporters win a majority" } else { "Voters respond to food shortages" }
     }
 }
 
@@ -74,7 +78,7 @@ pub fn front_page(c: Society) -> u64 {
         let h = c.news[i]
         if h.when_month < c.month { break }
         let weight = match h.topic {
-            .Station | .Annexation | .Freedom => 12i64
+            .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
             .Charter | .Disaster | .Road => 8i64
             .Migration | .Relief | .Drought | .Rain => 7i64
@@ -95,7 +99,7 @@ pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
         let story = w.civil.news[i]
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
-            let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Annexation | .Invention | .Election
+            let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             if !direct && !regional && story.topic != .Census { continue }
         } else if story.topic is .Growth | .Decline { continue }
         items.push(i)
@@ -123,11 +127,12 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         control(mut v, "all", "World", .Panel(1), s.panel == 1)
         control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2)
     }
-    let date = calendar(w.civil.month)
-    let tag = if s.reviewing { "ARCHIVE" } else { "LIVE" }
+    let month = s.scrub ?? w.civil.month
+    let date = calendar(month)
+    let tag = if s.scrub.is_some() { "SEEK" } else if s.reviewing { "ARCHIVE" } else { "LIVE" }
     v.text("date", "$tag    /    $date", h)
     let items = s.clips
-    let limit = std.num.max(1u64, ((height - 256.0) / 91.0).to_u64())
+    let limit = std.num.max(1u64, ((height - 270.0) / 91.0).to_u64())
     let start = if s.page_at < items.len() { s.page_at } else { 0u64 }
     let end = std.num.min(items.len(), start + limit)
     for i in start..end {
@@ -145,10 +150,16 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.space()
         if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
     }
-    line(mut v, "timeline")
+    ui.kit.slider(mut v, "scrub", "Month in Orra's history", month.to_f32(),
+        ui.kit.SliderSpec { width: PANEL - 36.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
+        .Dark, |x| .Scrub(x.to_u64()))
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>
         control(mut v, "year", "−1 yr", .Seek(std.num.max(12u64, w.civil.month) - 12), false)
-        control(mut v, "next", "+1 yr", .Seek(std.num.min(s.live_month, w.civil.month + 12)), false)
+        if s.scrub.is_some() {
+            control(mut v, "show", "View", .Seek(month), true)
+        } else {
+            control(mut v, "next", "+1 yr", .Seek(std.num.min(s.live_month, w.civil.month + 12)), false)
+        }
         control(mut v, "live", "Live", .Live, s.reviewing)
     }
 }
@@ -176,7 +187,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
     line(mut v, "divider")
-    v.text("national", if g.drought > 0 { "DROUGHT   /   ${g.drought} MONTHS LEFT" } else { "NATIONAL ECONOMY" }, h)
+    v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   ${g.drought} MONTHS LEFT" } else { "NATIONAL ECONOMY" }, h)
     detail(mut v, "research", "Technology", invention(g.tech))
     detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports))
     if height >= 600.0 {

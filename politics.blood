@@ -39,17 +39,43 @@ priv fn council(mut c: Society) {
         if c.month % 48 == 0 && tension > 22 && policy != 0 {
             c.nations[id].policy = 0
             c.record(.Election, id, id, tension)
+        } else if c.month % 48 == 0 && tension == 0 && policy == 0 && c.nations[id].exports > 0 {
+            c.nations[id].policy = 1
+            c.record(.Election, id, id, 0)
         }
-        if tension < 66 || truce > c.month || c.nations[j].ruler != j { continue }
-        if c.nations[j].policy != 4 || c.nations[j].population <= c.nations[id].population || c.nations[j].unrest > 30 { continue }
-        let holds = for k in 0..STATES {
-            if k != id && c.nations[k].ruler == id { break true }
-        } else { false }
-        if !holds {
-            c.nations[id].ruler = j
+        // A campaign takes a year. Farms lose workers and the two sides
+        // stop trading during that time. A restored food supply aids defence.
+        let enemy = c.nations[id].invader
+        if enemy < STATES {
+            c.nations[id].invader = STATES
             c.nations[id].truce = c.month + 60
-            c.sovereigns -= 1
-            c.record(.Annexation, id, j, tension)
+            let defence = c.nations[id].population * (135 - tension + (if ally >= 48 { 25 } else { 0 }))
+            let strength = c.nations[enemy].population * (100 - c.nations[enemy].unrest)
+            if c.nations[enemy].ruler == enemy && strength > defence {
+                c.nations[id].ruler = enemy
+                c.sovereigns -= 1
+                c.record(.Annexation, id, enemy, tension)
+            } else {
+                c.record(.Ceasefire, id, enemy, 0)
+            }
+            continue
+        }
+        if tension < 25 || truce > c.month || ally >= 48 { continue }
+        let attacking = false
+        let threat = STATES
+        for k in 0..STATES {
+            if k == id { continue }
+            let peer = c.nations[k]
+            if peer.ruler == id || peer.invader == id { attacking = true; break }
+            if k != j && peer.neighbour != id { continue }
+            if peer.policy == 4 && peer.population > c.nations[id].population && peer.ruler == k &&
+                peer.unrest < 20 && peer.invader == STATES && peer.truce <= c.month {
+                threat = k
+            }
+        }
+        if !attacking && threat < STATES {
+            c.nations[id].invader = threat
+            c.record(.Conflict, id, threat, tension)
         }
     }
 }
