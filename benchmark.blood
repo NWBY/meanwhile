@@ -1,0 +1,40 @@
+namespace meanwhile
+
+pub fn timing(label: str, mut samples: Vec<u64>) needs { std.sys.Stdio } {
+    let n = samples.len()
+    if n == 0 { return }
+    std.slice.sort_u64(mut samples.view_of_mut())
+    let median = samples[(n - 1) / 2]
+    let p95 = samples[(95 * n - 1) / 100]
+    let p99 = samples[(99 * n - 1) / 100]
+    let worst = samples[n - 1]
+    std.sys.Stdio.write_out("$label  n=$n  us  median=$median  p95=$p95  p99=$p99  max=$worst\n") ?? ()
+}
+
+pub fn benchmark() -> u8 needs { ui.WindowHost, std.sys.Clock, std.sys.Stdio } {
+    let window = ui.Window.open(1180.0, 830.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
+    if !window.is_open() { return 1 }
+    defer window.close()
+    let s = Desk {}
+    let start = std.sys.Clock.now()
+    s.world = World.generate()
+    s.selected = s.world.home
+    std.sys.Stdio.write_out("World generation  ${(std.sys.Clock.now() - start) / 1000000} ms\n") ?? ()
+    let base = coast()
+    let frame = Canvas.blank()
+    let sky = Sky.empty()
+    let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
+    for zoom in [1.0f64, 4.2f64] {
+        let samples: Vec<u64> = []
+        s.orbit.zoom = zoom
+        for i in 0..130u64 {
+            let begin = std.sys.Clock.now()
+            s.orbit.lon = i.to_f64() / 1500.0
+            s.time = i.to_f64() / 15.0
+            paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
+            if i >= 10 { samples.push((std.sys.Clock.now() - begin) / 1000) }
+        }
+        timing(if zoom < 2.0 { "Orbit" } else { "Atlas" }, mut samples)
+    }
+    0
+}
