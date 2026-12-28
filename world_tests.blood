@@ -1,0 +1,27 @@
+namespace meanwhile
+
+test "a populated planet has coastal Greyhaven, valid capitals and a balanced census" {
+    let world = World.generate()
+    assert world.places.len() == SETTLEMENTS
+    assert world.countries.len() == STATES
+    assert world.places[world.home].coastal && world.home >= STATES
+    assert world.place_name(world.home) == "Greyhaven"
+    let total: u64 = 0
+    let cities: u64 = 0
+    for id in 0..STATES {
+        let nation = world.countries[id]
+        assert nation.places[0] == id
+        let population: u64 = 0
+        for i in nation.places {
+            let place = world.places[i]
+            assert world.tiles[place.cell].nation.to_u64() == id + 1
+            assert place.country == id
+            population += place.people
+        }
+        assert nation.people == population
+        total += nation.people
+        cities += nation.cities
+    }
+    assert world.population == total && cities == CITIES
+    assert grouped(124567890) == "124,567,890"
+}

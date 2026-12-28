@@ -1,0 +1,55 @@
+namespace meanwhile
+
+priv fn terrain_tint(h: f64, damp: f64, polar: f64, slope: f64, grain: f64) -> u64 {
+    if h < 0.0 {
+        let blue = blend(0x052048, 0x126198, 0.8 + h * 2.6 + grain * 0.045)
+        let bank = blend(blue, 0x41c7c5, 0.91 + h * 22.0)
+        return blend(bank, 0xe6f7ff, (polar + h * 0.12 - 0.977) * 80.0)
+    }
+    let sand = blend(0xceb078, 0xe1c898, grain * 0.68)
+    let forest = blend(0x829650, 0x195f4c, 0.32 + damp * 2.8 + grain * 0.28)
+    let plain = blend(sand, forest, 0.9 + damp * 3.0 - h * 0.9)
+    let rock = blend(plain, 0x938173, (h - 0.20) * 4.5)
+    let snow = blend(rock, 0xeaf6f4, (h + polar * polar * polar * 0.66 - 0.38) * 8.5)
+    let beach = blend(snow, 0xf9dfad, 0.62 - h * 95.0)
+    if slope < 0.0 { return blend(beach, 0x162438, -slope) }
+    blend(beach, 0xfff5db, slope)
+}
+
+/// Seamless terrain and cloud fields from 3D noise sampled on a unit sphere.
+/// Lighting, weather drift and the orbital camera are applied at display time.
+pub fn World.generate() -> World {
+    let earth = noise.Noise { seed: 729 }
+    let air = noise.Noise { seed: 273 }
+    let count = MAP_W * MAP_H
+    let h = Vec.filled<f32>(count, 0.0)
+    let world = World { tiles: Vec.filled<Tile>(count, Tile {}) }
+    let meridians: Vec<(f32, f32)> = []
+    for x in 0..MAP_W { meridians.push(std.f32.sin_cos(longitude(x).to_f32())) }
+    for y in 0..MAP_H {
+        let (v, radius) = std.f32.sin_cos(latitude(y).to_f32())
+        let belt = 0.13 * std.f32.sin(v * 12.0)
+        for x in 0..MAP_W {
+            let i = y * MAP_W + x
+            let a = meridians[x].0 * radius
+            let b = meridians[x].1 * radius
+            let sample = earth.fractal3(a * 1.44, v * 1.44, b * 1.44,
+                noise.Fractal { basis: .Simplex, octaves: 8, gain: 0.56 })
+            let height = sample.value - 0.063
+            h[i] = height
+            let damp = air.simplex3(a * 3.1, v * 3.1, b * 3.1).value
+            let grain = jitter(x.to_i64(), y.to_i64()).to_f64() / 1000.0 - 0.5
+            let slope = (sample.gradient.x + sample.gradient.y - sample.gradient.z) * 0.017
+            let dry = std.f32.cos(v * 12.0) * 0.14
+            let rgb = terrain_tint(height.to_f64(), (damp * 0.49 + dry).to_f64(),
+                std.f32.abs(v).to_f64(), slope.to_f64(), grain)
+            world.tiles[i].colour = rgb.to_u32()
+            let wind = air.perlin3(a * 4.2, v * 4.2, b * 4.2).value * 0.12
+            let density = air.fractal3((a + belt * b) * 4.0, (v + wind) * 7.4, (b - belt * a) * 4.0,
+                noise.Fractal { basis: .Simplex, octaves: 6, gain: 0.59 }).value
+            world.tiles[i].cloud = std.num.clamp((density - 0.025) * 526.0, 0.0, 236.0).to_u8()
+        }
+    }
+    world.settle(h)
+    move world
+}

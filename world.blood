@@ -1,0 +1,206 @@
+namespace meanwhile
+
+// Atlas pixels are sampled at their centres. Longitude wraps through the date
+// line, and latitude runs north to south. All distances use the unit sphere.
+pub const MAP_W: u64 = 2048
+pub const MAP_H: u64 = 1024
+pub const PI: f64 = 3.141592653589793
+pub const STATES: u64 = 128
+pub const CITIES: u64 = 1152
+pub const SETTLEMENTS: u64 = 12288
+
+@derive(Copy)
+pub struct GlobePoint { x: f64, y: f64, z: f64 }
+
+pub fn GlobePoint.at(lon: f64, lat: f64) -> GlobePoint {
+    let (s, c) = std.f64.sin_cos(lon)
+    let (v, r) = std.f64.sin_cos(lat)
+    GlobePoint { x: s * r, y: v, z: c * r }
+}
+
+pub fn GlobePoint.dot(a: GlobePoint, b: GlobePoint) -> f64 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+pub fn longitude(x: u64) -> f64 { (x.to_f64() + 0.5) * PI / MAP_H.to_f64() - PI }
+pub fn latitude(y: u64) -> f64 { PI * 0.5 - (y.to_f64() + 0.5) * PI / MAP_H.to_f64() }
+
+pub fn point_at(cell: u64) -> GlobePoint {
+    GlobePoint.at(longitude(cell % MAP_W), latitude(cell / MAP_W))
+}
+
+@derive(Copy)
+pub struct Tile {
+    colour: u32 = 0
+    cloud: u8 = 0
+    lights: u8 = 0
+    nation: u8 = 0  // One-based. Zero is open water.
+    border: bool = false
+}
+
+@derive(Copy)
+pub struct Place {
+    cell: u64
+    pos: GlobePoint
+    country: u64
+    people: u64
+    coastal: bool
+}
+
+pub struct Nation {
+    capital: GlobePoint
+    people: u64 = 0
+    places: Vec<u64> = []
+    cities: u64 = 0
+}
+
+pub struct World {
+    tiles: Vec<Tile>
+    countries: Vec<Nation> = []
+    places: Vec<Place> = []
+    home: u64 = 0
+    population: u64 = 0
+}
+
+pub fn country_name(id: u64) -> str {
+    let roots = ["Avel", "Bren", "Cor", "Dalm", "Eld", "Far", "Gal", "Ir", "Kel", "Lor", "Mer", "Nov", "Or", "Sel", "Tor", "Val"]
+    let endings = ["ia", "enne", "ora", "is", "an", "avia", "ara", "und"]
+    "${roots[id % 16]}${endings[(id / 16 + id * 3) % 8]}"
+}
+
+pub fn World.place_name(w: World, id: u64) -> str {
+    if id == w.home { return "Greyhaven" }
+    let roots = ["Ar", "Bir", "Cam", "Del", "Es", "Fen", "Gar", "Hir", "Il", "Jun", "Kor", "Len", "Mar", "Nor", "Ost", "Pen",
+        "Quen", "Riv", "Sar", "Tal", "Ul", "Var", "Wen", "Yar", "Zen", "Bel", "Cais", "Dun", "Glen", "Kil", "Ros", "Vel"]
+    let middles = ["a", "en", "is", "el", "on", "i", "o", "in", "ar", "un", "es", "ul", "an", "or", "al", "ir"]
+    let ends = ["den", "ford", "bay", "mar", "ton", "stead", "wick", "well", "vale", "mere", "port", "holm", "bridge", "wood", "field", "moor",
+        "crest", "by", "wicke", "hill", "dale", "bury", "mont", "view", "fell", "haven", "land", "brook", "ridge", "stone", "gate", "ley"]
+    let k = (id * 7919 + 778) % 16384
+    "${roots[k % 32]}${middles[k / 32 % 16]}${ends[k / 512]}"
+}
+
+pub fn place_kind(id: u64, coastal: bool) -> str {
+    if id < STATES { return "Capital" }
+    if id < CITIES { return if coastal { "Port city" } else { "City" } }
+    if coastal { "Coastal town" } else { "Town" }
+}
+
+pub fn grouped(value: u64) -> str {
+    let digits = "$value"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    move out
+}
+
+priv fn closest(p: GlobePoint, seeds: Vec<GlobePoint>) -> (u64, f64) {
+    let best: f64 = -2.0
+    let id: u64 = 0
+    for i in 0..seeds.len() {
+        let score = p.dot(seeds[i])
+        if score > best { best = score; id = i }
+    }
+    (id, best)
+}
+
+// Farthest of several habitable candidates spaces capitals across continents.
+// Each subsequent settlement must occupy a distinct piece of land.
+priv fn sites(elevation: Vec<f32>) -> Vec<u64> {
+    let busy = Vec.filled<bool>(MAP_W * MAP_H, false)
+    let cells: Vec<u64> = []
+    let seeds: Vec<GlobePoint> = []
+    let n = noise.Noise { seed: 318 }
+    let attempt: i32 = 0
+    for id in 0..SETTLEMENTS {
+        let best_score: f64 = 2.0
+        let chosen: u64 = 0
+        let trials = if id < STATES { 36u64 } else { 1u64 }
+        for _ in 0..trials {
+            loop {
+                attempt += 1
+                let cell = n.hash(attempt, 19, 11, 0).to_u64() % (MAP_W * MAP_H)
+                if busy[cell] || elevation[cell] < 0.0 || elevation[cell] > 0.29 { continue }
+                let y = cell / MAP_W
+                if y < 113 || y > MAP_H - 114 { continue }
+                let roll = n.hash(attempt, 0, 0, 0) % 1000
+                if roll.to_f64() > std.f64.cos(latitude(y)) * 1000.0 { continue }
+                let score = if id < STATES { closest(point_at(cell), seeds).1 } else { 0.0 }
+                if score < best_score { chosen = cell; best_score = score }
+                break
+            }
+        }
+        cells.push(chosen)
+        if id < STATES { seeds.push(point_at(chosen)) }
+        for dy in 0..5u64 {
+            for dx in 0..5u64 {
+                let col = (chosen % MAP_W + MAP_W + dx - 2) % MAP_W
+                busy[(chosen / MAP_W + dy - 2) * MAP_W + col] = true
+            }
+        }
+    }
+    move cells
+}
+
+pub fn World.settle(mut w: World, elevation: Vec<f32>) {
+    let cells = sites(elevation)
+    let seeds: Vec<GlobePoint> = []
+    for i in 0..STATES {
+        let capital = point_at(cells[i])
+        seeds.push(capital)
+        w.countries.push(Nation { capital })
+    }
+    for y in 0..MAP_H {
+        let (py, radius) = std.f64.sin_cos(latitude(y))
+        for x in 0..MAP_W {
+            let cell = y * MAP_W + x
+            if elevation[cell] < 0.0 { continue }
+            let (s, c) = std.f64.sin_cos(longitude(x))
+            let p = GlobePoint { x: s * radius, y: py, z: c * radius }
+            let id = closest(p, seeds).0
+            let country = (id + 1).to_u8()
+            w.tiles[cell].nation = country
+            let west = if x == 0 { 0u8 } else { w.tiles[cell - 1].nation }
+            let north = if y == 0 { 0u8 } else { w.tiles[cell - MAP_W].nation }
+            w.tiles[cell].border = (west > 0 && west != country) || (north > 0 && north != country)
+        }
+    }
+    let nearest: f64 = -2.0
+    let target = GlobePoint.at(-0.32, 0.42)
+    for id in 0..cells.len() {
+        let cell = cells[id]
+        let country = w.tiles[cell].nation.to_u64() - 1
+        let pos = point_at(cell)
+        let roll = noise.Noise { seed: 41 }.hash(id.to_i32(), 0, 0, 0).to_u64()
+        let people = if id < STATES { 1500000 + roll % 9500000 }
+            else if id < CITIES { 90000 + roll % 1400000 }
+            else { 450 + roll % 75000 }
+        let coastal = false
+        let r = if id < STATES { 10i64 } else if id < CITIES { 6i64 } else { 2i64 }
+        for j in -r..=r {
+            for i in -r..=r {
+                let d = i * i + j * j
+                if d > r * r { continue }
+                let xx = (cell.to_i64() % 2048 + 2048 + i).to_u64() % MAP_W
+                let at = (cell / MAP_W).to_i64() + j
+                let k = at.to_u64() * MAP_W + xx
+                if elevation[k] < 0.0 {
+                    if d <= 16 { coastal = true }
+                    continue
+                }
+                let glow = if d == 0 { 255i64 } else { (55 + jitter(i, k.to_i64()) / 5) * (r * r - d) / (r * r) }
+                w.tiles[k].lights = std.num.max(w.tiles[k].lights, glow.to_u8())
+            }
+        }
+        if id >= STATES && id < CITIES && coastal && pos.dot(target) > nearest {
+            nearest = pos.dot(target)
+            w.home = id
+        }
+        w.population += people
+        w.countries[country].people += people
+        if id < CITIES { w.countries[country].cities += 1 }
+        w.countries[country].places.push(id)
+        w.places.push(Place { cell, pos, country, people, coastal })
+    }
+}
