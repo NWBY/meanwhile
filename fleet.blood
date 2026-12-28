@@ -1,0 +1,119 @@
+namespace meanwhile
+
+@derive(Copy, Eq, std.Json)
+pub enum Provider { Claude, Codex }
+
+@derive(Copy, Eq, std.Json)
+pub enum Signal { Launch, Survey, Request, Return, Recall, Error }
+
+/// This is the entire wire format. No free text crosses into the harbour.
+@derive(Copy, Eq, std.Json)
+pub struct Event {
+    provider: Provider
+    session: u64
+    turn: u64
+    signal: Signal
+}
+
+pub fn Signal.ended(s: Signal) -> bool { s is .Return | .Recall | .Error }
+
+pub fn Signal.label(s: Signal) -> str {
+    match s {
+        .Launch => "Under way"
+        .Survey => "Surveying"
+        .Request => "Permission requested"
+        .Return => "Returning"
+        .Recall => "Interrupted"
+        .Error => "Error reported"
+    }
+}
+
+pub fn Provider.name(p: Provider) -> str {
+    match p { .Claude => "Claude Code", .Codex => "Codex" }
+}
+
+pub struct Vessel {
+    last: Event
+    seen: u64
+    retired: Vec<u64> = []
+    surveyed: bool = false
+    distance: f64 = 0.0
+}
+
+pub fn Vessel.age(v: Vessel, now: u64) -> u64 {
+    std.num.max(now, v.seen) - v.seen
+}
+
+pub fn Vessel.status(v: Vessel, now: u64) -> str {
+    let age = v.age(now)
+    if v.last.signal is .Return && v.distance == 0.0 { return "In port" }
+    if !v.last.signal.ended() && age >= 180 { return "Last seen ${age / 60}m ago" }
+    v.last.signal.label()
+}
+
+pub const BERTHS: u64 = 6
+
+pub fn callsign(index: u64) -> str {
+    ["Petrel", "Kestrel", "Puffin", "Gannet", "Fulmar", "Osprey"][index]
+}
+
+pub struct Fleet {
+    ships: Vec<Vessel> = []
+    charts: u64 = 0
+}
+
+priv fn Fleet.berth(mut f: Fleet, e: Event, now: u64) -> Option<u64> {
+    let vacancy: Option<u64> = .None
+    let oldest = now
+    for i in 0..f.ships.len() {
+        let v = f.ships[i]
+        if v.last.session == e.session && v.last.provider == e.provider { return .Some(i) }
+        if (v.last.signal.ended() || v.age(now) >= 180) && v.seen <= oldest {
+            vacancy = .Some(i)
+            oldest = v.seen
+        }
+    }
+    if e.signal.ended() { return .None }
+    let ship = Vessel { last: e, seen: now }
+    if f.ships.len() < BERTHS {
+        f.ships.push(move ship)
+        return .Some(f.ships.len() - 1)
+    }
+    if vacancy is .Some(slot) { f.ships[slot] = move ship }
+    vacancy
+}
+
+/// Background hooks may be duplicated or arrive after the next prompt.
+priv fn Vessel.observe(mut v: Vessel, event: Event, now: u64) -> bool {
+    if v.last.turn != event.turn {
+        if event.signal != .Launch || v.retired.contains(event.turn) { return false }
+        if v.retired.len() >= 16 { v.retired = v.retired.slice(1, 16) }
+        v.retired.push(v.last.turn)
+        v.surveyed = false
+    } else {
+        if v.last.signal.ended() { return false }
+        if event.signal == .Launch && v.last.signal != .Launch { return false }
+    }
+    v.last = event
+    v.seen = now
+    if event.signal == .Survey && !v.surveyed {
+        v.surveyed = true
+        return true
+    }
+    false
+}
+
+pub fn Fleet.observe(mut f: Fleet, event: Event, now: u64) {
+    let .Some(slot) = f.berth(event, now) else { return }
+    if f.ships[slot].observe(event, now) && f.charts < 3 { f.charts += 1 }
+}
+
+pub fn Fleet.sail(mut f: Fleet, now: u64, dt: f64) {
+    for v in mut f.ships {
+        if v.last.signal.ended() {
+            v.distance = std.num.max(0.0, v.distance - dt / 6.0)
+        } else if v.last.signal != .Request && v.age(now) < 180 {
+            v.distance = std.num.min(1.0, v.distance + dt / 14.0)
+        }
+    }
+}

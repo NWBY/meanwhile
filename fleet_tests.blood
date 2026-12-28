@@ -1,0 +1,56 @@
+namespace meanwhile
+
+priv fn sample(turn: u64, signal: Signal) -> Event {
+    Event { provider: .Codex, session: 17, turn, signal }
+}
+
+test "one ship per provider and conversation, even in the same project" {
+    let f = Fleet {}
+    f.observe(sample(1, .Launch), 0)
+    f.observe(Event { provider: .Claude, ..sample(1, .Launch) }, 0)
+    f.observe(sample(1, .Survey), 1)
+    f.observe(sample(1, .Survey), 2)
+    f.observe(sample(2, .Launch), 3)
+    f.observe(sample(1, .Return), 4)
+    f.observe(sample(1, .Launch), 5)
+    assert f.ships.len() == 2
+    assert f.ships[0].last == sample(2, .Launch)
+    assert f.charts == 1
+}
+
+test "a request pauses the survey and a stop returns the ship" {
+    let f = Fleet {}
+    f.observe(sample(1, .Launch), 0)
+    f.sail(7, 7.0)
+    f.observe(sample(1, .Request), 7)
+    f.sail(8, 1.0)
+    assert f.ships[0].distance == 0.5
+    assert f.ships[0].status(8) == "Permission requested"
+    f.observe(sample(1, .Survey), 9)
+    f.observe(sample(1, .Return), 10)
+    f.observe(sample(1, .Survey), 11)
+    f.sail(14, 4.0)
+    assert f.ships[0].status(14) == "In port"
+}
+
+test "three different voyages chart the pass and silence stays ambiguous" {
+    let f = Fleet {}
+    for i in 1..=4u64 {
+        f.observe(sample(i, .Launch), i)
+        f.observe(sample(i, .Survey), i)
+    }
+    assert f.charts == 3
+    assert f.ships[0].status(244) == "Last seen 4m ago"
+}
+
+test "a full harbour protects active ships" {
+    let f = Fleet {}
+    for i in 0..=BERTHS {
+        f.observe(Event { session: i, ..sample(1, .Launch) }, i)
+    }
+    assert f.ships.len() == BERTHS
+    assert f.ships[0].last.session == 0
+    f.observe(Event { session: 0, ..sample(1, .Recall) }, 9)
+    f.observe(sample(7, .Launch), 10)
+    assert f.ships[0].last == sample(7, .Launch)
+}
