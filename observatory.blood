@@ -33,14 +33,27 @@ priv fn divider(theme: Theme, mut v: ui.View<Action>, key: str) {
 
 priv fn point(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x, y } }
 
+// The two circular segments of brand/meanwhile.svg at title-bar size.
+// Cache the geometry with the other static chrome, once per theme.
+priv fn planet_cap(mut pen: ui.canvas.Ctx, ink: ui.Color, start: f32, span: f32, anchor: ui.canvas.Pt) {
+    let prev = anchor
+    for i in 0..25u64 {
+        let (s, c) = std.f32.sin_cos(start + span * i.to_f32() / 24.0)
+        let edge = point(16.0 + 11.5 * c, 16.0 + 11.5 * s)
+        if i > 0 { pen.tri_solid(anchor, prev, edge, ink, 0) }
+        prev = edge
+    }
+}
+
 priv fn insignia(theme: Theme, mut v: ui.View<Action>) {
     v.canvas_static(if theme.blood { "orbit" } else { "orbit-mint" }, ui.Size { w: 33.0, h: 32.0 }) { mut pen =>
-        let stroke = ui.canvas.StrokeStyle { width: 1.8, ink: tint(theme.accent) }
-        pen.arc(point(16.0, 16.0), 10.9, -0.24, 2.26, stroke)
-        pen.arc(point(16.0, 16.0), 10.9, 2.95, 5.35, stroke)
-        pen.cubic_bezier(point(6.0, 15.0), point(-9.0, 30.0), point(12.0, 24.0), point(24.0, 13.0), stroke)
-        pen.cubic_bezier(point(24.0, 13.0), point(34.0, 4.0), point(33.0, 2.0), point(26.0, 5.0), stroke)
-        pen.arc(point(24.5, 7.2), 1.2, 0.0, 6.28, stroke)
+        let ink = tint(theme.accent)
+        planet_cap(mut pen, ink, 2.618, 3.142, point(16.5, 16.87))
+        planet_cap(mut pen, ink, 0.077, 1.94, point(19.5, 22.06))
+        let belt = ui.canvas.StrokeStyle { width: 2.1, ink }
+        pen.cubic_bezier(point(4.8, 19.6), point(-1.1, 26.4), point(6.2, 26.0), point(17.88, 19.25), belt)
+        pen.cubic_bezier(point(17.88, 19.25), point(29.6, 12.5), point(33.6, 6.4), point(24.7, 8.1), belt)
+        pen.arc(point(23.33, 3.69), 0.85, 0.0, 6.283, ui.canvas.StrokeStyle { width: 1.7, ink })
     }
 }
 

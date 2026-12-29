@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="#ff4258">
+  <title>Meanwhile</title>
+  <g id="planet" transform="translate(32 32) rotate(-30)">
+    <path d="M-23 0a23 23 0 0 1 46 0Q0 4-23 0Z"/>
+    <path d="M-23-6C-45 1-31 10 0 10S45 1 23-6C35 1 23 5 0 5S-35 1-23-6Z"/>
+    <path d="M-19 13Q0 15 19 13a23 23 0 0 1-38 0Z"/>
+    <circle cx="25" cy="-14" r="3.4"/>
+  </g>
+</svg>

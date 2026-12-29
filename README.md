@@ -1,3 +1,5 @@
+<img src="brand/meanwhile.svg" width="80" alt="">
+
 # Meanwhile
 
 Watch a fictional planet while Claude Code and Codex work. Follow a camp from its first hearth to its first satellite, see which societies prosper or lose knowledge, and give [your projects](#follow-your-projects) a lasting home there.
