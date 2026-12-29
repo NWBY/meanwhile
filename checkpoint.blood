@@ -62,16 +62,30 @@ priv fn load_volume(path: str, j: Journal, places: Vec<Place>, month: u64) -> Op
 
 priv fn restore_edition(path: str, j: Journal, places: Vec<Place>, month: u64) -> Society needs { std.sys.Fs } {
     let period = month / PERIOD * PERIOD
+    let latest = period
     for _ in 0..3u64 {
         if period == 0 { break }
         if load_volume(path, j, places, period) is .Some(state) {
-            return continue_from(j, places, move state, month, true)
+            return recover_gap(path, j, places, move state, latest, month)
         }
         period -= PERIOD
     }
     let c = Society.settle(places)
     c.evolution = j.evolution
-    continue_from(j, places, move c, month, true)
+    recover_gap(path, j, places, move c, latest, month)
+}
+
+// Offline time may have crossed a boundary while the worker was stopped.
+// Rebuild the latest missing volume once, before replaying its input month.
+priv fn recover_gap(path: str, j: Journal, places: Vec<Place>, move c: Society, boundary: u64, target: u64) -> Society needs { std.sys.Fs } {
+    if boundary > c.month && boundary > j.enterprise_from && path.ends_with("/orra-v6.json") {
+        let resume = continue_from(j, places, move c, boundary - 1, true)
+        resume.advance(places)
+        bind_volume(mut resume)
+        let _ = checkpoint(path, j, resume)
+        return continue_from(j, places, move resume, target, true)
+    }
+    continue_from(j, places, move c, target, true)
 }
 
 priv fn preserve_backup(path: str) needs { std.sys.Fs } {

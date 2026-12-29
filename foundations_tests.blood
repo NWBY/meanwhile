@@ -113,3 +113,19 @@ test "creation requires an explicit valid seed" {
     scene.input_with(mut s, .Activate { id: ui.key("create").child("intro").child("controls").child("start") }, draw, on)
     assert !s.creating
 }
+
+test "a missed century boundary is rebuilt once even when a turn lands exactly on it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "vol")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v6.json")?
+        let sites = mission_sites()
+        let j = Journal { through: 13, missions: [Dispatch { month: 12, origin: 28, ticket: 35 }] }
+        let c = Society.settle(sites)
+        let after = recover_gap(path, j, sites, move c, 12, 13)
+        let .Some(before) = load_volume(path, j, sites, 12) else { assert false; return }
+        assert before.projects.is_empty() && after.projects[0].missions == 1
+        let plain = j.replay(sites, 13)
+        assert std.json.encode(after) == std.json.encode(plain)
+    }
+}
