@@ -293,6 +293,7 @@ priv fn census(mut c: Society, places: Vec<Place>) {
 }
 
 pub fn Society.advance(mut c: Society, places: Vec<Place>) {
+    let first = c.news.len()
     c.month += 1
     if c.sky.field.is_empty() { climate(mut c) } else { c.weather_month(places) }
     if !c.power.states.is_empty() { industry_month(mut c, places) }
@@ -307,6 +308,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     if !c.power.states.is_empty() {
         for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }
         power_month(mut c)
+        record_history(mut c, first)
     }
 }
 

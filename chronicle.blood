@@ -153,7 +153,13 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     let muted = v.style(lettering(MIST, 13.0, 0.0))
     let row = v.style(hover_surface())
     if s.firm_history is .Some(key) { page_title(mut v, company_name(key)) }
-    else { page_title(mut v, "Chronicle") }
+    else {
+        v.row("title", ui.Box { align: .Center }) { mut v =>
+            page_title(mut v, "Chronicle")
+            v.space()
+            link(mut v, "press", "Newspaper", .Edition(1), true)
+        }
+    }
     v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         control(mut v, "all", "World", .Panel(1), s.panel == 1)
         control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2 && !s.power_history)
@@ -194,6 +200,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         } else {
             control(mut v, "next", "+1 yr", .Seek(std.num.min(s.live_month, w.civil.month + 12)), false)
         }
+        link(mut v, "play", if s.playing { "Stop" } else { "Play" }, .Timelapse, s.playing)
         control(mut v, "live", "Live", .Live, s.reviewing)
     }
 }

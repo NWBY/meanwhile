@@ -29,6 +29,7 @@ pub struct Community {
 }
 
 pub struct Government {
+    free_since: u64 = 0
     population: i64 = 0
     grain: i64 = 0
     freight: i64 = 0
@@ -77,6 +78,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    records: Records = Records {}
     seed: u64 = 0
     evolution: u64 = 0
     patrons: Vec<u64> = []

@@ -101,6 +101,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("name", ui.Box { align: .Center }) { mut v =>
         v.text("name", project_name(p.key), v.style(typeset(INK, 24.0, ui.FACE_SEMIBOLD, -0.5)))
         v.space()
+        follow_link(s, mut v, PROJECTS, p.key)
         v.text("code", "#${project_code(p.key)}", accent)
     }
     let status = if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }

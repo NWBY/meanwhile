@@ -169,6 +169,7 @@ pub fn Society.begin_power(mut c: Society, places: Vec<Place>) {
         }
     }
     open_industry(mut c, places)
+    record_history(mut c, c.news.len())
 }
 
 pub fn Society.independent(c: Society, id: u64) -> bool { c.nations[id].ruler == id }

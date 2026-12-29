@@ -381,6 +381,12 @@ priv fn power_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("power-head", ui.Box { align: .Center }) { mut v =>
         page_title(mut v, "Power")
         v.space()
+        if !c.power.states.is_empty() {
+            if page == COMPANIES {
+                let slot = home_firm(c, id, s.company)
+                if slot < CHARTERS { follow_link(s, mut v, page, c.power.firms[slot].key / SECTORS) }
+            } else { follow_link(s, mut v, page, if page == LEADERS { c.power.states[id].leader } else { id }) }
+        }
         if !c.power.states.is_empty() { link(mut v, "history", "History  ↗", .PowerHistory, false) }
     }
     if c.power.states.is_empty() {

@@ -119,6 +119,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets { left: 32.0, top: 16.0, right: 24.0, bottom: 16.0 }, gap, style: bg }) { mut v =>
+        if s.panel == PRESS { press_panel(s, mut v, height); return }
         if s.panel == PROJECTS { project_panel(s, mut v, height); return }
         if is_power(s.panel) {
             power_panel(s, mut v, height)
@@ -169,7 +170,11 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
                 }
             }
         } else {
-            v.text("city", w.place_name(s.selected), title)
+            v.row("place", ui.Box { align: .Center }) { mut v =>
+                v.text("city", w.place_name(s.selected), title)
+                v.space()
+                follow_link(s, mut v, 0, s.selected)
+            }
             let kind = w.kind(s.selected)
             let country = s.world.civil.country(place.country)
             let jurisdiction = if state.ruler == place.country { country.clone() } else { "$country · ${s.world.civil.country(state.ruler)}" }

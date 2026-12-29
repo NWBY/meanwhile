@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Create, Reroll, Seed { text: str },
+    WatchItem { item: Watch }, Edition { tab: u64 }, Timelapse, Create, Reroll, Seed { text: str },
     ProjectsList, Project { key: u64 }, Report { story: u64 }, Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
@@ -11,6 +11,13 @@ priv enum Action {
 }
 
 priv struct Desk {
+    watches: Vec<Watch> = []
+    preferences_dirty: bool = false
+    section: u64 = 0
+    returned: u64 = 0
+    playing: bool = false
+    in_flight: bool = false
+    next_frame: f64 = 0.0
     creating: bool = false
     seed_text: str = ""
     directory: bool = false
@@ -79,7 +86,7 @@ priv fn Desk.load_world(mut s: Desk, seed: u64 = 0) {
 }
 
 priv fn show_page(mut s: Desk, page: u64) {
-    if s.panel != page { s.scrub = .None }
+    if s.panel != page { s.scrub = .None; s.playing = false }
     s.panel = page
     s.power_history = false
     s.firm_history = .None
@@ -243,6 +250,27 @@ priv fn directory_of(mut s: Desk, cities: bool) {
 
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
+        .WatchItem(watch) => {
+            if s.watches.contains(watch) {
+                let keep: Vec<Watch> = []
+                for x in s.watches { if x != watch { keep.push(x) } }
+                s.watches = move keep
+            } else { s.watches.push(watch) }
+            s.preferences_dirty = true
+        }
+        .Edition(tab) => open_press(mut s, tab)
+        .Timelapse => {
+            s.playing = !s.playing
+            if s.playing {
+                s.orbit.political = true
+                s.tour = false
+                s.reviewing = true
+                let month = s.scrub ?? (if s.world.civil.month < s.live_month { s.world.civil.month } else { 0u64 })
+                s.scrub = .None
+                s.in_flight = true
+                s.pending_work = .Some(Work { seek: .Some(month) })
+            }
+        }
         .Create => { if parse_seed(s.seed_text).is_some() { s.creating = false } }
         .Seed(input) => s.seed_text = move input
         .Reroll => {
@@ -329,12 +357,14 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         }
         .Scrub(month) => s.scrub = .Some(month)
         .Seek(month) => {
+            s.playing = false
             s.scrub = .None
             s.tour = false
             s.reviewing = month < s.live_month
             s.pending_work = .Some(if s.reviewing { Work { seek: .Some(month) } } else { Work { live: true } })
         }
         .Live => {
+            s.playing = false
             s.scrub = .None
             s.reviewing = false
             s.pending_work = .Some(Work { live: true })
@@ -471,8 +501,14 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     if !window.is_open() { return false }
     defer window.close()
     let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
-    s.load_world()
+    s.load_world(if layer == "--preview-press" || layer == "--preview-records" { 3751u64 } else { 0u64 })
     s.ready = true
+    if layer == "--preview-create" { s.creating = true; s.seed_text = "3751" }
+    if layer == "--preview-press" || layer == "--preview-records" {
+        sample_projects(mut s)
+        s.returned = s.live_month - 60
+        open_press(mut s, if layer == "--preview-press" { 0 } else { 3 })
+    }
     if layer == "--preview" { s.rehearsing = false }
     if layer == "--preview-hidden" { s.hidden = true }
     if layer == "--preview-projects" || layer == "--preview-projects-small" {
@@ -574,7 +610,10 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             s.partial_ms = report.partial.to_f64()
             s.paused = report.paused
             s.away = report.away
+            s.returned = report.live_month - report.away
         }
+        s.in_flight = false
+        s.next_frame = 0.55
         s.history_error = report.failed
         s.save_error = s.save_error || report.chart_error
         s.live_month = report.live_month
@@ -609,12 +648,31 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             s.clips = move incoming
             if s.page_at >= s.clips.len() { s.page_at = 0 }
         }
+        if s.panel == PRESS {
+            if s.section == 2 && previous > 0 {
+                let updates = edition_items(s, previous)
+                updates.append_move(std.mem.replace(mut s.clips, []))
+                s.clips = move updates
+            } else { s.clips = edition_items(s, 0) }
+        }
         if s.tour && !s.reviewing && !s.paused {
             visit_lead(mut s)
         }
         changed = true
     }
     if !s.ready { return changed }
+    if s.playing && !s.in_flight {
+        s.next_frame -= elapsed
+        if s.next_frame <= 0.0 {
+            let next = s.world.civil.month + 12
+            if next >= s.live_month {
+                s.playing = false
+                s.reviewing = false
+                s.pending_work = .Some(Work { live: true })
+            } else { s.pending_work = .Some(Work { seek: .Some(next) }) }
+            s.in_flight = true
+        }
+    }
     if s.pending_work.take() is .Some(work) { let _ = jobs.send(move work) }
     if !s.paused && !s.reviewing { s.partial_ms += elapsed * 1000.0 * s.speed.to_f64() }
     let steps = s.partial_ms.to_u64() / MONTH_MS
@@ -673,6 +731,8 @@ pub fn desktop(dir: str, demo: bool) -> u8
         journal.seed = seed
         if !write_history(mut journal, path_civil) { return 2 }
     }
+    let watch_path = std.path.join(dir, "watch.json")
+    s.watches = std.json.decode<Vec<Watch>>(std.sys.Fs.read_text(watch_path) ?? "[]") ?? []
     s.load_world(seed)
     if demo { s.start_demo() }
     let chart_path = std.path.join(dir, "reef-v1")
@@ -689,6 +749,10 @@ pub fn desktop(dir: str, demo: bool) -> u8
         loop {
             let changed = s.pending.is_some() || s.confirm
             s.handle_settings()
+            if s.preferences_dirty {
+                s.preferences_dirty = false
+                std.sys.Fs.write_atomic(watch_path, std.json.encode(s.watches)) ?? { s.save_error = true }
+            }
             let tick = std.sys.Clock.now()
             let now = (tick - start) / 1_000_000_000
             let elapsed = (tick - previous).to_f64() / 1e9

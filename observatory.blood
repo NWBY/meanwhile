@@ -314,10 +314,10 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
         } else if slots == 0 {
             v.text("status", "Agents idle", label)
             divider(mut v, "pipe")
-            let note = if s.away > 0 && s.now < 18 { "${s.away} months elapsed while away" }
+            let note = if s.away > 0 { "While away   ·   ${s.away} months   ·   Read briefing  ↗" }
                 else if local { "Greyhaven research fleet" } else { "Connect Claude Code or Codex to start a project" }
             v.text("hint", note, info)
-            v.on_click(.Agents)
+            if s.away > 0 { v.on_click(.Edition(0)) } else { v.on_click(.Agents) }
         } else {
             for i in 0..slots { berth(s, mut v, i, compact, local) }
         }

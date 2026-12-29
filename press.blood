@@ -1,0 +1,253 @@
+namespace meanwhile
+
+// A house can survive a succession or a change of industry. Private firms
+// have a founding family, including firms trading under a brand name.
+@derive(Copy)
+priv struct House {
+    reigns: u64 = 0
+    heirs: u64 = 0
+    firms: u64 = 0
+    influence: i64 = 0
+    leader: u64 = 0
+    first: u64 = 0
+    location: u64 = 0
+}
+
+priv struct Records {
+    damage: i64 = 0
+    struck: u64 = 0
+    war: u64 = 0
+    peace: u64 = 0
+    capital: i64 = 0
+    firm: u64 = 0
+    peak: u64 = 0
+    since: Vec<u64> = []
+    houses: Vec<House> = []
+}
+
+priv fn founder_house(key: u64) -> u64 {
+    (key / SECTORS % CHARTERS + key / (SECTORS * CHARTERS) * 23) % STATES
+}
+
+priv fn record_history(mut c: Society, start: u64) {
+    if c.power.states.is_empty() { return }
+    if c.records.houses.is_empty() {
+        c.records.houses = Vec.filled<House>(STATES, House {})
+        c.records.since = Vec.filled<u64>(STATES, 0)
+        for i in 0..STATES {
+            let key = c.power.states[i].leader
+            c.records.houses[key % STATES] = House { reigns: 1, leader: key, location: i, first: c.month }
+        }
+        for f in c.power.firms { if f.active { c.records.houses[founder_house(f.key)].firms += 1 } }
+    }
+    for i in start..c.news.len() {
+        let h = c.news[i]
+        if h.topic == .Strike && h.amount > c.records.damage {
+            c.records.damage = h.amount
+            c.records.struck = i
+        }
+        if h.topic == .Freedom { c.nations[h.at].free_since = h.when_month }
+        if h.topic == .Conflict { c.records.since[h.at] = h.when_month }
+        if h.topic is .Ceasefire | .Annexation {
+            let since = c.records.since[h.at]
+            if since > 0 && h.when_month - since > c.records.war {
+                c.records.war = h.when_month - since
+                c.records.peace = i
+            }
+            c.records.since[h.at] = 0
+        }
+        if h.topic != .Power { continue }
+        if h.event == .Founded { c.records.houses[founder_house(h.other)].firms += 1 }
+        if h.event is .Heir | .Death | .Victory | .Coup | .Resign | .Revolt | .Successor {
+            let k = h.other % STATES
+            let house = c.records.houses[k]
+            if house.reigns > 0 && house.leader == h.other { continue }
+            if house.reigns == 0 { c.records.houses[k].first = h.when_month }
+            c.records.houses[k].reigns += 1
+            c.records.houses[k].location = h.at
+            c.records.houses[k].leader = h.other
+            if h.event == .Heir { c.records.houses[k].heirs += 1 }
+        }
+    }
+    for h in mut c.records.houses { h.influence = 0 }
+    for f in c.power.firms {
+        if !f.active { continue }
+        if f.value > c.records.capital {
+            c.records.capital = f.value
+            c.records.firm = f.key
+            c.records.peak = c.month
+        }
+        if !f.state_owned { c.records.houses[founder_house(f.key)].influence += f.influence }
+    }
+    if c.month < c.evolution || c.month % 12 != 0 { return }
+    for o in mut c.power.states {
+        let h = c.records.houses[o.leader % STATES]
+        if h.influence > 80 && h.reigns > 1 { o.corruption = std.num.min(100, o.corruption + 1) }
+    }
+}
+
+priv const PRESS: u64 = 10
+
+@derive(Copy, Eq, std.Json)
+priv struct Watch { kind: u64, key: u64 }
+
+priv fn follows(s: Desk, h: Story) -> bool {
+    let c = s.world.civil
+    for f in s.watches {
+        if f.kind == 0 && h.at == f.key { return true }
+        if f.kind == POWER && (s.world.places[h.at].country == f.key ||
+            (h.topic is .Conflict | .Treaty | .Annexation | .Ceasefire && h.other == f.key)) { return true }
+        if f.kind == COMPANIES && h.topic == .Power && h.event.business() && h.other / SECTORS == f.key { return true }
+        if f.kind == LEADERS && h.topic == .Power && h.event.cabinet() &&
+            (h.other == f.key || (h.event is .Heir | .Death | .Victory | .Coup | .Resign | .Revolt && h.amount.to_u64() == f.key)) { return true }
+        if f.kind == PROJECTS && h.topic == .Mission && c.projects[h.other].key == f.key { return true }
+    }
+    false
+}
+
+priv fn follow_link(s: Desk, mut v: ui.View<Action>, kind: u64, key: u64) {
+    let watch = Watch { kind, key }
+    link(mut v, "watch", if s.watches.contains(watch) { "Following" } else { "Follow" }, .WatchItem(watch), true)
+}
+
+priv fn edition_items(s: Desk, from: u64) -> Vec<u64> {
+    let c = s.world.civil
+    let items: Vec<u64> = []
+    let later: Vec<u64> = []
+    let i = c.news.len()
+    while i > from {
+        i -= 1
+        let h = c.news[i]
+        if s.section == 0 && h.when_month < s.returned { break }
+        if s.section == 1 && h.when_month + 12 < c.month { break }
+        if s.section > 2 { break }
+        if follows(s, h) || (s.section == 0 && h.topic == .Mission) { items.push(i); continue }
+        if s.section == 2 || !h.featured { continue }
+        if h.topic is .Conflict | .Freedom | .Annexation | .Invention | .Charter | .Mission ||
+            (h.topic == .Strike && h.amount >= 10000) ||
+            (h.topic == .Power && h.event is .Heir | .Coup | .Revolt | .CivilWar | .Blackout | .Breach | .Dominant | .Bankrupt) {
+            later.push(i)
+        }
+    }
+    items.append_move(move later)
+    move items
+}
+
+priv fn open_press(mut s: Desk, section: u64) {
+    show_page(mut s, PRESS)
+    s.section = section
+    s.tour = false
+    s.clips = edition_items(s, 0)
+}
+
+priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
+    let w = s.world
+    let c = w.civil
+    let r = c.records
+    let mark = v.style(micro(ICE))
+    let small = v.style(lettering(MIST, 13.0, 0.0))
+    v.text("seed", "${planet(c.seed)}   /   SEED ${c.seed}", mark)
+    v.text("founding", "In 1842, 128 nations settled ${planet(c.seed)}.", small)
+    if r.damage > 0 {
+        let h = c.news[r.struck]
+        detail(mut v, "storm", "Largest housing loss", grouped(r.damage.to_u64()))
+        link(mut v, "strike", "${w.place_name(h.at)}   ·   ${calendar(h.when_month)}  ↗", .Locate(h.at), true)
+    }
+    if r.war > 0 {
+        let h = c.news[r.peace]
+        detail(mut v, "war", "Longest completed war", "${r.war} months")
+        link(mut v, "battle", "${c.country(h.at)}   ·   ${calendar(h.when_month)}  ↗", .Locate(h.at), true)
+    }
+    if r.capital > 0 {
+        detail(mut v, "value", "Peak valuation", "${grouped(r.capital.to_u64())} credits")
+        link(mut v, "peak", "${company_name(r.firm)}   ·   ${calendar(r.peak)}  ↗", .Seek(r.peak), true)
+    }
+    let oldest = STATES
+    for j in 0..STATES {
+        if c.independent(j) && (oldest == STATES || c.nations[j].free_since < c.nations[oldest].free_since) { oldest = j }
+    }
+    if oldest < STATES { detail(mut v, "age", "Sovereign since ${1842 + c.nations[oldest].free_since / 12}", c.country(oldest)) }
+}
+
+priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let mint = v.style(micro(ICE))
+    let small = v.style(lettering(MIST, 13.0, 0.0))
+    let strong = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, -0.2))
+    v.row("head", ui.Box { align: .Center }) { mut v =>
+        page_title(mut v, "${planet(c.seed)} Times")
+        v.space()
+        link(mut v, "back", "Chronicle", .Panel(1), false)
+    }
+    v.row("tabs", ui.Box { gap: 5.0 }) { mut v =>
+        link(mut v, "brief", "Briefing", .Edition(0), s.section == 0)
+        link(mut v, "now", "News", .Edition(1), s.section == 1)
+        link(mut v, "feed", "Following", .Edition(2), s.section == 2)
+        link(mut v, "best", "Records", .Edition(3), s.section == 3)
+        link(mut v, "families", "Houses", .Edition(4), s.section == 4)
+    }
+    line(mut v, "top")
+    if s.section == 3 { records_panel(s, mut v); return }
+    let families = s.section == 4
+    let limit = std.num.max(1u64, ((height - 215.0) / 92.0).to_u64())
+    let n = if families { c.records.houses.len() } else { s.clips.len() }
+    let start = if s.page_at < n { s.page_at } else { 0u64 }
+    let end = std.num.min(start + limit, n)
+    let label = if families { "POLITICAL & INDUSTRIAL FAMILIES" } else if s.section == 0 { "SINCE ${calendar(s.returned)}" }
+        else if s.section == 1 { "THE PAST YEAR" } else { "${s.watches.len()} FOLLOWED" }
+    v.text("label", label, mint)
+    if n == 0 {
+        v.text("quiet", if s.section == 2 { "Follow a place, leader, firm or project to see news." } else { "No major developments in this edition." }, small)
+    }
+    for i in start..end {
+        let card = v.style(ui.Style { bg: .Some(tint(0x101e29)), radius: 8.0, hover_bg: .Some(tint(0x193336)) })
+        v.col_ix(i, ui.Box { style: card, h: .Fixed(80.0), justify: .Center, pad: ui.Insets.xy(10.0, 0.0), gap: 5.0 }) { mut v =>
+            if families {
+                let h = c.records.houses[i]
+                v.text("line", "HOUSE OF ${std.text.ascii_upper_str(family(i))}   ·   ${h.heirs} HEIRS", mint)
+                v.text("title", "${h.reigns} terms   ·   ${h.firms} businesses founded", strong)
+                v.text("detail", "Industrial influence ${h.influence}   ·   ${c.country(h.location)}", small)
+            } else {
+                let h = c.news[s.clips[i]]
+                v.text("line", "${calendar(h.when_month)}   /   ${section(h)}", mint)
+                v.text("title", headline(s.world, h), strong)
+                v.text("detail", byline(s.world, h), small)
+            }
+        }
+        if families { v.on_click(.Inspect { page: LEADERS, slot: c.records.houses[i].location }) }
+        else { v.on_click(power_event(s, c.news[s.clips[i]])) }
+    }
+    v.space()
+    v.row("pages", ui.Box { align: .Center }) { mut v =>
+        if start > 0 { link(mut v, "newer", "‹", .More(std.num.max(start, limit) - limit), false) }
+        if n > 0 { v.text("total", "${start + 1}–$end / $n", small) }
+        v.space()
+        if s.reviewing { link(mut v, "live", "Live", .Live, true) }
+        if end < n { link(mut v, "older", "›", .More(end), false) }
+    }
+}
+
+test "watchlist, briefing, records and newspaper respect the selected edition" {
+    let s = Desk {}
+    s.world.places = mission_sites()
+    s.world.civil = Society.found(s.world.places)
+    let initial = s.world.civil.news.len()
+    s.world.civil.month = 10
+    s.world.civil.record(.Conflict, 1, 0, 0)
+    s.world.civil.month = 22
+    s.world.civil.record(.Ceasefire, 1, 0, 0)
+    record_history(mut s.world.civil, initial)
+    assert s.world.civil.records.war == 12
+    let choices: Vec<Watch> = [Watch { kind: 0, key: 1 }]
+    let saved = std.json.encode(choices)
+    s.watches = std.json.decode<Vec<Watch>>(saved) ?? []
+    open_press(mut s, 2)
+    assert s.clips.len() >= 2
+    s.returned = 11
+    open_press(mut s, 0)
+    assert s.clips.len() == 1 && s.clips[0] == initial + 1
+    let old = Journal { through: 22 }
+    s.world.civil = old.replay(s.world.places, 0)
+    assert s.world.civil.records.war == 0
+    assert edition_items(s, 0).is_empty()
+}
