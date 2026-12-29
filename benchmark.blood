@@ -30,6 +30,81 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
     let frame = Canvas.blank()
     let sky = Sky.empty()
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
+    // Alternate idle and busy frames on a second, isolated journal. This
+    // covers the actual camp, knowledge and settlement layers at both ends
+    // of the preindustrial calendar, including the industrial handover.
+    let start_path = "$path.origins"
+    let seed = opening(s.world.seed, 0)
+    if !write_history(mut seed, start_path) { return 1 }
+    let camps = s.world.places.clone()
+    let tick = std.sync.Channel.unbounded<Work>()
+    let changes = std.sync.Channel.unbounded<Edition>()
+    let ok = true
+    let count = 0u64
+    let adoption: Vec<u64> = []
+    scope {
+        let worker = fork { historian(camps, start_path, tick, changes) }
+        let initial = changes.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
+        ok = !initial.failed && ancient(initial.civil)
+        s.world.civil.adopt(move initial)
+        s.lead = front_page(s.world.civil)
+        s.selected = 0
+        for stage in 0..2u64 {
+            if stage == 1 {
+                // First run requests 130 steps. Start the next run 65
+                // steps before the handover regardless of worker backlog.
+                let _ = tick.send(Work { months: INDUSTRIAL - 195 })
+                while count < 131 {
+                    let batch = changes.recv() ?? break
+                    ok = ok && !batch.failed
+                    count += 1
+                    s.world.civil.adopt(move batch)
+                }
+                s.lead = front_page(s.world.civil)
+                s.panel = POWER
+            }
+            let idle: Vec<u64> = []
+            let busy: Vec<u64> = []
+            for i in 0..260u64 {
+                let active = (i / 10) % 2 == 1
+                let before = std.sys.Clock.now()
+                if active { let _ = tick.send(Work { months: 1 }) }
+                if changes.try_recv() is .Ok(edition) {
+                    let swap = std.sys.Clock.now()
+                    count += 1
+                    ok = ok && !edition.failed
+                    s.world.civil.adopt(move edition)
+                    s.lead = front_page(s.world.civil)
+                    adoption.push((std.sys.Clock.now() - swap) / 1000)
+                }
+                s.orbit.lon = i.to_f64() / 1500.0
+                s.time = i.to_f64() / 15.0
+                paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
+                let elapsed = (std.sys.Clock.now() - before) / 1000
+                if i >= 20 {
+                    if active { busy.push(elapsed) } else { idle.push(elapsed) }
+                }
+            }
+            let name = if stage == 0 { "Origins" } else { "Peoples to Power" }
+            timing("$name idle", mut idle)
+            timing("$name with worker", mut busy)
+            if enforce && busy[59] > idle_budget(idle[59]) { ok = false }
+        }
+        tick.close()
+        worker.join_ok()
+    }
+    while changes.try_recv() is .Ok(final) { count += 1; ok = ok && !final.failed }
+    std.sync.Channel.release(move tick)
+    std.sync.Channel.release(move changes)
+    timing("Origins UI adoption", mut adoption)
+    if !ok || count != 261 || adoption.is_empty() || (enforce && adoption[(95 * adoption.len() - 1) / 100] > 500) {
+        std.sys.Stdio.eprintln("Origins worker or adoption exceeded its budget")
+        return 1
+    }
+    s.world.civil = Society.found(s.world.places)
+    s.orbit = Orbit {}
+    s.selected = s.world.home
+    s.panel = WORLD
     // Time the actual forecast camera, storm eye, track and inspector over
     // the first month. Exclude world creation and the initial camera lookup.
     s.world.civil.prepare_display(s.world.places)
