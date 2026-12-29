@@ -38,9 +38,9 @@ These are first discoveries anywhere in the world. Two different regions can mak
 
 The ten discovery columns use astronomical years. Zero represents 1 BCE, −1 represents 2 BCE, and a dash means unreached. Region IDs start at zero. Drive 1 means water power and 2 means steam. The counts for industry refer to regional knowledge at each observation. Colonies, unions, independence events, bank runs and exhausted deposits are cumulative. Warming is in tenths of a degree Celsius. The population columns are head counts.
 
-### Replay with an agent project
+### Replay with a legacy institution
 
-On seed 3751, `build/meanwhile-origins --study-ages` gives one project a mission every 40 steps. The world began with 837 people in 16 camps. Cultivation appeared in 4500 BCE, bronze casting in 2770 BCE, water mills in 766 CE and mechanisation in January 1566. In January 1866 there were 862,740,489 residents across 6,113 sites, 94 sovereigns and eight regions with machine learning. All 134 missions survived a save and restore. The study checked the census every 12 steps and compared the entire restored simulation against the uninterrupted run, including compressed checkpoints.
+On seed 3751, `build/meanwhile-origins --study-ages` gives one legacy institution a mission every 40 steps. The world began with 837 people in 16 camps. Cultivation appeared in 4500 BCE, bronze casting in 2770 BCE, water mills in 766 CE and mechanisation in January 1566. In January 1866 there were 862,740,489 residents across 6,113 sites, 94 sovereigns and eight regions with machine learning. All 134 missions survived a save and restore. The study checked the census every 12 steps and compared the entire restored simulation against the uninterrupted run, including compressed checkpoints.
 
 In `build/meanwhile-origins --study-worlds 3751 1`, the same planet without agent missions mechanised in 1983. It reached computing in 2128, machine learning in 2158 and spaceflight in 2240. The 417-year difference in mechanisation is specific to these two histories.
 
@@ -94,13 +94,13 @@ app="build/Meanwhile.app/Contents/MacOS/meanwhile"
 "$app" --simulate 258
 "$app" --simulate 1000
 "$app" --benchmark
-"$app" --study-projects
+"$app" --study-cities
 "$app" --study-checkpoints
 "$app" --verify-performance
 /usr/bin/time -l "$app" --soak 25
 ```
 
-The commands use isolated worlds. The checkpoint study uses seed 3751. The timed demo opens a real window. The long-run controls use no agents. Projects benchmarks use synthetic turns. The benchmark uses a temporary journal and a 1,180 × 830 native offscreen window. The globe occupies 808 × 640 pixels. The full-window Hide UI mode can cost more.
+The commands use isolated worlds. The checkpoint study uses seed 3751. The timed demo opens a real window. The long-run controls use no agents. City benchmarks use synthetic turns. The benchmark uses a temporary journal and a 1,180 × 830 native offscreen window. The globe occupies 808 × 640 pixels. The full-window Hide UI mode can cost more.
 
 ## Real window and archive
 
@@ -111,26 +111,33 @@ On Talen, reconstructing a century took 1,139 ms. The worker saved a checkpoint 
 | Saved data | Previous encoding | Compressed bytes | Reduction |
 | --- | ---: | ---: | ---: |
 | One century of Talen, including simulation state | 2,673,895 bytes of gzipped JSON | 1,216,636 | 54.5% |
-| 3,600 project missions, including calendar and seed | 202,105 bytes of JSON | 58,242 | 71.2% |
+| 3,600 city missions, including calendar and seed | 262,531 bytes of JSON | 65,426 | 75.1% |
 
 The checkpoint study encodes the same world both ways. It compares the entire loaded world with a full replay, first at the boundary and again after advancing one month. The size comparison covers one checkpoint and one primary journal. Backups and other centuries take additional space.
 
-## Project missions
+## Session cities
 
-The 300-year study alternates between Claude Code and Codex every 24 turns. It sends two tool events for each turn and requires the fleet to accept exactly one. All 24 projects reached 150 missions each. Six became works companies, five became research institutes and 13 became relief agencies. All 15 mission types occurred, including 1,056 disaster relief missions, 85 food deliveries and 40 grid repairs.
+The release build ran 3,600 synthetic turns over three centuries, alternating Claude Code and Codex. Each turn sent two tool events. All 24 cities recorded 150 missions apiece. The run produced 11 works companies, seven research institutes and six relief agencies. It exercised all 15 monthly mission types, including 1,088 disaster relief missions, 82 food deliveries and 27 grid repairs.
+
+In this run the cities recorded 38 dictatorships and 18 nuclear standoffs. Seven ended in a stand-down and 11 in a strike. These are outcomes on a single seed with a fixed turn schedule. The deterministic tests also cover an unavailable power grid, a pre-nuclear era, a change of ruler during a crisis, and population reconciliation after a strike.
+
+The table shows a repeat run on the same Mac after other workloads subsided. In an earlier run under heavier load, median frame time in Cities was 8.528 ms idle and 8.656 ms with the worker active. Both runs passed the worker overhead and UI adoption checks. In the repeat run, the 18× coastal drag took 14.41 ms at p95 and the hurricane view took 15.32 ms at p95.
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Select and apply a mission | 3,600 | 1 µs | 19 µs | 21 µs | 31 µs |
-| Advance one month with the projects | 3,600 | 990 µs | 1,035 µs | 1,066 µs | 2,999 µs |
+| Select and apply a mission | 3,600 | 1 µs | 20 µs | 23 µs | 105 µs |
+| Advance one month with cities | 3,600 | 1,002 µs | 1,084 µs | 1,160 µs | 2,853 µs |
+| Cities view, idle | 120 | 4,686 µs | 7,149 µs | 7,830 µs | 7,854 µs |
+| Cities view, worker active | 120 | 4,884 µs | 7,177 µs | 8,263 µs | 8,380 µs |
+| Adopt a completed edition | 1,038 | 13 µs | 22 µs | 28 µs | 61 µs |
 
-Mission timings round up to the next microsecond. They cover selection, the change to the world, the report and the journal append in memory. Hook startup, transport, disk writes and rendering are separate. The first atomic save took 916 µs, including compression of 28 complete batches. Reusing those batches with 16 remaining missions took 198 µs. Reading and validating the journal took 368 µs and full replay took 3.592 seconds.
+Mission timings include assigning the work, changing the world, recording the result and appending the input in memory. The first save took 1,129 µs including compression of 28 batches. The next save took 237 µs. Reading and validating the journal took 394 µs. Full replay took 4.043 seconds.
 
-The study compares every journal field and every mission report by project, date, place, kind and measured outcome. It checks investment totals, population and trade, loads the third century, then reopens the first. It checks the entire earlier edition including the mission accepted in month 1,200 immediately after the checkpoint.
+The study compares every journal field and every mission report by city, date, place, kind and measured outcome. It checks investment totals, population and trade, loads the third century, then reopens the first. It checks the entire earlier edition including the mission accepted in month 1,200 immediately after the checkpoint.
 
-## Frame times with a century of history
+## Earlier frame times with a century of history
 
-The simulation, journal, cloud textures and Power rankings run on the worker. The window polls for completed editions and continues drawing while the worker runs. The benchmark first reconstructs 1,200 months, then alternates ten frames without commands and ten requesting a month plus an atomic save on **every frame**. In the Projects view, each busy frame also requests a mission, alternating between two projects. Normally a month takes 20 seconds at 1×. Jobs can spill into the following frames. Each mode discards 20 warm-up frames and measures 120 frames per condition.
+These measurements predate session cities. The simulation, journal, cloud textures and Power rankings run on the worker. The window polls for completed editions and continues drawing while the worker runs. The benchmark first reconstructs 1,200 months, then alternates ten frames without commands and ten requesting a month plus an atomic save on **every frame**. In the Projects view, each busy frame also requests a mission, alternating between two projects. Normally a month takes 20 seconds at 1×. Jobs can spill into the following frames. Each mode discards 20 warm-up frames and measures 120 frames per condition.
 
 | Offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
