@@ -39,6 +39,7 @@ pub fn World.seeded(seed: u64) -> World {
                 noise.Fractal { basis: .Simplex, octaves: 8, gain: 0.56 })
             let height = sample.value - 0.063
             h[i] = height
+            world.tiles[i].elevation = height
             let damp = air.simplex3(a * 3.1, v * 3.1, b * 3.1).value
             let grain = jitter(x.to_i64(), y.to_i64()).to_f64() / 1000.0 - 0.5
             let slope = (sample.gradient.x + sample.gradient.y - sample.gradient.z) * 0.017
@@ -53,5 +54,6 @@ pub fn World.seeded(seed: u64) -> World {
         }
     }
     world.settle(h)
+    world.relief = relief_field(seed)
     move world
 }

@@ -1,0 +1,188 @@
+namespace meanwhile
+
+// Fine detail is a display layer. Generate it once, alongside the atlas,
+// never in the simulation or on a zoom event. The repeat distance divides
+// MAP_W so both sides of the date line see the same ridges.
+@derive(Copy)
+priv struct Relief {
+    rise: f32 = 0.0
+    slope: f32 = 0.0
+    lamp: f32 = 0.0
+}
+
+priv const DETAIL: u64 = 256
+priv const DETAIL_RATE: f32 = 11.0
+
+priv fn relief_field(seed: u64) -> Vec<u32> {
+    let field = Vec.filled<Relief>(DETAIL * DETAIL, Relief {})
+    let rng = noise.Noise { seed: seed.to_u32() + 1309 }
+    for y in 0..DETAIL {
+        for x in 0..DETAIL {
+            let u = (x.to_f32() + 0.5) / 32.0
+            let v = (y.to_f32() + 0.5) / 32.0
+            let hills = noise.periodic_fbm2(u, v, 8, 8, 5, 0.68, rng.seed)
+            let ridges = noise.periodic_fbm2(u * 1.5 + hills, v * 1.5 - hills, 12, 12, 4, 0.60, rng.seed + 1)
+            let speck = (rng.hash(x.to_i32(), y.to_i32(), 0, 0) % 1024).to_f32() / 1024.0
+            let i = y * DETAIL + x
+            field[i].rise = hills - std.f32.abs(ridges) * 0.66 + 0.08 + (speck - 0.5) * 0.042
+            // Break up the light within a powered settlement into lit streets
+            // and darker blocks. A blackout still shuts off the whole site.
+            let block = noise.periodic_worley2(u * 5.0, v * 5.0, 40, 40, 0.84, rng.seed + 2)
+            let road = std.num.max(0.0f32, 1.0 - block.edge * 5.5)
+            field[i].lamp = road * 0.52 + speck * speck * 0.46
+        }
+    }
+    let packed = Vec.filled<u32>(DETAIL * DETAIL, 0)
+    for y in 0..DETAIL {
+        for x in 0..DETAIL {
+            let west = field[y * DETAIL + (x + DETAIL - 1) % DETAIL].rise
+            let north = field[((y + DETAIL - 1) % DETAIL) * DETAIL + x].rise
+            let east = field[y * DETAIL + (x + 1) % DETAIL].rise
+            let south = field[((y + 1) % DETAIL) * DETAIL + x].rise
+            let pixel = field[y * DETAIL + x]
+            let slope = (east + south - west - north) * 0.5
+            let a = std.num.clamp(128.0 + pixel.rise * 218.0, 0.0, 255.0).to_u32()
+            let b = std.num.clamp(128.0 + slope * 384.0, 0.0, 255.0).to_u32()
+            packed[y * DETAIL + x] = a | (b << 10) | ((pixel.lamp * 255.0).to_u32() << 20)
+        }
+    }
+    move packed
+}
+
+// Two spare bits per channel allow three independent quarter-step
+// interpolations in one integer multiply. Keep fine detail fixed to the
+// ground instead of resampling random speckles on each camera move.
+@inline(always)
+priv fn mix_grain(a: u32, b: u32, t: u32) -> u32 {
+    ((a * (4 - t) + b * t) >> 2) & 0x0ff3fcff
+}
+
+@inline(always)
+priv fn grit(field: Vec<u32>, x: f32, y: f32) -> Relief {
+    let u = (x * 4.0).to_u64()
+    let v = (y * 4.0).to_u64()
+    let row = v / 4 % DETAIL * DETAIL
+    let next = (row + DETAIL) % (DETAIL * DETAIL)
+    let a = u / 4 % DETAIL
+    let b = (a + 1) % DETAIL
+    let upper = mix_grain(field[row + a], field[row + b], (u % 4).to_u32())
+    let lower = mix_grain(field[next + a], field[next + b], (u % 4).to_u32())
+    let value = mix_grain(upper, lower, (v % 4).to_u32())
+    Relief { rise: ((value & 255).to_f32() - 128.0) / 218.0, slope: (((value >> 10) & 255).to_f32() - 128.0) / 384.0,
+        lamp: (value >> 20).to_f32() / 255.0 }
+}
+
+@inline(always)
+priv fn bilinear(a: f32, b: f32, c: f32, d: f32, tx: f32, ty: f32) -> f32 {
+    let top = a + (b - a) * tx
+    top + (c + (d - c) * tx - top) * ty
+}
+
+@inline(always)
+priv fn local_colour(rgb: u64, altitude: f32, g: Relief, detail: f32) -> u32 {
+    let colour = rgb
+    // Use a narrow strand and shallows on either side of the zero crossing
+    // rather than interpolating the ocean's colour into the land.
+    if altitude < 0.0 {
+        if altitude > -0.043 {
+            let water = blend(0x126198, 0x44c8be, (1.0 + altitude * 24.0).to_f64())
+            colour = blend(colour, water, ((0.043 + altitude) * 64.0 * detail).to_f64())
+            colour = blend(colour, 0xe3ffff, ((1.0 + altitude * 810.0) * detail * 0.79).to_f64())
+        }
+        return blend(colour, if g.rise < 0.0 { 0x032545 } else { 0x47a4cc },
+            (std.f32.abs(g.rise) * 0.23 * detail).to_f64()).to_u32()
+    }
+    if altitude < 0.015 {
+        colour = blend(colour, 0xe7d59f, ((1.0 - altitude * 68.0) * detail).to_f64())
+    }
+    let relief = (g.slope * (1.12 + std.num.min(altitude * 4.6, 1.1)) + g.rise * 0.34) * detail
+    blend(colour, if relief < 0.0 { 0x102936 } else { 0xfff4d3 }, std.f32.abs(relief).to_f64()).to_u32()
+}
+
+// Keep each settlement's light tied to its own power supply, even where
+// its glow meets another town or a patch of unlit sea.
+@inline(always)
+priv fn light_level(tile: Tile, brightness: Vec<u32>) -> f32 {
+    if tile.lights == 0 || brightness.is_empty() { return tile.lights.to_f32() }
+    (tile.lights.to_u32() * brightness[tile.site.to_u64()]).to_f32() / 256.0
+}
+
+priv fn vote_for(cell: u8, id: u8) -> f32 {
+    if cell == 0 { 0.0 } else if cell == id { 1.0 } else { -1.0 }
+}
+
+@inline(always)
+priv fn landscape(tiles: Vec<Tile>, field: Vec<u32>, brightness: Vec<u32>, at: f32, v: f32, detail: f32, night: bool, border: f32) -> Tile {
+    let left = at.to_u64()
+    let top = v.to_u64()
+    let tx = at - left.to_f32()
+    let ty = v - top.to_f32()
+    let north = top * MAP_W
+    let south = std.num.min(top + 1, MAP_H - 1) * MAP_W
+    let west = left % MAP_W
+    let east = (left + 1) % MAP_W
+    let a = tiles[north + west]
+    let b = tiles[north + east]
+    let c = tiles[south + west]
+    let d = tiles[south + east]
+    let tile = if ty < 0.5 { if tx < 0.5 { a } else { b } } else { if tx < 0.5 { c } else { d } }
+    let level = bilinear(a.elevation, b.elevation, c.elevation, d.elevation, tx, ty)
+    // A shear and local altitude offset prevent repeated bands of hills.
+    let grain = grit(field, at * DETAIL_RATE + v * 0.75 + level * 61.0, v * DETAIL_RATE + 64.0 - level * 49.0)
+    // Pin every sampled centre, especially settlements close to sea level.
+    let weight = std.num.min(1.0f32, (tx * (1.0 - tx) + ty * (1.0 - ty)) * 4.0)
+    let altitude = level + grain.rise * 0.032 * detail * weight
+    // A detail sample can bend a shore, but cannot create a landmass
+    // detached from all four input cells or punch a hole in the interior.
+    if std.f32.abs(level) < 0.04 {
+        if (a.nation | b.nation | c.nation | d.nation) == 0 { altitude = std.num.min(-0.001f32, altitude) }
+        else if a.nation != 0 && b.nation != 0 && c.nation != 0 && d.nation != 0 { altitude = std.num.max(0.001f32, altitude) }
+    }
+    if altitude < 0.0 {
+        tile.nation = 0
+    } else if tile.nation == 0 {
+        tile = if a.nation != 0 { a } else if b.nation != 0 { b } else if c.nation != 0 { c } else { d }
+    }
+    // Trace a thin contour between districts instead of magnifying the
+    // original atlas pixel used for distant borders. Water casts no vote.
+    if border > 0.0 && tile.nation != 0 {
+        let id = tile.nation
+        tile.border = false
+        if a.nation != id || b.nation != id || c.nation != id || d.nation != id {
+            let vote = bilinear(vote_for(a.nation, id), vote_for(b.nation, id),
+                vote_for(c.nation, id), vote_for(d.nation, id), tx, ty)
+            tile.border = std.f32.abs(vote) < border &&
+                ((a.nation != id && a.nation > 0) || (b.nation != id && b.nation > 0) ||
+                 (c.nation != id && c.nation > 0) || (d.nation != id && d.nation > 0))
+        }
+    }
+    let upper = blend(a.colour.to_u64(), b.colour.to_u64(), tx.to_f64())
+    let lower = blend(c.colour.to_u64(), d.colour.to_u64(), tx.to_f64())
+    let base = blend(upper, lower, ty.to_f64())
+    tile.colour = local_colour(base, altitude, grain, detail)
+    tile.lights = 0
+    if night && tile.nation > 0 && (a.lights | b.lights | c.lights | d.lights) != 0 {
+        let lamps = bilinear(light_level(a, brightness), light_level(b, brightness),
+            light_level(c, brightness), light_level(d, brightness), tx, ty)
+        let glow = std.num.max(0.0f32, grain.lamp * 2.0 + grain.rise * 0.65 - 0.32)
+        let windows = glow * glow * 3.6
+        tile.lights = std.num.clamp(lamps * (1.0 + detail * (windows - 0.945)), 0.0, 255.0).to_u8()
+    }
+    tile
+}
+
+@inline(always)
+priv fn vapour(tiles: Vec<Tile>, field: Vec<u32>, at: f32, v: f32, winds: f32, atmosphere: bool, detail: f32) -> f64 {
+    let top = v.to_u64()
+    let north = cloud_detail(tiles, top * MAP_W, at, winds, atmosphere)
+    let south = cloud_detail(tiles, std.num.min(top + 1, MAP_H - 1) * MAP_W, at, winds, atmosphere)
+    let density = north + (south - north) * (v - top.to_f32()).to_f64()
+    if density <= 0.0 { return 0.0 }
+    let lat = std.f32.abs(v - (MAP_H / 2).to_f32())
+    let mix = if atmosphere { std.num.clamp((lat - 160.0) / 32.0, 0.0, 1.0) } else { 0.0f32 }
+    let y = v * 8.0 + 93.0 + density.to_f32() * 6.0
+    let billow = 0.0f32
+    if mix < 1.0 { billow = grit(field, (at + winds) * 9.0 + v * 0.5, y).rise * (1.0 - mix) }
+    if mix > 0.0 { billow += grit(field, (at + MAP_W.to_f32() - winds) * 9.0 + v * 0.5, y).rise * mix }
+    std.num.clamp(density + density * (1.0 - density) * (billow * 2.1 * detail).to_f64(), 0.0, 1.0)
+}

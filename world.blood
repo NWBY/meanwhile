@@ -32,6 +32,7 @@ pub fn point_at(cell: u64) -> GlobePoint {
 @derive(Copy)
 pub struct Tile {
     colour: u32 = 0
+    elevation: f32 = 0.0
     cloud: u8 = 0
     lights: u8 = 0
     site: u16 = 0
@@ -64,6 +65,7 @@ pub struct World {
     phase: f64 = 0.0
     civil: Society = Society {}
     tiles: Vec<Tile>
+    relief: Vec<u32> = []
     countries: Vec<Nation> = []
     places: Vec<Place> = []
     home: u64 = 0

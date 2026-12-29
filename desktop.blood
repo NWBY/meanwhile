@@ -510,7 +510,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
 }
 
 priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut window: ui.Window,
-    mut scene: ui.Scene<Action>, offscreen: bool) needs { ui.WindowHost } {
+    mut scene: ui.Scene<Action>, offscreen: bool) needs { ui.WindowHost, std.tasks.Tasks } {
     if s.harbour {
         if frame.w != WIDTH || frame.h != HEIGHT { frame = Canvas.blank() }
         frame.render(base, active_fleet(s), s.time, s.now)
@@ -542,7 +542,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
     }
 }
 
-pub fn preview(path: str, layer: str, blood: bool = true) -> bool needs { ui.WindowHost } {
+pub fn preview(path: str, layer: str, blood: bool = true) -> bool needs { ui.WindowHost, std.tasks.Tasks } {
     let district = layer == "--preview-minerals" || layer == "--preview-rare" || layer == "--preview-society" || layer == "--preview-trade" || layer == "--preview-land" || layer == "--preview-ideas" || layer == "--preview-minerals-small" || layer == "--preview-ideas-small"
     let mixed = district || layer == "--preview-mixed" || layer == "--preview-research" || layer == "--preview-mixed-small"
     let origins = mixed || layer == "--preview-origins" || layer == "--preview-ages" || layer == "--preview-origins-small"
@@ -609,6 +609,16 @@ pub fn preview(path: str, layer: str, blood: bool = true) -> bool needs { ui.Win
         open_press(mut s, if layer == "--preview-press" { 0 } else { 3 })
     }
     if layer == "--preview" { s.rehearsing = false }
+    if layer == "--preview-zoom" || layer == "--preview-night" {
+        s.rehearsing = false
+        s.panel = 0
+        s.orbit.focus(s.world.places[s.selected])
+        s.orbit.zoom = 18.0
+        if layer == "--preview-night" {
+            s.orbit = Orbit { lon: 0.85, lat: 0.15, zoom: 12.0, spin: false }
+            s.panel = WORLD
+        }
+    }
     if layer == "--preview-hidden" { s.hidden = true }
     if layer == "--preview-projects" || layer == "--preview-projects-small" {
         sample_projects(mut s)

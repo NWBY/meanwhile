@@ -34,41 +34,74 @@ test "flights stay on the sphere and reverse at the destination" {
 }
 
 test "automatic subpixel rotation refreshes in full when the camera stops or jumps" {
-    let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
-    w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
-    let sky = Sky.empty()
-    let map = Canvas.sized(280, 220)
-    let o = Orbit {}
-    sky.render(mut map, w, o, 0.0, 0)
-    assert !sky.drifting
-    o.lon = 0.001
-    sky.render(mut map, w, o, 0.1, 0)
-    assert sky.drifting
-    o.spin = false
-    sky.render(mut map, w, o, 0.2, 0)
-    assert !sky.drifting
-    let fresh = Sky.empty()
-    let other = Canvas.sized(280, 220)
-    fresh.render(mut other, w, o, 0.2, 0)
-    assert map.data == other.data
-    o.lon = 0.4
-    o.spin = true
-    sky.render(mut map, w, o, 0.3, 0)
-    assert !sky.drifting
+    provide { std.tasks.PoolTasks } {
+        let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
+        w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
+        let sky = Sky.empty()
+        let map = Canvas.sized(280, 220)
+        let o = Orbit {}
+        sky.render(mut map, w, o, 0.0, 0)
+        assert !sky.drifting
+        o.lon = 0.001
+        sky.render(mut map, w, o, 0.1, 0)
+        assert sky.drifting
+        o.spin = false
+        sky.render(mut map, w, o, 0.2, 0)
+        assert !sky.drifting
+        let fresh = Sky.empty()
+        let other = Canvas.sized(280, 220)
+        fresh.render(mut other, w, o, 0.2, 0)
+        assert map.data == other.data
+        o.lon = 0.4
+        o.spin = true
+        sky.render(mut map, w, o, 0.3, 0)
+        assert !sky.drifting
+    }
 }
 
 test "changing the theme redraws the sky without moving the camera" {
-    let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
-    w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
-    let sky = Sky.empty()
-    let frame = Canvas.sized(280, 220)
-    let orbit = Orbit { spin: false }
-    let blood = Theme {}
-    let original = meanwhile_theme()
-    sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
-    let first = frame.data.clone()
-    sky.render(mut frame, w, orbit, 0.0, 0, original.space)
-    assert frame.data != first && sky.backdrop == original.space
-    sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
-    assert frame.data == first
+    provide { std.tasks.PoolTasks } {
+        let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
+        w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
+        let sky = Sky.empty()
+        let frame = Canvas.sized(280, 220)
+        let orbit = Orbit { spin: false }
+        let blood = Theme {}
+        let original = meanwhile_theme()
+        sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
+        let first = frame.data.clone()
+        sky.render(mut frame, w, orbit, 0.0, 0, original.space)
+        assert frame.data != first && sky.backdrop == original.space
+        sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
+        assert frame.data == first
+    }
+}
+
+test "close terrain and clouds interpolate latitude, wrap longitude and keep blackouts dark" {
+    let tiles = Vec.filled<Tile>(MAP_W * 3, Tile {
+        nation: 3, colour: 0x365130, elevation: 0.2, lights: 220, site: 0
+    })
+    for i in MAP_W..MAP_W * 2 {
+        tiles[i].cloud = 255
+        tiles[i].colour = 0xcaa892
+    }
+    let field = relief_field(3751)
+    let off: Vec<u32> = [0]
+    let on: Vec<u32> = [256]
+    let west = MAP_W.to_f32() - 0.25
+    let east = west + MAP_W.to_f32()
+    let coast = landscape(tiles, field, off, west, 0.5, 1.0, true, 0.0)
+    let wrapped = landscape(tiles, field, off, east, 0.5, 1.0, true, 0.0)
+    assert coast.lights == 0 && coast.colour == wrapped.colour
+    assert landscape(tiles, field, on, west, 0.5, 1.0, true, 0.0).lights > 0
+    assert vapour(tiles, field, west, 0.0, 0.0, false, 1.0) == 0.0
+    let middle = vapour(tiles, field, west, 0.5, 0.0, false, 1.0)
+    assert middle > 0.0 && middle < 1.0
+    assert middle == vapour(tiles, field, east, 0.5, 0.0, false, 1.0)
+    assert vapour(tiles, field, west, 1.0, 0.0, false, 1.0) == 1.0
+    tiles[0].elevation = -0.001
+    tiles[0].nation = 0
+    tiles[1].elevation = 0.00001
+    assert landscape(tiles, field, on, 0.0, 0.0, 1.0, true, 0.0).nation == 0
+    assert landscape(tiles, field, on, 1.0, 0.0, 1.0, true, 0.0).nation == 3
 }

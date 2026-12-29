@@ -109,7 +109,8 @@ pub fn marker_visible(i: u64, home: u64, zoom: f64) -> bool {
 
 @derive(Copy)
 pub struct Ray {
-    u: f32, row: u32, normal: GlobePoint,
+    // Keep the original atlas row exact while retaining sub-row latitude.
+    u: f32, v16: u32, normal: GlobePoint,
     pixel: u32, rim: f32
 }
 
@@ -119,6 +120,7 @@ pub struct Sky {
     backdrop: u64 = 0
     background: Canvas
     rays: Vec<Ray> = []
+    rows: Vec<u64> = []
     longitude: f64 = 100.0
     political: bool = false
     layer: u64 = 0
@@ -133,15 +135,50 @@ pub struct Sky {
 
 pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
 
-priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64, space: u64) {
+@inline
+priv fn ground_ray(a: f64, b: f64, d: f64, s: f64, c: f64, pixel: u32) -> Ray {
+    let z = std.f64.sqrt(1.0 - d)
+    let lon = std.f64.atan2(a, z * c - b * s)
+    let lat = std.f64.asin(std.num.clamp(b * c + z * s, -1.0, 1.0))
+    let u = (lon + PI) * MAP_H.to_f64() / PI
+    let v = (PI * 0.5 - lat) * MAP_H.to_f64() / PI
+    let r = 1.0 - z
+    Ray { u: u.to_f32(), v16: (v * 65536.0).to_u32(),
+        normal: GlobePoint { x: a, y: b, z }, pixel,
+        rim: (r * r * r * (0.47 + 0.53 * r)).to_f32() }
+}
+
+// When every ray hits the planet the lengths of all rows are known. Build
+// the projection in parallel on tilt/zoom, reusing its storage during drags.
+priv fn Sky.project(mut sky: Sky, cam: Camera, w: u64, h: u64, s: f64, c: f64) needs { std.tasks.Tasks } {
+    let step = if sky.paired { 2u64 } else { 1u64 }
+    let stride = if sky.paired { w / 2 + 1 } else { w }
+    for y in 0..=h { sky.rows.push(y * stride) }
+    if sky.rays.len() != stride * h {
+        sky.rays = Vec.filled<Ray>(stride * h, ground_ray(0.0, 0.0, 0.0, s, c, 0))
+    }
+    let height = 32u64
+    std.tasks.par_for_chunks_mut(mut sky.rays.view_of_mut(), stride * height) { chunk, mut rays =>
+        for line in 0..rays.len() / stride {
+            let y = chunk * height + line
+            let b = (cam.cy - y.to_f64() - 0.5) / cam.radius
+            for col in 0..stride {
+                let x = std.num.min(w - 1, col * step)
+                let a = (x.to_f64() + 0.5 - cam.cx) / cam.radius
+                rays[line * stride + col] = ground_ray(a, b, a * a + b * b, s, c, ((y * w + x) * 4).to_u32())
+            }
+        }
+    }
+}
+
+priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64, space: u64) needs { std.tasks.Tasks } {
     if sky.radius == cam.radius && sky.tilt == tilt && sky.backdrop == space &&
         sky.background.w == map.w && sky.background.h == map.h { return }
     sky.backdrop = space
     sky.longitude = 100.0
     sky.tilt = tilt
     sky.radius = cam.radius
-    sky.rays.clear()
-    let base = Canvas.sized(map.w, map.h)
+    sky.rows.clear()
     let (s, c) = std.f64.sin_cos(tilt)
     // Only interpolate between adjacent rays when the entire viewport is
     // on the globe and even the most oblique texel spans two screen pixels.
@@ -150,12 +187,21 @@ priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64, space: u6
     let half_h = cam.cy / cam.radius
     let z2 = 1.0 - half_w * half_w - half_h * half_h
     let max_y = std.f64.abs(s) + half_h * c
-    let limit = MAP_W.to_f64() / PI
+    let limit = MAP_W.to_f64() / PI * DETAIL_RATE.to_f64()
     sky.paired = z2 > 0.0 && max_y < 1.0 && cam.radius * cam.radius * z2 * (1.0 - max_y * max_y) >= limit * limit
+    if z2 > 0.0 {
+        if sky.background.w != map.w || sky.background.h != map.h {
+            sky.background = Canvas.sized(map.w, map.h)
+        }
+        sky.project(cam, map.w.to_u64(), map.h.to_u64(), s, c)
+        return
+    }
+    let base = Canvas.sized(map.w, map.h)
+    sky.rays.clear()
     for y in 0..map.h {
+        sky.rows.push(sky.rays.len())
         let b = (cam.cy - y.to_f64() - 0.5) / cam.radius
         for x in 0..map.w {
-            if sky.paired && x % 2 == 1 && x + 1 < map.w { continue }
             let a = (x.to_f64() + 0.5 - cam.cx) / cam.radius
             let d = a * a + b * b
             if d > 1.0 {
@@ -174,17 +220,10 @@ priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64, space: u6
                 }
                 continue
             }
-            let z = std.f64.sqrt(1.0 - d)
-            let lon = std.f64.atan2(a, z * c - b * s)
-            let lat = std.f64.asin(std.num.clamp(b * c + z * s, -1.0, 1.0))
-            let u = (lon + PI) * MAP_H.to_f64() / PI
-            let row = std.num.min(MAP_H - 1, ((PI * 0.5 - lat) * MAP_H.to_f64() / PI).to_u64())
-            let r = 1.0 - z
-            sky.rays.push(Ray { u: u.to_f32(), row: (row * MAP_W).to_u32(),
-                normal: GlobePoint { x: a, y: b, z }, pixel: ((y * map.w + x) * 4).to_u32(),
-                rim: (r * r * r * (0.47 + 0.53 * r)).to_f32() })
+            sky.rays.push(ground_ray(a, b, d, s, c, ((y * map.w + x) * 4).to_u32()))
         }
     }
+    sky.rows.push(sky.rays.len())
     sky.background = move base
 }
 
@@ -259,7 +298,7 @@ pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
     (local.cloud(detail) * 100.0).round().to_u64()
 }
 
-pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64, space: u64 = 0x0a0a0a) {
+pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64, space: u64 = 0x0a0a0a) needs { std.tasks.Tasks } {
     let cam = Camera.new(o, map.w, map.h)
     sky.prepare(map, cam, o.lat, space)
 
@@ -281,9 +320,6 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     sky.longitude = o.lon
     sky.political = o.political
     sky.layer = layer
-    let early = ancient(w.civil)
-    let biosphere = !w.civil.land.is_empty()
-    let sea = w.civil.sea_mm / 10
     if live && w.civil.month != sky.month {
         sky.month = w.civil.month
         sky.brightness.clear()
@@ -316,22 +352,82 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         start -= start % stride
         end -= end % stride
     }
+    let scale = (cam.radius * PI / MAP_H.to_f64()).to_f32()
+    let detail = if w.relief.is_empty() || o.zoom < 1.6 { 0.0f32 } else { std.num.clamp((scale - 1.8) * 0.19, 0.0, 1.0) }
+    let lighting = Sunlight { light, divisor, shift, winds, owner, detail, border: if o.political { 1.7 / scale } else { 0.0 }, paired: sky.paired, political: o.political }
+    if detail > 0.0 && end - start > 24000 {
+        render_rows(mut sky.background.data.view_of_mut(), sky.rays, sky.rows, sky.brightness, w, lighting, map.w.to_u64() * 4, start, end)
+    } else {
+        render_band(mut sky.background.data.view_of_mut(), 0, start, end, sky.rays, sky.brightness, w, lighting)
+    }
+    map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
+    if atmosphere { weather_art(mut map, cam, w, time) }
+}
+
+@derive(Copy)
+priv struct Sunlight {
+    light: GlobePoint, divisor: f64, shift: f32, winds: f32, owner: u64,
+    detail: f32, border: f32, paired: bool, political: bool
+}
+
+// Every band owns complete scanlines. Share the same immutable snapshot,
+// then draw storms and markers only after the paint jobs have joined.
+priv fn render_rows(mut pixels: [u8], rays: Vec<Ray>, rows: Vec<u64>, brightness: Vec<u32>,
+    w: World, sun: Sunlight, stride: u64, start: u64, end: u64) needs { std.tasks.Tasks } {
+    let height = if end - start < rays.len() { 8u64 } else { 32u64 }
+    std.tasks.par_for_chunks_mut(mut pixels, stride * height) { n, mut buffer =>
+        let first = n * height
+        let last = std.num.min(first + height, rows.len() - 1)
+        if rows[last] > start && rows[first] < end {
+            render_band(mut buffer, first * stride, std.num.max(start, rows[first]),
+                std.num.min(end, rows[last]), rays, brightness, w, sun)
+        }
+    }
+}
+
+priv fn render_band(mut pixels: [u8], offset: u64, start: u64, end: u64, rays: Vec<Ray>,
+    brightness: Vec<u32>, w: World, sun: Sunlight) {
+    let light = sun.light
+    let divisor = sun.divisor
+    let shift = sun.shift
+    let winds = sun.winds
+    let owner = sun.owner
+    let detail = sun.detail
+    let paired = sun.paired
+    let atmosphere = !w.civil.sky.veil.is_empty()
+    let live = !w.civil.towns.is_empty()
+    let early = ancient(w.civil)
+    let biosphere = !w.civil.land.is_empty()
+    let sea = w.civil.sea_mm / 10
     let previous = 0u64
     let last = 0u64
     for index in start..end {
-        let ray = sky.rays[index]
+        let ray = rays[index]
         let p = ray.normal
         let sunlight = p.dot(light)
         let x = ray.u + shift
-        let row = ray.row.to_u64()
-        // Filter across the rotating longitude, including the wrap at ±180°.
+        let row = std.num.min(MAP_H - 1, (ray.v16 >> 16).to_u64()) * MAP_W
         let at = x + MAP_W.to_f32() - 0.5
-        let left = at.to_u64()
-        let t = (at - left.to_f32()).to_f64()
-        let a = w.tiles[row + left % MAP_W]
-        let b = w.tiles[row + (left + 1) % MAP_W]
-        let tile = if t < 0.5 { a } else { b }
-        tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
+        let tile = Tile {}
+        let cloud = 0.0f64
+        if detail > 0.0 {
+            let v = std.num.clamp(ray.v16.to_f32() / 65536.0 - 0.5, 0.0, (MAP_H - 1).to_f32())
+            tile = landscape(w.tiles, w.relief, brightness, at, v, detail, sunlight < 0.167, sun.border)
+            cloud = vapour(w.tiles, w.relief, at, v, winds, atmosphere, detail)
+        } else {
+            let left = at.to_u64()
+            let t = (at - left.to_f32()).to_f64()
+            let a = w.tiles[row + left % MAP_W]
+            let b = w.tiles[row + (left + 1) % MAP_W]
+            tile = if t < 0.5 { a } else { b }
+            tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
+            if sunlight < 0.167 && (a.lights > 0 || b.lights > 0) {
+                let lights = a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t
+                let gain = if live { brightness[if a.lights > b.lights { a.site.to_u64() } else { b.site.to_u64() }].to_f64() / 256.0 } else { 1.0 }
+                tile.lights = std.num.min(255.0, lights * gain).to_u8()
+            }
+            cloud = cloud_detail(w.tiles, row, at, winds, atmosphere)
+        }
         if biosphere && tile.nation > 0 {
             let district = tile.nation.to_u64() - 1
             let dry = w.civil.land[district].degraded
@@ -342,16 +438,10 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
                 tile.colour = blend(tile.colour.to_u64(), 0xc09058, dry.to_f64() / 155.0).to_u32()
             }
         }
-        if live && o.political && tile.nation > 0 {
+        if live && sun.political && tile.nation > 0 {
             let state = w.civil.nations[tile.nation.to_u64() - 1]
             tile.nation = if early && state.population == 0 { 0 } else { (state.ruler + 1).to_u8() }
         }
-        if sunlight < 0.167 && (a.lights > 0 || b.lights > 0) {
-            let lights = a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t
-            let gain = if live { sky.brightness[if a.lights > b.lights { a.site.to_u64() } else { b.site.to_u64() }].to_f64() / 256.0 } else { 1.0 }
-            tile.lights = std.num.min(255.0, lights * gain).to_u8()
-        }
-        let cloud = cloud_detail(w.tiles, row, at, winds, atmosphere)
         if atmosphere {
             let local = w.civil.sky.local_veil(x.to_u64(), row / MAP_W)
             cloud = local.cloud(cloud)
@@ -368,22 +458,20 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             }
         }
         let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
-            (sunlight + p.z) * divisor, o.political, owner)
-        let i = ray.pixel.to_u64()
-        if sky.paired {
-            if i == last + 8 {
+            (sunlight + p.z) * divisor, sun.political, owner)
+        let i = ray.pixel.to_u64() - offset
+        if paired {
+            if index > start && i == last + 8 {
                 let mid = (previous + rgb - ((previous ^ rgb) & 0x010101)) >> 1
-                sky.background.data[i - 4] = (mid >> 16).to_u8()
-                sky.background.data[i - 3] = ((mid >> 8) & 255).to_u8()
-                sky.background.data[i - 2] = (mid & 255).to_u8()
+                pixels[i - 4] = (mid >> 16).to_u8()
+                pixels[i - 3] = ((mid >> 8) & 255).to_u8()
+                pixels[i - 2] = (mid & 255).to_u8()
             }
             last = i
             previous = rgb
         }
-        sky.background.data[i] = (rgb >> 16).to_u8()
-        sky.background.data[i + 1] = ((rgb >> 8) & 255).to_u8()
-        sky.background.data[i + 2] = (rgb & 255).to_u8()
+        pixels[i] = (rgb >> 16).to_u8()
+        pixels[i + 1] = ((rgb >> 8) & 255).to_u8()
+        pixels[i + 2] = (rgb & 255).to_u8()
     }
-    map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
-    if atmosphere { weather_art(mut map, cam, w, time) }
 }
