@@ -2,7 +2,7 @@ namespace meanwhile
 
 // Record an encounter once for both parties. Only the latest participant in
 // a district is considered, so one busy district cannot trigger a cascade.
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 priv struct Connection { a: u64, b: u64, allied: bool, district: u64 }
 
 priv fn landmark(p: Project) -> str {

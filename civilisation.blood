@@ -2,7 +2,7 @@ namespace meanwhile
 
 // One ration feeds a resident for a month. Use integers throughout so that
 // one month from a save and the same month in a long replay agree exactly.
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Community {
     payroll: i64 = 0
     repairs: i64 = 0
@@ -29,7 +29,7 @@ pub struct Community {
     city: bool
 }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Government {
     frontier: i64 = 0
     free_since: u64 = 0
@@ -62,13 +62,13 @@ pub struct Government {
     roads: i64 = 0
 }
 
-@derive(Copy, Eq, std.Json)
+@derive(Copy, Eq, std.Json, bind.Pack)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
     Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission
 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Story {
     event: Incident = .Protest
     cause: Hazard = .Thunder
@@ -80,7 +80,7 @@ pub struct Story {
     amount: i64 = 0
 }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Society {
     records: Records = Records {}
     seed: u64 = 0

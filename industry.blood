@@ -5,7 +5,7 @@ namespace meanwhile
 // but its founding date remains part of its registration in the Chronicle.
 pub const CHARTERS: u64 = STATES * 2
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Firm {
     hq: u64
     key: u64
@@ -40,7 +40,7 @@ pub struct Firm {
     value: i64 = 0
 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Branch {
     place: u64
     firm: u64

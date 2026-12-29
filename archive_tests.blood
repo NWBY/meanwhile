@@ -1,0 +1,41 @@
+namespace meanwhile
+
+test "century volumes read the previous gzip JSON format and preserve every story field" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "old-volume")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v6.json")?
+        let sites = mission_sites()
+        let j = Journal { through: 2 }
+        let c = j.replay(sites, 2)
+        c.news.push(Story { when_month: 2, topic: .Power, at: 3, other: 111,
+            event: .Sanctions, cause: .Tsunami, featured: false, amount: -4500000000 })
+        let old = Snapshot { digest: prefix_hash(j, 2), civil: c.clone() }
+        let gzip = std.compress.gzip.compress_level(std.json.encode(old), 1)
+        std.sys.Fs.write_atomic("$path.2.gz", gzip.view_of())?
+        let .Some(legacy) = load_volume(path, j, sites, 2) else { assert false; return }
+        assert std.json.encode(legacy) == std.json.encode(c)
+        assert checkpoint(path, j, legacy)
+        let .Some(saved) = load_volume(path, j, sites, 2) else { assert false; return }
+        assert std.json.encode(saved) == std.json.encode(c)
+    }
+}
+
+test "malformed story columns, trailing bytes and unknown checkpoint formats are rejected" {
+    let page = columnar(Snapshot { digest: 1, civil: Society {} })
+    let data = std.buf.new<u8>()
+    data.push_str("MWC")
+    data.push(VOLUME_FORMAT)
+    page.months.push(1)
+    page.pack(mut data)
+    assert unpack_edition(data.view_of()).is_none()
+    page.months.clear()
+    let good = std.buf.new<u8>()
+    good.push_str("MWC")
+    good.push(VOLUME_FORMAT)
+    page.pack(mut good)
+    assert unpack_edition(good.view_of()).is_some()
+    good.push(0u8)
+    assert unpack_edition(good.view_of()).is_none()
+    assert unpack_edition("MWC?").is_none()
+}

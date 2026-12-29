@@ -2,7 +2,7 @@ namespace meanwhile
 
 // A house can survive a succession or a change of industry. Private firms
 // have a founding family, including firms trading under a brand name.
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 priv struct House {
     reigns: u64 = 0
     heirs: u64 = 0
@@ -13,7 +13,7 @@ priv struct House {
     location: u64 = 0
 }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 priv struct Records {
     damage: i64 = 0
     struck: u64 = 0

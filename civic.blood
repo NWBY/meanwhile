@@ -2,7 +2,7 @@ namespace meanwhile
 
 // A compact record of an event contains stable IDs, never a pointer into a
 // mutable cabinet or company. Historic headlines survive a change of owner.
-@derive(Copy, Eq, std.Json)
+@derive(Copy, Eq, std.Json, bind.Pack)
 pub enum Incident {
     Protest, March, Walkout, Riot, Settlement, Emergency, CivilWar, Revolt, Coup,
     Ballot, Victory, Resign, Death, Heir, Dictator, Scandal, Spy,
@@ -16,13 +16,13 @@ pub fn Society.report(mut c: Society, at: u64, event: Incident, other: u64, amou
     c.news.push(Story { topic: .Power, when_month: c.month, at, event, other, amount, featured: !minor })
 }
 
-@derive(Copy, Eq, std.Json)
+@derive(Copy, Eq, std.Json, bind.Pack)
 pub enum Posture { Home, Parade, Exercise, Mobilise, Blockade, Campaign }
 
-@derive(Copy, Eq, std.Json)
+@derive(Copy, Eq, std.Json, bind.Pack)
 pub enum Movement { Quiet, Protest, March, Walkout, Riot, CivilWar }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Office {
     leader: u64
     since: u64
@@ -61,7 +61,7 @@ pub struct Office {
     stoppage: i64 = 0
 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Accord {
     a: u64
     b: u64
@@ -73,7 +73,7 @@ pub struct Accord {
     shipments: i64 = 0
 }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Affairs {
     ranks: Vec<Vec<u64>> = []
     states: Vec<Office> = []

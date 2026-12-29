@@ -142,7 +142,7 @@ The app writes the seed, calendar, pause state, migration dates, grants and miss
 
 When no v6 file or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-The worker writes compressed century checkpoints. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+Each century the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Existing gzip JSON checkpoints still open. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
 Every five minutes away adds one month, up to 100 years per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. The journal still has a 64 MiB input limit. Project reports, mission inputs and archive storage grow with use.
 

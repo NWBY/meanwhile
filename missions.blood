@@ -5,10 +5,10 @@ namespace meanwhile
 @derive(Copy, std.Json)
 pub struct Dispatch { month: u64, origin: u64, ticket: u64 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct ProjectReport { story: u64, kind: u64, result: i64 }
 
-@derive(std.Json)
+@derive(std.Json, bind.Pack)
 pub struct Project {
     esteem: i64 = 0
     monument: u64 = SETTLEMENTS

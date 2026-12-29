@@ -4,7 +4,7 @@ namespace meanwhile
 // summarised only for published months, including archived editions.
 pub const BANDS: u64 = 60
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Band {
     residents: i64 = 0
     largest: u64 = SETTLEMENTS
