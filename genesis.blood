@@ -108,6 +108,7 @@ priv fn genesis(s: Desk, mut v: ui.View<Action>) {
                 proof(theme, mut v)
                 v.text("caption", "YOUR WORLD", head)
                 v.text("name", if choice.is_some() { planet(choice ?? 0) } else { "Untitled" }, title)
+                theme_picker(s, mut v, true)
             }
             v.col("intro", ui.Box { w: .Fixed(410.0), gap: 13.0 }) { mut v =>
                 v.text("start-at", "Choose a beginning", heading)

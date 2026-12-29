@@ -270,6 +270,8 @@ priv fn map_tools(s: Desk, mut v: ui.View<Action>, width: f32) {
         link(theme, mut v, "tour", if s.tour { "End tour" } else { "Tour" }, .Tour, s.tour)
         link(theme, mut v, "eco", "Eco", .Energy, s.eco)
         link(theme, mut v, "focus", "Hide UI", .Hide, false)
+        divider(theme, mut v, "appearance")
+        theme_picker(s, mut v, width >= 660.0)
     }
 }
 
@@ -319,13 +321,14 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
     let width = v.vp().w
     let slots = fleet.ships.len()
     let compact = (width - 405.0) / std.num.max(1u64, slots).to_f32() < 229.0
-    let error = s.history_error || s.save_error || !s.ready
+    let error = s.history_error || s.save_error || s.theme_error || !s.ready
     let short = width < 1050.0 || slots > 3
     line(theme, mut v, "floor")
     v.row("dock", ui.Box { h: .Fixed(DOCK - 1.0), pad: ui.Insets.xy(if short { 14.0 } else { 32.0 }, 0.0),
         gap: if short { 4.0 } else { 14.0 }, align: .Center }) { mut v =>
         if error {
-            let note = if s.history_error { "Could not save history. Check the world journals." } else if s.save_error { "Could not save the reef survey." } else { "Reading the world archive…" }
+            let note = if s.history_error { "Could not save history. Check the world journals." } else if s.save_error { "Could not save the reef survey." }
+                else if s.theme_error { "Theme changed for this session only. Could not save the preference." } else { "Reading the world archive…" }
             v.text("notice", note, alert)
         } else if slots == 0 {
             v.text("status", "Agents idle", label)
@@ -381,6 +384,7 @@ priv fn draw(s: Desk, mut v: ui.View<Action>) {
         if s.query.is_empty() || local || s.hidden {
             v.key(.Char('d'), ui.Mods {}, .Demo)
             v.key(.Char('f'), ui.Mods {}, .Fullscreen)
+            v.key(.Char('t'), ui.Mods {}, .ChooseTheme(!theme.blood))
             v.key(.Space, ui.Mods {}, .Motion)
             if !local { v.key(.Char('h'), ui.Mods {}, .Hide) }
         }

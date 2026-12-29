@@ -1,0 +1,60 @@
+namespace meanwhile
+
+test "the two themes round trip independently of a world and its watchlist" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "themes")?
+        defer dir.close_quiet()
+        let path = dir.join("theme-v1")?
+        assert read_theme(path).blood
+        let s = Desk { creating: true, seed_text: "3751", start_age: 2 }
+        let screen = ui.Scene.open<Action>(128, 944.0, 656.0)
+        let shell = ui.FakeShell {}
+        let root = ui.key("create").child("spread")
+        let picker = root.child("plate").child("themes")
+        let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+        screen.input_with(mut s, .Activate { id: picker.child("meanwhile") }, draw, on)
+        assert !s.theme.blood && s.theme_dirty && s.creating
+        assert s.seed_text == "3751" && s.start_age == 2 && !s.preferences_dirty
+        save_theme(mut s, path)
+        assert !s.theme_dirty && !s.theme_error && !read_theme(path).blood
+        assert fresh_home(dir.path()) && !std.sys.Fs.exists(dir.join("watch.json")?)?
+        let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+        screen.input_with(mut s, .Activate { id: picker.child("blood") }, draw, on)
+        assert s.theme.blood && s.theme_dirty
+        save_theme(mut s, path)
+        assert std.sys.Fs.read_text(path)? == "Blood"
+        std.sys.Fs.write_atomic(path, "unknown")?
+        assert read_theme(path).blood
+        save_theme(mut s, path)
+        assert std.sys.Fs.read_text(path)? == "unknown"
+    }
+}
+
+test "switching the compact globe between Blood and Meanwhile preserves the selected region and clock" {
+    let s = Desk { ready: true, paused: true, selected: 8, panel: MINES_PAGE, ore: TIDESTONE }
+    s.world.places = mission_sites()
+    for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
+    for i in 0..SETTLEMENTS { s.world.countries[s.world.places[i].country].places.push(i) }
+    s.world.civil = opening(0, 0).replay(s.world.places, 3)
+    s.world.civil.prepare_display(s.world.places)
+    let before = std.json.encode(s.world.civil)
+    let screen = ui.Scene.open<Action>(128, 944.0, 656.0)
+    let shell = ui.FakeShell {}
+    s.tour = true
+    let tools = ui.key("screen").child("atlas").child("stage").child("controls")
+    let picker = tools.child("themes")
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    screen.input_with(mut s, .Activate { id: picker.child("meanwhile") }, draw, on)
+    assert !s.theme.blood && s.theme.accent == 0x7ee3cd && s.theme_dirty
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let missing = ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    let bounds = screen.rect_of(tools) ?? missing
+    let left = screen.rect_of(tools.child("out")) ?? missing
+    let right = screen.rect_of(picker.child("meanwhile")) ?? missing
+    assert left.w > 0.0 && right.w > 0.0
+    assert left.x >= bounds.x && right.x + right.w <= bounds.x + bounds.w + 1.0
+    screen.input_with(mut s, .Key { key: .Char('t') }, draw, on)
+    assert s.theme.blood && s.theme.accent == 0xff4258
+    assert s.paused && s.selected == 8 && s.ore == TIDESTONE && s.panel == MINES_PAGE
+    assert std.json.encode(s.world.civil) == before
+}

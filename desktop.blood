@@ -1,6 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
+    ChooseTheme { blood: bool },
     Ore { index: u64 }, Deposit { id: u64, ore: u64 }, Energy, WatchItem { item: Watch }, Edition { tab: u64 }, Timelapse, Create, StartAt { index: u64 }, Reroll, Seed { text: str },
     ProjectsList, Project { key: u64 }, Report { story: u64 }, Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
@@ -12,6 +13,8 @@ priv enum Action {
 
 priv struct Desk {
     theme: Theme = Theme {}
+    theme_dirty: bool = false
+    theme_error: bool = false
     watches: Vec<Watch> = []
     eco: bool = false
     preferences_dirty: bool = false
@@ -279,6 +282,12 @@ priv fn directory_of(mut s: Desk, cities: bool) {
 
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
+        .ChooseTheme(blood) => {
+            if blood != s.theme.blood || s.theme_error {
+                s.theme = if blood { Theme {} } else { meanwhile_theme() }
+                s.theme_dirty = true
+            }
+        }
         .Ore(index) => s.ore = index
         .Deposit { id, ore } => s.deposit(id, ore)
         .Energy => { s.eco = !s.eco }
@@ -809,7 +818,8 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
     let sky = Sky.empty()
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
     let events = Vec.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
-    let s = Desk {}
+    let theme_path = std.path.join(dir, "theme-v1")
+    let s = Desk { theme: read_theme(theme_path) }
     let path_civil = std.path.join(dir, "orra-v6.json")
     let journal = read_history(path_civil) ?? Journal {}
     let seed = journal.seed
@@ -820,7 +830,9 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
             scene.invalidate()
             let kind = scene.step_host_with(s, mut window, draw)
             let _ = window.present(mut scene, kind, false)
-            if !window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { return 0 }
+            let running = window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on)
+            save_theme(mut s, theme_path)
+            if !running { return 0 }
         }
         seed = parse_seed(s.seed_text) ?? return 2
         journal = opening(seed, s.start_age)
@@ -906,7 +918,12 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
             let wait = if sleeping { 180u64 } else if s.dragging { 8u64 } else if s.paused { 160u64 }
                 else if s.eco { 240u64 } else if paint_ms >= 25 { 108u64 }
                 else if s.harbour { 32u64 } else { 64u64 }
-            if !window.poll_inputs_with(wait, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+            let running = window.poll_inputs_with(wait, mut events, mut scene, mut s, ui.OutlineText {}, draw, on)
+            if s.theme_dirty {
+                save_theme(mut s, theme_path)
+                scene.invalidate()
+            }
+            if !running { break }
         }
         if s.ready { let _ = jobs.send(clock_update(s, 0)) }
         jobs.close()

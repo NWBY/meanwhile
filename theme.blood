@@ -68,3 +68,38 @@ priv fn meanwhile_theme() -> Theme {
 priv fn brand_name(theme: Theme) -> str {
     if theme.blood { "MEANWHILE" } else { "Meanwhile" }
 }
+
+priv fn read_theme(path: str) -> Theme needs { std.sys.Fs } {
+    let saved = std.sys.Fs.read_text(path) ?? return Theme {}
+    if saved.trim() == "Meanwhile" { meanwhile_theme() } else { Theme {} }
+}
+
+priv fn save_theme(mut s: Desk, path: str) needs { std.sys.Fs } {
+    if !s.theme_dirty { return }
+    s.theme_dirty = false
+    s.theme_error = false
+    let name = if s.theme.blood { "Blood" } else { "Meanwhile" }
+    std.sys.Fs.write_atomic(path, name) ?? { s.theme_error = true }
+}
+
+priv fn theme_picker(s: Desk, mut v: ui.View<Action>, caption: bool) {
+    let theme = s.theme
+    v.row("themes", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+        if caption {
+            v.text("label", if s.theme_error { "UNSAVED  " } else { "THEME  " }, v.style(micro(theme, theme.mist)))
+        }
+        for blood in [true, false] {
+            let active = blood == theme.blood
+            let style = v.style(ui.Style {
+                pad: ui.Insets.xy(9.0, 6.0), radius: theme.corner,
+                bg: .Some(tint(if active { theme.tab_active } else { theme.surface })),
+                hover_bg: .Some(tint(if active { theme.tab_hover } else { theme.row_hover })),
+                pressed_bg: .Some(tint(theme.tab_down)),
+                ..typeset(if active { theme.on_highlight } else { theme.link_text }, 12.0, theme.button_face, 0.0)
+            })
+            let name = if blood { "Blood" } else { "Meanwhile" }
+            v.button_styled(if blood { "blood" } else { "meanwhile" }, name, style, .ChooseTheme(blood))
+            v.describe_click_label(if active { "$name theme selected" } else { "Use $name theme" })
+        }
+    }
+}
