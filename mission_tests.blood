@@ -1,0 +1,125 @@
+namespace meanwhile
+
+priv fn mission_sites() -> Vec<Place> {
+    let sites: Vec<Place> = []
+    for i in 0..SETTLEMENTS {
+        sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
+    }
+    move sites
+}
+
+test "the technology and the historical frontier both constrain missions" {
+    assert programme(1842, 6, 1) == PROSPECT
+    assert programme(1880, 2, 1) == RAILWAY
+    assert programme(1920, 3, 2) == TALKS
+    assert programme(2000, 6, 1) == SATELLITE
+    assert programme(2000, 3, 1) == SCIENCE
+    assert programme(2090, 6, 2) == PROBE
+    assert programme(2090, 4, 2) == TALKS
+}
+
+test "a damaged project home attracts a mission that restores real homes and jobs" {
+    let sites = mission_sites()
+    let c = Society.found(sites)
+    c.towns[20].repairs = 500
+    c.towns[20].damage = 500
+    c.towns[20].workplaces = 200
+    c.towns[20].housing -= 500
+    c.towns[20].jobs -= 200
+    let jobs = c.towns[20].jobs
+    let housing = c.towns[20].housing
+    let task = c.dispatch(sites, Dispatch { month: 0, origin: 20, ticket: 12 })
+    assert task.kind == RECOVERY && task.at == 20
+    assert c.towns[20].housing > housing && c.towns[20].jobs > jobs
+    assert c.towns[20].housing - housing == c.sky.rebuilt && c.towns[20].repairs + c.sky.rebuilt == 500
+    assert c.projects[0].home == 20 && c.projects[0].relief == 1 && c.balanced(sites)
+}
+
+test "infrastructure work follows an actual supplier and contributes to its recovery" {
+    let sites = mission_sites()
+    let c = test_market()
+    c.exchange.deals[2 * SERVICES + GRID] = Contract { lead: 0, backup: 1, share: 85 }
+    c.power.firms[0].until = c.month + 4
+    supply(mut c)
+    let cash = c.power.firms[0].cash
+    let task = c.dispatch(sites, Dispatch { month: c.month, origin: 2, ticket: 20 })
+    assert task.kind == GRID_AID && task.at == 2
+    assert c.exchange.deals[2 * SERVICES + GRID].reserve == 19
+    assert c.power.firms[0].until == c.month + 3 && c.power.firms[0].cash == cash + 80
+    assert partner_firm(c, 0) == 0
+    c.power.firms[0].key += SECTORS * CHARTERS
+    assert partner_firm(c, 0) == CHARTERS
+}
+
+test "v5 migration retains prior surveys and project replay excludes future missions" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "missions")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v5.json")?
+        let old = dir.join("orra-v4.json")?
+        let data = r#"{"version":4,"weather_from":1,"power_from":2,"enterprise_from":4,"through":12,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
+        std.sys.Fs.write_atomic(old, data)?
+        let j = read_history(path) ?? Journal {}
+        assert j.version == 5 && j.valid() && j.grants.len() == 1 && j.paused && j.enterprise_from == 4
+        let sites = mission_sites()
+        let c = j.replay(sites, 12)
+        assert c.stations == 1 && c.projects.is_empty()
+        for i in 0..4u64 {
+            let run = Dispatch { month: c.month, origin: 27, ticket: i + 1 }
+            j.missions.push(run)
+            let _ = c.dispatch(sites, run)
+            c.advance(sites)
+        }
+        j.through = c.month
+        assert c.projects.len() == 1 && c.projects[0].charter != 0 && write_history(mut j, path)
+        let loaded = read_history(path) ?? Journal {}
+        let past = loaded.replay(sites, 13)
+        assert past.projects[0].missions == 2 && past.projects[0].charter == 0
+        let now = loaded.replay(sites, 16)
+        assert now.projects[0].missions == 4 && now.news.len() == c.news.len()
+        assert now.population == c.population && now.projects[0].key == 27
+        assert std.sys.Fs.read_text(old)? == data
+        j.missions.push(Dispatch { month: 16, origin: 27, ticket: 1 })
+        assert !j.valid()
+    }
+}
+
+test "the live worker credits each identifiable turn once even across restarts and archive seeks" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "turns")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v5.json")?
+        let sites = mission_sites()
+        let claude = Event { origin: 84, session: 6, turn: 9, provider: .Claude, signal: .Survey }
+        let codex = Event { provider: .Codex, ..claude }
+        for pass in 0..2u64 {
+            let jobs = std.sync.Channel.unbounded<Work>()
+            let box = std.sync.Channel.unbounded<Edition>()
+            scope {
+                let task = fork { historian(sites, path, jobs, box) }
+                let _ = jobs.send(Work { clock: true, paused: true, contribution: .Some(claude) })
+                if pass == 0 {
+                    let _ = jobs.send(Work { months: 2 })
+                    let _ = jobs.send(Work { seek: .Some(0) })
+                    let _ = jobs.send(Work { contribution: .Some(codex) })
+                    let _ = jobs.send(Work { live: true })
+                }
+                jobs.close()
+                task.join_ok()
+            }
+            std.sync.Channel.release(move jobs)
+            defer std.sync.Channel.release(move box)
+            let start = box.recv()?
+            if pass == 0 {
+                let first = box.recv()?
+                assert first.note.is_some() && first.civil.projects[0].missions == 1
+                let _ = box.recv()?
+                let earlier = box.recv()?
+                assert earlier.civil.projects[0].missions == 1 && earlier.civil.month == 0
+                let live = box.recv()?
+                assert live.civil.projects[0].missions == 2 && live.civil.month == 2
+            } else { assert start.civil.projects.len() == 1 && start.civil.projects[0].missions == 2 && box.len() == 0 }
+            assert (read_history(path) ?? Journal {}).missions.len() == 2
+        }
+    }
+}

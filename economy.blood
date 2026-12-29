@@ -302,6 +302,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     for t in mut c.towns { t.change = t.people }
     resettle(mut c, places)
     census(mut c, places)
+    if !c.projects.is_empty() { project_year(mut c) }
     council(mut c)
     if !c.power.states.is_empty() {
         for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }

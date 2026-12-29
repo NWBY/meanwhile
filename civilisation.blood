@@ -61,7 +61,7 @@ pub struct Government {
 @derive(Copy, Eq)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
-    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power
+    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission
 }
 
 @derive(Copy)
@@ -77,6 +77,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    projects: Vec<Project> = []
     exchange: Exchange = Exchange {}
     power: Affairs = Affairs {}
     bands: Vec<Band> = []

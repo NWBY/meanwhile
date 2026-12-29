@@ -3,6 +3,7 @@ namespace meanwhile
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len() == 1 && args[0] == "--study-projects" { return project_study() }
         if args.len() == 1 && args[0] == "--project" {
             let dir = std.sys.Fs.resolve(".") ?? return 1
             let key = workspace_id(dir, std.sys.Env.var_non_empty("MEANWHILE_PROJECT") ?? "")
@@ -41,7 +42,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [--project | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--project | --study-projects | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
             2
         }
     }

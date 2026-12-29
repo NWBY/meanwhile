@@ -1,0 +1,56 @@
+namespace meanwhile
+
+// Stress one accepted contribution per month for three centuries. Calls
+// use the real fleet and journal, with both providers and repeated events.
+pub fn project_study() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+    let w = World.generate()
+    let c = Society.found(w.places)
+    let j = Journal { through: 3600 }
+    let month: Vec<u64> = []
+    let dispatch: Vec<u64> = []
+    let counts = Vec.filled<u64>(FORMED, 0)
+    let fleet = Fleet {}
+    for i in 0..j.through {
+        let provider = if i / 24 % 2 == 0 { Provider.Claude } else { Provider.Codex }
+        let e = Event { origin: 70 + i % 24, provider, session: i + 10, turn: i + 1, signal: .Launch }
+        fleet.observe(e, i)
+        let action = Event { signal: .Survey, ..e }
+        let .Some(run) = fleet.contribution(action, i) else { return 1 }
+        if fleet.contribution(action, i).is_some() { return 1 }
+        let start = std.sys.Clock.now()
+        let d = Dispatch { month: c.month, origin: run.identity(), ticket: run.ticket() }
+        let task = c.dispatch(w.places, d)
+        j.missions.push(d)
+        dispatch.push((std.sys.Clock.now() - start + 999) / 1000)
+        counts[task.kind] += 1
+        fleet.observe(Event { signal: .Return, ..e }, i)
+        let step = std.sys.Clock.now()
+        c.advance(w.places)
+        month.push((std.sys.Clock.now() - step) / 1000)
+        if i % 120 == 119 && !c.balanced(w.places) { return 1 }
+    }
+    if c.projects.len() != 24 || !j.valid() { return 1 }
+    let bytes = std.json.encode(j)
+    let loaded = std.json.decode<Journal>(bytes) ?? return 1
+    let start = std.sys.Clock.now()
+    let again = loaded.replay(w.places, loaded.through)
+    let ms = (std.sys.Clock.now() - start) / 1000000
+    if !again.balanced(w.places) || c.news.len() != again.news.len() || c.population != again.population ||
+        c.traded != again.traded || c.projects.len() != again.projects.len() { return 1 }
+    let roles = Vec.filled<u64>(4, 0)
+    for i in 0..c.projects.len() {
+        let p = c.projects[i]
+        if p.missions != 150 || p.key != again.projects[i].key || p.invested != again.projects[i].invested { return 1 }
+        roles[p.charter] += 1
+        for idx in p.reports {
+            let h = c.news[idx]
+            let b = again.news[idx]
+            if h.topic != .Mission || h.other != i || h.at != b.at || h.amount != b.amount || b.other != i || h.when_month != b.when_month { return 1 }
+        }
+    }
+    std.sys.Stdio.write_out("Projects  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} bytes=${bytes.len()} replay_ms=$ms\n") ?? ()
+    for k in 0..FORMED { std.sys.Stdio.write_out("${mission_name(k)}  ${counts[k]}\n") ?? () }
+    timing("Assign and apply mission", mut dispatch)
+    timing("One month with projects", mut month)
+    0
+}

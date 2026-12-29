@@ -554,6 +554,15 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.history_error = report.failed
         s.save_error = s.save_error || report.chart_error
         s.live_month = report.live_month
+        if report.note is .Some(receipt) {
+            for ship in mut s.fleet.ships {
+                let e = ship.last
+                if receipt.run.session == e.session && receipt.run.provider == e.provider && receipt.run.turn == e.turn {
+                    ship.destination = receipt.task.at
+                    ship.assignment = receipt.task.kind
+                }
+            }
+        }
         let previous = report.previous
         s.world.civil.adopt(move report)
         s.lead = front_page(s.world.civil)
@@ -633,7 +642,7 @@ pub fn desktop(dir: str, demo: bool) -> u8
     let jobs = std.sync.Channel.unbounded<Work>()
     let outbox = std.sync.Channel.unbounded<Edition>()
     let sites = s.world.places.clone()
-    let path_civil = std.path.join(dir, "orra-v4.json")
+    let path_civil = std.path.join(dir, "orra-v5.json")
     scope {
         let worker = fork { historian(sites, path_civil, jobs, outbox) }
         let start = std.sys.Clock.now()
@@ -651,9 +660,9 @@ pub fn desktop(dir: str, demo: bool) -> u8
                 changed = true
                 s.rehearsing = false
                 let before = s.fleet.charts
-                if s.fleet.accept(event, now) {
+                if s.fleet.contribution(event, now) is .Some(run) {
                     let charts = if before != s.fleet.charts && !s.save_error { s.fleet.charts } else { 0u64 }
-                    let _ = jobs.send(Work { station: s.world.partner(event), charts })
+                    let _ = jobs.send(Work { contribution: .Some(run), charts })
                 }
             }
             let refresh = !s.paused || s.harbour || scene.wants_frame_now() || changed || s.now != now

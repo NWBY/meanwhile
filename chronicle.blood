@@ -8,6 +8,7 @@ pub fn signed_count(n: i64) -> str {
 
 pub fn story_tag(kind: News) -> str {
     match kind {
+        .Mission => "PROJECTS"
         .Census => "CENSUS"
         .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "WEATHER"
         .Relief => "TRADE"
@@ -22,6 +23,7 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Mission => "${project_name(w.civil.projects[h.other].key)}   ·   ${mission_name(h.amount.to_u64())}"
         .Power => power_head(w, h)
         .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
         .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
@@ -51,6 +53,7 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Mission => "${w.place_name(h.at)}   ·   ${mission_effect(h.amount.to_u64())}"
         .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"
@@ -92,6 +95,7 @@ pub fn front_page(c: Society) -> u64 {
                 else if h.event == .Blackout { 13i64 + h.amount / 22 }
                 else if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
                 else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
+            .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
             .Charter | .Disaster | .Road => 8i64

@@ -1,0 +1,295 @@
+namespace meanwhile
+
+// The only persisted inputs to a mission are these three numbers. The
+// destination, task, organisation and its impact follow from the live edition.
+@derive(Copy, std.Json)
+pub struct Dispatch { month: u64, origin: u64, ticket: u64 }
+
+pub struct Project {
+    key: u64
+    home: u64
+    born: u64
+    // Indexed into the Chronicle. The worker publishes only new stories.
+    reports: Vec<u64> = []
+    missions: u64 = 0
+    business: u64 = 0
+    relief: u64 = 0
+    charter: u64 = 0
+    since: u64 = 0
+    endowment: i64 = 0
+    invested: i64 = 0
+    partner: Option<u64> = .None
+}
+
+priv const EXPLORE: u64 = 0
+priv const PROSPECT: u64 = 1
+priv const RAILWAY: u64 = 2
+priv const FACTORY: u64 = 3
+priv const SCIENCE: u64 = 4
+priv const TALKS: u64 = 5
+priv const STARTUP: u64 = 6
+priv const SATELLITE: u64 = 7
+priv const CLINIC: u64 = 8
+priv const FUSION: u64 = 9
+priv const ORBITAL: u64 = 10
+priv const PROBE: u64 = 11
+priv const RECOVERY: u64 = 12
+priv const GRID_AID: u64 = 13
+priv const FOOD_AID: u64 = 14
+priv const FORMED: u64 = 15
+
+priv fn mission_name(kind: u64) -> str {
+    ["Expedition", "Mining venture", "Rail construction", "Factory expansion", "Research grant",
+        "Peace talks", "Startup funding", "Satellite launch", "Medical research", "Fusion trial",
+        "Orbital construction", "Deep-space probe", "Disaster relief", "Grid repairs", "Food relief",
+        "Field team", "Works company", "Research institute", "Relief agency"][kind].clone()
+}
+
+priv fn mission_effect(kind: u64) -> str {
+    ["Survey and 25 research points", "Mining jobs created", "Transport capacity expanded",
+        "New jobs and factory investment", "50 research points", "Neighbouring trust improved",
+        "Venture capital invested", "Data network reserves expanded", "Healthcare reserves expanded",
+        "Grid reserves and research funded", "Industrial reserves expanded", "Off-world research funded",
+        "Housing and jobs restored", "Backup power funded", "Emergency grain delivered",
+        "Headquarters established", "Invests in local firms", "Funds research each year", "Funds local relief each year"][kind].clone()
+}
+
+priv fn project_index(c: Society, key: u64) -> u64 {
+    for i in 0..c.projects.len() { if c.projects[i].key == key { return i } }
+    c.projects.len()
+}
+
+priv fn project_story(mut c: Society, index: u64, at: u64, kind: u64) {
+    c.projects[index].reports.push(c.news.len())
+    c.record(.Mission, at, index, kind.to_i64())
+}
+
+// A mission is issued in the live simulation, even when the window is
+// reading a historic edition. Repeated runs favour different destinations.
+@derive(Copy)
+priv struct Assignment { at: u64, kind: u64 }
+
+priv fn programme(year: u64, tech: i64, roll: u64) -> u64 {
+    if year >= 2080 && tech >= 6 {
+        return [FUSION, ORBITAL, PROBE, PROBE, FUSION, ORBITAL, CLINIC, STARTUP][roll % 8]
+    }
+    if year >= 1970 && tech >= 5 {
+        return [STARTUP, SATELLITE, CLINIC, STARTUP, CLINIC, SATELLITE, SCIENCE, TALKS][roll % 8]
+    }
+    if year >= 1900 && tech >= 2 {
+        return [FACTORY, SCIENCE, TALKS, RAILWAY, FACTORY, SCIENCE, TALKS, PROSPECT][roll % 8]
+    }
+    if tech >= 2 && year >= 1848 { return [EXPLORE, RAILWAY, PROSPECT][roll % 3] }
+    if roll % 2 == 0 { EXPLORE } else { PROSPECT }
+}
+
+priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) -> Assignment {
+    let team = c.projects[index]
+    let home = sites[team.home].country
+    let start = seed % STATES
+    let host = if team.missions % 3 == 0 { home } else { start }
+    let choice = seed / STATES
+    // Give distressed clients priority, with extra weight on the home
+    // country. Leave room for other projects even during long crises.
+    if choice % 4 == 0 || c.power.states[home].blackout >= 25 {
+        for j in 0..STATES {
+            let id = (host + j * 17) % STATES
+            let provider = c.exchange.deals[id * SERVICES + GRID].lead
+            let struggling = provider < CHARTERS && c.power.firms[provider].cash < 0
+            if (c.power.states[id].blackout >= 25 || struggling) && c.nations[id].population > 0 {
+                return Assignment { at: id, kind: GRID_AID }
+            }
+        }
+    }
+    if choice % 4 == 1 || c.towns[team.home].repairs > 0 {
+        let damaged = SETTLEMENTS
+        let best = 0i64
+        for i in 0..sites.len() {
+            let t = c.towns[i]
+            if t.repairs <= 0 || t.people <= 0 { continue }
+            let local = if sites[i].country == home { 70i64 } else { 0i64 }
+            let rank = t.repairs * 100 / t.people + local + jitter(i.to_i64(), seed.to_i64()) % 15
+            if rank > best { best = rank; damaged = i }
+        }
+        if damaged < SETTLEMENTS { return Assignment { at: damaged, kind: RECOVERY } }
+    }
+    if c.nations[host].ration < 75 && c.nations[host].population > 0 {
+        return Assignment { at: host, kind: FOOD_AID }
+    }
+    let tech = c.nations[host].tech
+    let kind = programme(1842 + c.month / 12, tech, choice / 4)
+    let target = c.power.states[host].city
+    if kind == TALKS { target = host }
+    if kind == EXPLORE || kind == PROSPECT {
+        for i in 0..sites.len() {
+            let at = (seed + i) % sites.len()
+            if sites[at].country == host && c.towns[at].people > 0 && (kind == PROSPECT || c.towns[at].station == 0) {
+                target = at
+                break
+            }
+        }
+    }
+    if c.towns[target].people == 0 { target = team.home }
+    Assignment { at: target, kind }
+}
+
+// A partner is a registration, never a reusable slot. Re-check after
+// liquidation and follow the same business through a change of sector.
+priv fn partner_firm(c: Society, index: u64) -> u64 {
+    let key = c.projects[index].partner ?? return CHARTERS
+    let slot = key / SECTORS % CHARTERS
+    let f = c.power.firms[slot]
+    if f.active && f.key / SECTORS == key / SECTORS { slot } else { CHARTERS }
+}
+
+priv fn invest(mut c: Society, index: u64, slot: u64, credits: i64) {
+    if slot == CHARTERS || !c.power.firms[slot].active { return }
+    let key = c.power.firms[slot].key
+    c.power.firms[slot].cash = std.num.min(1800, c.power.firms[slot].cash + credits)
+    c.power.firms[slot].capital = std.num.min(100, c.power.firms[slot].capital + (credits + 9) / 10)
+    c.projects[index].partner = .Some(key)
+    c.projects[index].invested += credits
+}
+
+priv fn sponsor(mut c: Society, index: u64, id: u64, sites: Vec<Place>, venture: bool) {
+    // A new business may occupy an available charter. An established
+    // market instead receives growth capital for the younger local firm.
+    let slot = id + STATES
+    if venture && !c.power.firms[slot].active && c.nations[id].tech > 0 && c.power.firms[slot].born < c.month {
+        let fresh = charter(c, sites, slot)
+        if fresh.active {
+            let hq = fresh.hq
+            let key = fresh.key
+            reset_book(mut c, slot)
+            c.exchange.producers[fresh.sector] += 1
+            c.power.sites.push(Branch { place: hq, firm: slot })
+            c.power.firms[slot] = move fresh
+            c.report(hq, .Founded, key, 0)
+        }
+    }
+    if !c.power.firms[slot].active || (c.power.firms[id].active && c.power.firms[id].born > c.power.firms[slot].born) { slot = id }
+    invest(mut c, index, slot, if venture { 120 } else { 45 })
+}
+
+priv fn reinforce(mut c: Society, id: u64, kind: u64, amount: i64) {
+    let i = id * SERVICES + kind
+    c.exchange.deals[i].reserve = std.num.min(28, c.exchange.deals[i].reserve + amount)
+}
+
+priv fn deliver_mission(mut c: Society, sites: Vec<Place>, index: u64, task: Assignment) {
+    let at = task.at
+    let kind = task.kind
+    let id = sites[at].country
+    if kind == EXPLORE || kind == SCIENCE || kind == PROBE {
+        c.survey(sites, at)
+        if kind == SCIENCE { c.nations[id].science += 25 }
+        if kind == PROBE {
+            c.nations[id].science += 50
+            reinforce(mut c, id, NETWORK, 15)
+            c.towns[at].savings += 100
+        }
+    } else if kind == TALKS {
+        let weakest = 101i64
+        let route = c.power.links.len()
+        for i in 0..c.power.links.len() {
+            let link = c.power.links[i]
+            if (link.a == id || link.b == id) && link.trust < weakest { weakest = link.trust; route = i }
+        }
+        if route < c.power.links.len() { c.power.links[route].trust = std.num.min(100, weakest + 12) }
+    } else if kind == RECOVERY {
+        // Use the existing repair ledger so capacity and rebuild stories
+        // agree with damage, including an early completion.
+        let left = c.towns[at].repairs
+        c.towns[at].savings += 90
+        for _ in 0..4u64 {
+            if repair(mut c.towns[at], c.nations[id].tech) {
+                let t = c.towns[at]
+                c.news.push(Story { when_month: c.month, topic: .Rebuilt, at, featured: t.featured,
+                    cause: t.cause, amount: (c.month - t.since).to_i64() })
+                break
+            }
+        }
+        c.sky.rebuilt += left - c.towns[at].repairs
+    } else if kind == FOOD_AID {
+        c.nations[id].grain += c.nations[id].population / 4
+    } else if kind == GRID_AID {
+        reinforce(mut c, id, GRID, 14)
+        let slot = c.exchange.deals[id * SERVICES + GRID].lead
+        if slot < CHARTERS {
+            invest(mut c, index, slot, 80)
+            if c.power.firms[slot].until > c.month + 1 { c.power.firms[slot].until -= 1 }
+        }
+    } else if kind == SATELLITE || kind == CLINIC || kind == FUSION {
+        let service = if kind == CLINIC { HEALTH } else if kind == FUSION { GRID } else { NETWORK }
+        reinforce(mut c, id, service, 12)
+        c.nations[id].science += 25
+        c.towns[at].savings += 80
+    } else {
+        if kind == ORBITAL { reinforce(mut c, id, EQUIPMENT, 15) }
+        if kind == RAILWAY { c.nations[id].roads += 8 }
+        let jobs = std.num.max(1, c.towns[at].people / 100)
+        c.towns[at].jobs += jobs
+        c.towns[at].savings += 100
+        sponsor(mut c, index, id, sites, kind == STARTUP)
+    }
+    if kind == RECOVERY || kind == FOOD_AID || kind == GRID_AID || kind == TALKS {
+        c.projects[index].relief += 1
+    } else if kind == FACTORY || kind == RAILWAY || kind == PROSPECT || kind == STARTUP || kind == ORBITAL {
+        c.projects[index].business += 1
+    }
+}
+
+pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assignment {
+    let index = project_index(c, d.origin)
+    if index == c.projects.len() {
+        let home = d.origin % STATES
+        c.projects.push(Project { key: d.origin, home, born: c.month })
+        project_story(mut c, index, home, FORMED)
+    }
+    let n = c.projects[index].missions
+    let seed = std.hash.wyhash("${d.origin}/${d.ticket}/$n", 417) % 1000000000
+    let task = dispatch_target(c, sites, index, seed)
+    deliver_mission(mut c, sites, index, task)
+    c.projects[index].missions += 1
+    c.projects[index].endowment = std.num.min(2000, c.projects[index].endowment + 65)
+    if n == 2 {
+        let p = c.projects[index]
+        let science = p.missions - p.business - p.relief
+        let role = if p.business > 0 && p.business >= science && p.business >= p.relief { 1u64 }
+            else if p.relief > science { 3u64 } else { 2u64 }
+        let home = p.home
+        c.projects[index].charter = role
+        c.projects[index].since = c.month
+        project_story(mut c, index, home, FORMED + role)
+    }
+    project_story(mut c, index, task.at, task.kind)
+    task
+}
+
+// Once chartered, a project continues to work in the world between runs.
+// Review annually and spend only accumulated funds and local proceeds.
+priv fn project_year(mut c: Society) {
+    if c.month % 12 != 0 { return }
+    for index in 0..c.projects.len() {
+        let p = c.projects[index]
+        let id = p.home
+        let role = p.charter
+        if role == 0 || c.towns[id].people == 0 { continue }
+        let slot = partner_firm(c, index)
+        if slot == CHARTERS { slot = home_firm(c, id, CHARTERS) }
+        let proceeds = if role == 1 && slot < CHARTERS { std.num.clamp(c.power.firms[slot].earnings / 20, -12, 40) }
+            else { std.num.min(15, c.nations[id].tech * 2 + 5) }
+        let available = std.num.clamp(p.endowment + proceeds, 0, 2000)
+        let spend = std.num.min(15, available)
+        c.projects[index].endowment = available - spend
+        if spend == 0 { continue }
+        if role == 1 && slot < CHARTERS {
+            invest(mut c, index, slot, spend)
+        } else {
+            c.projects[index].invested += spend
+            c.towns[id].savings += spend
+            if role == 2 { c.nations[id].science += spend / 3 }
+            if role == 3 { c.nations[id].grain += c.nations[id].population * spend / 1000 }
+        }
+    }
+}
