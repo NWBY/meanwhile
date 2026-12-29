@@ -9,6 +9,8 @@ pub enum Signal { Launch, Survey, Request, Return, Recall, Error }
 /// This is the entire wire format. No free text crosses into the harbour.
 @derive(Copy, Eq, std.Json)
 pub struct Event {
+    // A pseudonym shared by the two providers for this checkout.
+    origin: u64 = 0
     provider: Provider
     session: u64
     turn: u64
@@ -37,6 +39,8 @@ pub struct Vessel {
     seen: u64
     retired: Vec<u64> = []
     surveyed: bool = false
+    destination: u64 = SETTLEMENTS
+    assignment: u64 = 0
     distance: f64 = 0.0
 }
 
@@ -98,7 +102,16 @@ priv fn Vessel.observe(mut v: Vessel, event: Event, now: u64) -> bool {
         if v.last.signal.ended() { return false }
         if event.signal == .Launch && v.last.signal != .Launch { return false }
     }
-    v.last = event
+    // Keep the launch directory even when a subsequent tool changed cwd.
+    let input = event
+    if v.last.turn == event.turn && v.last.origin != 0 && event.signal != .Launch {
+        input.origin = v.last.origin
+    }
+    if event.signal == .Launch {
+        v.destination = SETTLEMENTS
+        v.assignment = 0
+    }
+    v.last = input
     v.seen = now
     if event.signal == .Survey && !v.surveyed {
         v.surveyed = true
@@ -113,10 +126,14 @@ pub fn Fleet.observe(mut f: Fleet, event: Event, now: u64) {
 
 // One scientific contribution per accepted voyage, even after the reef opens.
 pub fn Fleet.accept(mut f: Fleet, event: Event, now: u64) -> bool {
-    let .Some(slot) = f.berth(event, now) else { return false }
-    if !f.ships[slot].observe(event, now) { return false }
+    f.contribution(event, now).is_some()
+}
+
+pub fn Fleet.contribution(mut f: Fleet, event: Event, now: u64) -> Option<Event> {
+    let .Some(slot) = f.berth(event, now) else { return .None }
+    if !f.ships[slot].observe(event, now) { return .None }
     if f.charts < 3 { f.charts += 1 }
-    true
+    .Some(f.ships[slot].last)
 }
 
 pub fn Fleet.sail(mut f: Fleet, now: u64, dt: f64) {
