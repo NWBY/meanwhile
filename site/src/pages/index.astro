@@ -12,12 +12,12 @@ const repo = slug ? `https://github.com/${slug}` : '';
 const download = import.meta.env.MEANWHILE_DOWNLOAD_URL;
 const release = import.meta.env.MEANWHILE_TAG;
 const notes = release ? `/releases/tag/${release}` : '/releases/latest';
-const description = 'Watch a planet evolve on your Mac. Give each project a permanent home in the world as Claude Code and Codex take on missions.';
+const description = 'Watch a planet evolve on your Mac. See each Claude Code or Codex session become a city with a history of its own.';
 const faqs = [
   ['Can I play without a coding agent?', 'Yes. Create a world and let it run on its own. You can orbit the planet, follow a city, speed up the calendar and rewind the newspaper to see how things changed.'],
-  ['What does Meanwhile see?', 'The local hook briefly receives the event from your agent, which can include a prompt or code. It discards the payload. Only the provider, event type and numeric project, session and turn IDs reach the app. Meanwhile needs no account or network service.'],
+  ['What does Meanwhile see?', 'The local hook briefly receives the event from your agent, which can include a prompt or code. It discards the payload. Only the provider, event type and numeric session and turn IDs reach the app. Meanwhile needs no account or network service.'],
   ['Will my world keep running when I quit?', 'Your world saves on your Mac. When you return, it catches up by one step for every five minutes away, up to 1,200 steps. Missions that arrive while Meanwhile is closed wait in a local inbox.'],
-  ['Can I visit the planet on this page?', 'Yes. Enter seed 3751 when creating a world and choose Origins, Industrial or Modern. Each start has its own history. Missions from your projects can change what happens next.'],
+  ['Can I visit the planet on this page?', 'Yes. Enter seed 3751 when creating a world and choose Origins, Industrial or Modern. Each start has its own history. Missions from your cities can change what happens next.'],
   ['Which Macs can run it?', 'Meanwhile runs natively on Apple silicon with macOS 15 or later. The app is written in Blood and available under the MIT licence.'],
 ];
 ---
@@ -43,13 +43,12 @@ const faqs = [
         <nav aria-label="Main"><a href="#tour">The world</a><a href="#agents">Integrations</a><a href="#faq">FAQ</a></nav>
         {repo
           ? <a class="source" href={repo}><Icon name="github" /> GitHub <Icon name="external" size={14} /></a>
-          : <a class="source" href="https://blood-lang.org/"><Icon name="code" /> Built in Blood <Icon name="external" size={14} /></a>}
+          : <a class="source" href="https://blood-lang.org/"><Icon name="drop" /> Built in Blood <Icon name="external" size={14} /></a>}
       </header>
       <main id="main" class="wrap hero">
         <div class="intro">
-          <p class="mono eyebrow"><span></span> Open source world simulator</p>
-          <h1>A living world<br /><em>while you code<span>.</span></em></h1>
-          <p class="lead">Watch a planet evolve on your Mac. As Claude Code and Codex work, your projects fund expeditions, build hospitals and launch satellites.</p>
+          <h1>A living world<br />while you code<span>.</span></h1>
+          <p class="lead">Every Claude Code or Codex session becomes a city on your Mac. Watch it grow, elect leaders and get caught up in wars while you work.</p>
           <div class="actions">
             <a class="primary" href={download || '#install'}><Icon name="apple" size={21}/>{download ? 'Download for Mac' : 'Get Meanwhile'}</a>
             <a class="secondary" href="#tour">Explore the app <Icon name="down" size={17}/></a>
@@ -62,14 +61,13 @@ const faqs = [
     <Tour />
     <section class="section wrap agents" id="agents" aria-labelledby="agents-title">
       <div>
-        <p class="kicker mono">Claude Code &amp; Codex</p>
-        <h2 id="agents-title">One turn,<br/><em>one mission.</em></h2>
-        <p class="copy">A project can become a relief agency, research institute or works company. You can come back years later and find a hospital named after it.</p>
+        <h2 id="agents-title">One session,<br/> one city<span>.</span></h2>
+        <p class="copy">Leave a city funding hospitals. Come back years later to find a dictator in power and a nuclear standoff on the front page. The world keeps turning between prompts.</p>
       </div>
       <ol>
         <li><h3>Choose a starting era</h3><p>Begin in 10,000 BCE, take over an industrial world in 1842 or jump to the year 2000.</p></li>
         <li><h3>Connect your agent</h3><p>In Connections, review the local hooks for Claude Code or Codex. For Codex, approve the commands in its Hooks settings.</p></li>
-        <li><h3>Follow your project</h3><p>Start a new session. The first tool result each turn funds one mission. Open Projects to find your headquarters and follow the reports.</p></li>
+        <li><h3>Find your city</h3><p>Use a tool, then open Cities. The first tool result each turn funds a mission. Resume the same chat to grow your city, or start a new one to see how their stories diverge.</p></li>
       </ol>
     </section>
     <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
@@ -78,7 +76,7 @@ const faqs = [
     </section>
     <section class="wrap install" id="install" aria-labelledby="install-title">
       <img src={logo} width="72" height="72" alt="" />
-      <h2 id="install-title">Start <em>your world.</em></h2>
+      <h2 id="install-title">Start your world<span>.</span></h2>
       {download ?
         <><a class="primary" href={download}><Icon name="apple" size={21}/> Download for Mac</a>
           <p>macOS 15+ · Apple silicon {repo && <a href={repo + notes}>Release notes &amp; checksum ↗</a>}</p>
@@ -102,7 +100,7 @@ open build/Meanwhile.app`}</code></pre>
     </section>
     <footer class="wrap">
       <a href="#top" class="brand"><img src={logo} width="32" height="32" alt=""/>Meanwhile</a>
-      <span>MIT licence</span><a href="https://blood-lang.org/">Built in Blood ↗</a>
+      <span>MIT licence</span><a class="blood" href="https://blood-lang.org/"><Icon name="drop" size={16}/> Built in Blood ↗</a>
       {repo && <a href={repo}>GitHub ↗</a>}
     </footer>
   </body>

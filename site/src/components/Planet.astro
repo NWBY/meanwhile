@@ -50,10 +50,10 @@ const eras = [
   </div>
 </div>
 <div class="wire" aria-live="polite" aria-atomic="true">
-  <span class="mono"><Icon name="waveform" size={20}/> World log</span>
+  <span class="meta"><Icon name="waveform" size={20}/> World log</span>
   {eras.map(({ year, news }, i) =>
     <div class="dispatch" hidden={i !== 2}>
-      <span class="mono">Talen &nbsp;/&nbsp; {year}</span>
+      <span class="meta">Talen &nbsp;/&nbsp; {year}</span>
       <span>{news}</span>
     </div>)}
   <div class="controls">

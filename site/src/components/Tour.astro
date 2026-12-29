@@ -10,13 +10,12 @@ const chapters = [
   { name: 'First fires', art: origins, alt: 'Talen with 16 Stone Age camps and a population graph by latitude', title: 'Start with 16 campfires.', text: 'Watch the first seeds cross a border. A village can teach its neighbours to farm, lose the skill to famine or keep growing until its lights are visible from space.' },
   { name: 'Trade', art: rare, alt: 'Rare mineral deposits in Belia and Isheth on the trade map', title: 'Two regions hold all the Bloodinium.', text: 'On Talen, every shipment of this rare ore starts in Belia or Isheth. A blockade can change who gets to make the chips that power the next breakthrough.' },
   { name: 'Weather', art: modern, alt: 'Hurricane Quill in January 2000 and the night lights of Talen', title: 'A storm can cross an ocean.', text: 'Follow a hurricane from the first swirl of clouds to landfall. Watch cities rebuild and trace shortages back to a damaged supplier halfway around the globe.' },
-  { name: 'Projects', art: projects, alt: 'High Peak’s headquarters, hospital and log of relief missions', title: 'Your project puts down roots.', text: 'In this world, a project called High Peak helped restore homes for 3,500 people in Taluncrest. Four years later it backed a startup in Ilorbury. Both missions are still in the log.' },
+  { name: 'Cities', art: projects, alt: 'Clear Rock, a Codex city under a dictatorship, with street protests and a log of missions', title: 'Your city makes the news.', text: 'In this run, a Codex session became Clear Rock. By 2002 its research institute had invested 4,110 credits. Nearly nine million people lived under dictator Arno Solas, and protesters had taken to the streets.' },
 ];
 ---
 <section id="tour" class="section wrap" aria-labelledby="tour-title">
-  <p class="kicker mono">Inside Meanwhile</p>
   <div class="tour-heading">
-    <h2 id="tour-title">From stone tools to <em>satellites.</em></h2>
+    <h2 id="tour-title">From stone tools to satellites<span>.</span></h2>
     <div class="chapters" role="group" aria-label="App screenshots">
       {chapters.map(({name}, i) => <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>{name}</button>)}
     </div>
@@ -29,7 +28,7 @@ const chapters = [
           <span><Icon name="expand"/></span>
         </button>
         <figcaption>
-          <span class="mono">0{i+1} / 04</span>
+          <span class="meta">0{i+1} / 04</span>
           <h3>{title}</h3>
           <p>{text}</p>
         </figcaption>

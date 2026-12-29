@@ -10,7 +10,7 @@ npm run build
 npm run preview
 ```
 
-Deploy the contents of `dist/`. Keep the whole checkout available at build time. Astro reads the planet mark from `../brand` and optimises the app tour from `../docs`. The three globe images are WebP exports of the native renderer on seed 3751 at each starting era. They do not read a live save. Fonts are served locally with their licences.
+Deploy the contents of `dist/`. Keep the whole checkout available at build time. Astro reads the planet mark from `../brand` and optimises the app tour from `../docs`. The three globe images are WebP exports of the native renderer on seed 3751 at each starting era. They do not read a live save. Geist is served locally with its licence.
 
 The default page includes local build instructions. Configure these optional variables at build time.
 
