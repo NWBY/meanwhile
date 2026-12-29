@@ -200,7 +200,7 @@ priv fn satellites(mut frame: Canvas, world: World, cam: Camera, time: f64) {
 /// Draw only the visible hemisphere. Labels are decluttered independently of
 /// the hit targets, so every town is selectable at high zoom.
 pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, selected: u64,
-    fleet: Fleet, now: u64, route: u64, panel: u64, tour: bool) -> Vec<MapLabel> {
+    fleet: Fleet, now: u64, route: u64, panel: u64, tour: bool, accent: u64 = 0xff4258) -> Vec<MapLabel> {
     let cam = Camera.new(o, frame.w, frame.h)
     // Give each view a single layer. The overview is a clean, live globe.
     let labels: Vec<MapLabel> = []
@@ -244,7 +244,7 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         if pt.z < 0.035 || pt.x < 0 || pt.y < 0 || pt.x >= frame.w || pt.y >= frame.h { continue }
         let x = pt.x
         let y = pt.y
-        let ink: u64 = if i == selected { ICE } else if i == world.home { 0xffbf76 } else { 0xffebbb }
+        let ink: u64 = if i == selected { accent } else if i == world.home { 0xffbf76 } else { 0xffebbb }
         if panel == PEOPLES || (panel == POWER && early) {
             ink = age_ink(local_age(world.civil, world.places[i].country))
         }

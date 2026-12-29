@@ -107,8 +107,9 @@ priv fn follows(s: Desk, h: Story) -> bool {
 }
 
 priv fn follow_link(s: Desk, mut v: ui.View<Action>, kind: u64, key: u64) {
+    let theme = s.theme
     let watch = Watch { kind, key }
-    link(mut v, "watch", if s.watches.contains(watch) { "Following" } else { "Follow" }, .WatchItem(watch), true)
+    link(theme, mut v, "watch", if s.watches.contains(watch) { "Following" } else { "Follow" }, .WatchItem(watch), true)
 }
 
 priv fn edition_items(s: Desk, from: u64) -> Vec<u64> {
@@ -142,16 +143,17 @@ priv fn open_press(mut s: Desk, section: u64) {
 }
 
 priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
+    let theme = s.theme
     let w = s.world
     let c = w.civil
     let r = c.records
-    let mark = v.style(micro(ICE))
-    let small = v.style(lettering(MIST, 13.0, 0.0))
+    let mark = v.style(micro(theme, theme.accent))
+    let small = v.style(lettering(theme.mist, 13.0, 0.0))
     v.text("seed", "${planet(c.seed)}   /   SEED ${c.seed}", mark)
     if !c.cultures.is_empty() {
         let first = (8 - c.seed % 8) % 8
         v.text("founding", "16 camps settled ${planet(c.seed)} in 10,000 BCE.", small)
-        detail(mut v, "origin", "One of the first camps", w.place_name(first))
+        detail(theme, mut v, "origin", "One of the first camps", w.place_name(first))
     } else {
         v.text("founding", "In 1842, 128 nations settled ${planet(c.seed)}.", small)
         let origin = c.seed % STATES
@@ -161,49 +163,50 @@ priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
     }
     if r.damage > 0 {
         let h = c.news[r.struck]
-        detail(mut v, "storm", "Largest housing loss", grouped(r.damage.to_u64()))
-        link(mut v, "strike", "${w.place_name(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
+        detail(theme, mut v, "storm", "Largest housing loss", grouped(r.damage.to_u64()))
+        link(theme, mut v, "strike", "${w.place_name(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
     }
     if r.war > 0 {
         let h = c.news[r.peace]
-        detail(mut v, "war", "Longest completed war", "${r.war} months")
-        link(mut v, "battle", "${c.country(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
+        detail(theme, mut v, "war", "Longest completed war", "${r.war} months")
+        link(theme, mut v, "battle", "${c.country(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
     }
     if r.capital > 0 {
-        detail(mut v, "value", "Peak valuation", "${grouped(r.capital.to_u64())} credits")
-        link(mut v, "peak", "${company_name(r.firm)}   ·   ${date_at(c, r.peak)}  ↗", .Seek(r.peak), true)
+        detail(theme, mut v, "value", "Peak valuation", "${grouped(r.capital.to_u64())} credits")
+        link(theme, mut v, "peak", "${company_name(r.firm)}   ·   ${date_at(c, r.peak)}  ↗", .Seek(r.peak), true)
     }
     let oldest = STATES
     for j in 0..STATES {
         if c.nations[j].population > 0 && c.independent(j) && (oldest == STATES || c.nations[j].free_since < c.nations[oldest].free_since) { oldest = j }
     }
-    if oldest < STATES { detail(mut v, "age", "Sovereign since ${era_year(c, c.nations[oldest].free_since)}", c.country(oldest)) }
+    if oldest < STATES { detail(theme, mut v, "age", "Sovereign since ${era_year(c, c.nations[oldest].free_since)}", c.country(oldest)) }
 }
 
-priv fn press_tab(mut v: ui.View<Action>, key: str, label: str, tab: u64, selected: u64) {
+priv fn press_tab(theme: Theme, mut v: ui.View<Action>, key: str, label: str, tab: u64, selected: u64) {
     let style = v.style(ui.Style { pad: ui.Insets.xy(3.0, 6.0), radius: 5.0,
-        hover_bg: .Some(tint(0x38151b)), ..typeset(if tab == selected { ICE } else { MIST }, 12.0, ui.FACE_MEDIUM, 0.0) })
+        hover_bg: .Some(tint(theme.selected)), ..typeset(if tab == selected { theme.accent } else { theme.mist }, 12.0, ui.FACE_MEDIUM, 0.0) })
     v.button_styled(key, label, style, .Edition(tab))
 }
 
 priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let theme = s.theme
     let c = s.world.civil
-    let mint = v.style(micro(ICE))
-    let small = v.style(lettering(MIST, 13.0, 0.0))
-    let strong = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, -0.2))
+    let mint = v.style(micro(theme, theme.accent))
+    let small = v.style(lettering(theme.mist, 13.0, 0.0))
+    let strong = v.style(typeset(theme.ink, 15.0, ui.FACE_MEDIUM, -0.2))
     v.row("head", ui.Box { align: .Center }) { mut v =>
-        page_title(mut v, "${planet(c.seed)} Times")
+        page_title(theme, mut v, "${planet(c.seed)} Times")
         v.space()
-        link(mut v, "back", "Chronicle", .Panel(1), false)
+        link(theme, mut v, "back", "Chronicle", .Panel(1), false)
     }
     v.row("tabs", ui.Box { gap: 5.0 }) { mut v =>
-        press_tab(mut v, "brief", "Briefing", 0, s.section)
-        press_tab(mut v, "now", "News", 1, s.section)
-        press_tab(mut v, "feed", "Following", 2, s.section)
-        press_tab(mut v, "best", "Records", 3, s.section)
-        press_tab(mut v, "families", "Houses", 4, s.section)
+        press_tab(theme, mut v, "brief", "Briefing", 0, s.section)
+        press_tab(theme, mut v, "now", "News", 1, s.section)
+        press_tab(theme, mut v, "feed", "Following", 2, s.section)
+        press_tab(theme, mut v, "best", "Records", 3, s.section)
+        press_tab(theme, mut v, "families", "Houses", 4, s.section)
     }
-    line(mut v, "top")
+    line(theme, mut v, "top")
     if s.section == 3 { records_panel(s, mut v); return }
     let families = s.section == 4
     let limit = std.num.max(1u64, ((height - 215.0) / 92.0).to_u64())
@@ -217,7 +220,7 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.text("quiet", if s.section == 2 { "Follow a place, leader, firm or project to see news." } else { "No major developments in this edition." }, small)
     }
     for i in start..end {
-        let card = v.style(ui.Style { bg: .Some(tint(0x171616)), radius: 2.0, hover_bg: .Some(tint(0x38151b)) })
+        let card = v.style(ui.Style { bg: .Some(tint(theme.surface)), radius: theme.corner, hover_bg: .Some(tint(theme.selected)) })
         v.col_ix(i, ui.Box { style: card, h: .Fixed(80.0), justify: .Center, pad: ui.Insets.xy(10.0, 0.0), gap: 5.0 }) { mut v =>
             if families {
                 let h = c.records.houses[i]
@@ -236,10 +239,10 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     v.space()
     v.row("pages", ui.Box { align: .Center }) { mut v =>
-        if start > 0 { link(mut v, "newer", "‹", .More(std.num.max(start, limit) - limit), false) }
+        if start > 0 { link(theme, mut v, "newer", "‹", .More(std.num.max(start, limit) - limit), false) }
         if n > 0 { v.text("total", "${start + 1}–$end / $n", small) }
         v.space()
-        if s.reviewing { link(mut v, "live", "Live", .Live, true) }
-        if end < n { link(mut v, "older", "›", .More(end), false) }
+        if s.reviewing { link(theme, mut v, "live", "Live", .Live, true) }
+        if end < n { link(theme, mut v, "older", "›", .More(end), false) }
     }
 }

@@ -116,6 +116,7 @@ pub struct Ray {
 /// Changing longitude only offsets texture addresses. Rebuild this lookup when
 /// the viewport, zoom or latitude changes, keeping the idle orbit inexpensive.
 pub struct Sky {
+    backdrop: u64 = 0
     background: Canvas
     rays: Vec<Ray> = []
     longitude: f64 = 100.0
@@ -132,9 +133,10 @@ pub struct Sky {
 
 pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
 
-priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
-    if sky.radius == cam.radius && sky.tilt == tilt &&
+priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64, space: u64) {
+    if sky.radius == cam.radius && sky.tilt == tilt && sky.backdrop == space &&
         sky.background.w == map.w && sky.background.h == map.h { return }
+    sky.backdrop = space
     sky.longitude = 100.0
     sky.tilt = tilt
     sky.radius = cam.radius
@@ -163,7 +165,7 @@ priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
                 let edge = std.num.min(std.num.min(x, map.w - x - 1), std.num.min(y, map.h - y - 1)).to_f64()
                 let fade = std.num.clamp(edge / std.num.clamp(gap + edge, 1.0, 85.0), 0.0, 1.0)
                 let halo = std.f64.exp(-gap / 9.0) * 0.40 + std.f64.exp(-gap / 46.0) * 0.105
-                let fog = blend(SPACE, 0x317fc5, halo * fade)
+                let fog = blend(space, 0x317fc5, halo * fade)
                 base.ink(x, y, fog)
                 if star < 3 {
                     let power = jitter(y, x).to_f64() / 1000.0
@@ -257,9 +259,9 @@ pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
     (local.cloud(detail) * 100.0).round().to_u64()
 }
 
-pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
+pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64, space: u64 = 0x0a0a0a) {
     let cam = Camera.new(o, map.w, map.h)
-    sky.prepare(map, cam, o.lat)
+    sky.prepare(map, cam, o.lat, space)
 
     let star = solar(time)
     let light = GlobePoint { x: cam.right.dot(star), y: cam.up.dot(star), z: cam.eye.dot(star) }

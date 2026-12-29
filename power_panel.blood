@@ -120,12 +120,12 @@ priv fn relation_name(r: Accord, month: u64) -> str {
     "Neutral"
 }
 
-priv fn peer_row(c: Society, mut v: ui.View<Action>, r: Accord, id: u64, month: u64) {
+priv fn peer_row(theme: Theme, c: Society, mut v: ui.View<Action>, r: Accord, id: u64, month: u64) {
     let peer = if r.a == id { r.b } else { r.a }
-    let style = v.style(hover_surface())
-    let ink = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
-    let muted = v.style(lettering(MIST, 13.0, 0.0))
-    let value = v.style(lettering(if r.trust < 0 { FLARE } else { ICE }, 14.0, 0.0))
+    let style = v.style(hover_surface(theme))
+    let ink = v.style(typeset(theme.ink, 14.0, ui.FACE_MEDIUM, 0.0))
+    let muted = v.style(lettering(theme.mist, 13.0, 0.0))
+    let value = v.style(lettering(if r.trust < 0 { FLARE } else { theme.accent }, 14.0, 0.0))
     v.row_ix(peer, ui.Box { align: .Center, gap: 9.0, style }) { mut v =>
         v.text("peer", c.country(peer), ink)
         v.space()
@@ -136,14 +136,15 @@ priv fn peer_row(c: Society, mut v: ui.View<Action>, r: Accord, id: u64, month: 
 }
 
 priv fn nation_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
+    let theme = s.theme
     let c = s.world.civil
     let g = c.nations[id]
     let o = c.power.states[id]
     let active = urgency(c, id) > 100
-    let title = v.style(typeset(INK, 27.0, ui.FACE_SEMIBOLD, -0.65))
-    let accent = v.style(typeset(if active { EMBER } else { ICE }, 14.0, ui.FACE_MEDIUM, 0.0))
-    let note = v.style(lettering(MIST, 13.0, 0.0))
-    let micro = v.style(micro(MIST))
+    let title = v.style(typeset(theme.ink, 27.0, ui.FACE_SEMIBOLD, -0.65))
+    let accent = v.style(typeset(if active { theme.warm } else { theme.accent }, 14.0, ui.FACE_MEDIUM, 0.0))
+    let note = v.style(lettering(theme.mist, 13.0, 0.0))
+    let micro = v.style(micro(theme, theme.mist))
     v.row("name", ui.Box { align: .Center }) { mut v =>
         v.text("country", c.country(id), title)
         v.space()
@@ -153,26 +154,26 @@ priv fn nation_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) 
         else if o.target < STATES && o.target != id { "Facing ${c.country(o.target)}   ·   ${grouped(o.troops.to_u64())} troops" }
         else { "${government_name(g.policy)}   ·   ${grouped(g.population.to_u64())} people" }
     v.text("government", context, note)
-    detail(mut v, "ruler", o.title(g.policy), "${person(o.leader)}  ↗")
+    detail(theme, mut v, "ruler", o.title(g.policy), "${person(o.leader)}  ↗")
     v.on_click(.Inspect { page: LEADERS, slot: id })
-    gauge(mut v, "unrest", "Unrest", g.unrest, true)
-    gauge(mut v, "force", "Readiness", o.readiness, false)
+    gauge(theme, mut v, "unrest", "Unrest", g.unrest, true)
+    gauge(theme, mut v, "force", "Readiness", o.readiness, false)
     let service = critical_service(c, id)
     if service < SERVICES {
         let d = c.exchange.deals[id * SERVICES + service]
         let label = if d.shortage > 0 { "${service_name(service)}   ${100 - d.shortage}%" } else { service_name(service) }
         if d.lead < CHARTERS {
-            detail(mut v, "contract", label, "${company_name(c.power.firms[d.lead].key)}  ↗")
+            detail(theme, mut v, "contract", label, "${company_name(c.power.firms[d.lead].key)}  ↗")
             v.on_click(.Supplier(d.lead))
-        } else { detail(mut v, "contract", label, "Seeking supplier") }
+        } else { detail(theme, mut v, "contract", label, "Seeking supplier") }
     } else if !compact || active {
-        detail(mut v, "budget", "Military", "${grouped(o.troops.to_u64())} troops   ·   ${o.budget}% budget")
+        detail(theme, mut v, "budget", "Military", "${grouped(o.troops.to_u64())} troops   ·   ${o.budget}% budget")
     }
-    line(mut v, "div")
+    line(theme, mut v, "div")
     let count = 0u64
     for r in c.power.links { if r.a == id || r.b == id { count += 1 } }
     let offset = if s.neighbours_at < count { s.neighbours_at } else { 0u64 }
-    v.row("trust-head", ui.Box { align: .Center, style: v.style(hover_surface()) }) { mut v =>
+    v.row("trust-head", ui.Box { align: .Center, style: v.style(hover_surface(theme)) }) { mut v =>
         let title = if count > 2 { "NEIGHBOURS   ${offset / 2 + 1}/${(count + 1) / 2}   ›" } else { "NEIGHBOURS" }
         v.text("title", title, micro)
         v.space()
@@ -182,34 +183,35 @@ priv fn nation_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) 
     let shown = 0u64
     for r in c.power.links {
         if r.a != id && r.b != id { continue }
-        if shown >= offset { peer_row(c, mut v, r, id, c.month) }
+        if shown >= offset { peer_row(theme, c, mut v, r, id, c.month) }
         shown += 1
         if shown == offset + 2 { break }
     }
 }
 
 priv fn leader_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
+    let theme = s.theme
     let c = s.world.civil
     let o = c.power.states[id]
     let g = c.nations[id]
-    let title = v.style(typeset(INK, 27.0, ui.FACE_SEMIBOLD, -0.65))
-    let note = v.style(lettering(MIST, 13.0, 0.0))
-    let accent = v.style(typeset(ICE, 15.0, ui.FACE_MEDIUM, 0.0))
+    let title = v.style(typeset(theme.ink, 27.0, ui.FACE_SEMIBOLD, -0.65))
+    let note = v.style(lettering(theme.mist, 13.0, 0.0))
+    let accent = v.style(typeset(theme.accent, 15.0, ui.FACE_MEDIUM, 0.0))
     v.text("person", person(o.leader), title)
     v.text("office", "${o.title(g.policy)} of ${c.country(id)}   ·   Age ${o.years(c.month)}", note)
-    gauge(mut v, "approval", "Approval", o.approval, false)
-    gauge(mut v, "corrupt", "Corruption", o.corruption, true)
+    gauge(theme, mut v, "approval", "Approval", o.approval, false)
+    gauge(theme, mut v, "corrupt", "Corruption", o.corruption, true)
     let next = if g.ruler != id { "Occupied" } else if o.despot { "Suspended" } else if g.policy == 2 { "Hereditary" }
         else if o.mood == .CivilWar { "Delayed" } else { date_at(c, o.election) }
-    detail(mut v, "term", "In office since", date_at(c, o.since))
-    detail(mut v, "vote", "Next election", next)
+    detail(theme, mut v, "term", "In office since", date_at(c, o.since))
+    detail(theme, mut v, "vote", "Next election", next)
     if !compact {
         let nature = if o.bold() > 65 { "Bold" } else if o.bold() < 35 { "Cautious" } else { "Pragmatic" }
         let manner = if o.charm() > 65 { "Charismatic" } else if o.charm() < 35 { "Aloof" } else { "Measured" }
-        detail(mut v, "style", "Temperament", "$nature   ·   $manner")
-        detail(mut v, "agenda", "Platform", platform_name(o.agenda()))
+        detail(theme, mut v, "style", "Temperament", "$nature   ·   $manner")
+        detail(theme, mut v, "agenda", "Platform", platform_name(o.agenda()))
     }
-    line(mut v, "priority-line")
+    line(theme, mut v, "priority-line")
     v.text("aim", o.focus(), accent)
 }
 
@@ -224,7 +226,7 @@ priv fn critical_service(c: Society, id: u64) -> u64 {
     k
 }
 
-priv fn supply_profile(c: Society, mut v: ui.View<Action>, slot: u64, compact: bool) {
+priv fn supply_profile(theme: Theme, c: Society, mut v: ui.View<Action>, slot: u64, compact: bool) {
     let f = c.power.firms[slot]
     let kind = c.exchange.sectors[f.sector].service
     let worst = -1i64
@@ -243,46 +245,47 @@ priv fn supply_profile(c: Society, mut v: ui.View<Action>, slot: u64, compact: b
     let cause = if f.breached { "Cyberattack" } else { "Shutdown" }
     let label = if offline { "$cause   ·   Offline until ${date_at(c, f.until)}" }
         else { "${service_name(kind)}   ·   ${f.output}% operating capacity" }
-    v.text("operation", label, v.style(typeset(if offline { FLARE } else { ICE }, 15.0, ui.FACE_MEDIUM, 0.0)))
-    gauge(mut v, "share", "Global share", f.share, false)
-    detail(mut v, "contracts", "Districts", "$primary primary   ·   $backup backup")
+    v.text("operation", label, v.style(typeset(if offline { FLARE } else { theme.accent }, 15.0, ui.FACE_MEDIUM, 0.0)))
+    gauge(theme, mut v, "share", "Global share", f.share, false)
+    detail(theme, mut v, "contracts", "Districts", "$primary primary   ·   $backup backup")
     if !compact {
-        detail(mut v, "impact", "Major shortages", "$count client districts")
+        detail(theme, mut v, "impact", "Major shortages", "$count client districts")
         if f.affected > 0 {
-            detail(mut v, "deficit", "Unmet demand", "${grouped(f.affected.to_u64())} people equiv.")
-        } else { detail(mut v, "orders", "Demand served", "${grouped(f.delivered.to_u64())} people equiv.") }
+            detail(theme, mut v, "deficit", "Unmet demand", "${grouped(f.affected.to_u64())} people equiv.")
+        } else { detail(theme, mut v, "orders", "Demand served", "${grouped(f.delivered.to_u64())} people equiv.") }
     }
     if buyer < STATES {
         let info = if worst > 0 { "Worst shortfall" } else { "Customer" }
         let status = if worst > 0 { "$worst% short" } else { "Supplied" }
-        detail(mut v, "customer", info, "${c.country(buyer)}   ·   $status  ↗")
+        detail(theme, mut v, "customer", info, "${c.country(buyer)}   ·   $status  ↗")
         v.on_click(.Inspect { page: POWER, slot: buyer })
     }
     v.row("legend", ui.Box { align: .Center, gap: 15.0 }) { mut v =>
-        v.text("hq", "▪  HQ", v.style(lettering(EMBER, 13.0, 0.0)))
-        v.text("ok", "▪  Supplied", v.style(lettering(ICE, 13.0, 0.0)))
+        v.text("hq", "▪  HQ", v.style(lettering(theme.warm, 13.0, 0.0)))
+        v.text("ok", "▪  Supplied", v.style(lettering(theme.accent, 13.0, 0.0)))
         v.text("cut", "▪  ≥25% short", v.style(lettering(FLARE, 13.0, 0.0)))
     }
 }
 
 priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
+    let theme = s.theme
     let w = s.world
     let c = w.civil
     let slot = home_firm(w.civil, id, s.company)
     if slot == CHARTERS {
-        page_title(mut v, c.country(id))
-        v.text("none", "No active headquarters in this country.", v.style(lettering(MIST, 14.0, 0.0)))
+        page_title(theme, mut v, c.country(id))
+        v.text("none", "No active headquarters in this country.", v.style(lettering(theme.mist, 14.0, 0.0)))
         return
     }
     let f = w.civil.power.firms[slot]
-    let title = v.style(typeset(INK, if company_name(f.key).len() > 16 { 21.0 } else { 25.0 }, ui.FACE_SEMIBOLD, -0.5))
-    let note = v.style(lettering(MIST, 13.0, 0.0))
+    let title = v.style(typeset(theme.ink, if company_name(f.key).len() > 16 { 21.0 } else { 25.0 }, ui.FACE_SEMIBOLD, -0.5))
+    let note = v.style(lettering(theme.mist, 13.0, 0.0))
     let owner = if f.state_owned { "State owned" } else { "Private" }
     v.row("identity", ui.Box { align: .Center }) { mut v =>
         v.text("name", company_name(f.key), title)
         v.space()
         if w.civil.exchange.live() {
-            link(mut v, "supply", if s.supply_view { "Accounts" } else { "Supply" }, .Supply, true)
+            link(theme, mut v, "supply", if s.supply_view { "Accounts" } else { "Supply" }, .Supply, true)
         }
     }
     v.text("found", "${w.place_name(f.hq)}, ${c.country(id)}   ·   ${date_at(c, f.born)}", note)
@@ -291,30 +294,30 @@ priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
         v.text("origin", "Founded as $before   ·   Switched in ${era_year(c, f.changed)}", note)
     }
     if !w.civil.exchange.live() {
-        detail(mut v, "workers", "Employees", grouped(f.workers.to_u64()))
-        detail(mut v, "market", "Operations", "${f.markets} markets   ·   ${f.ports} ports")
-        detail(mut v, "profit", "Monthly profit", "${signed_count(f.profit)} credits")
-        gauge(mut v, "legacy", "Political influence", f.influence, false)
+        detail(theme, mut v, "workers", "Employees", grouped(f.workers.to_u64()))
+        detail(theme, mut v, "market", "Operations", "${f.markets} markets   ·   ${f.ports} ports")
+        detail(theme, mut v, "profit", "Monthly profit", "${signed_count(f.profit)} credits")
+        gauge(theme, mut v, "legacy", "Political influence", f.influence, false)
     } else if s.supply_view {
-        supply_profile(w.civil, mut v, slot, compact)
+        supply_profile(theme, w.civil, mut v, slot, compact)
         return
     } else {
         let trading = if f.until > w.civil.month { "Offline" } else { owner }
-        detail(mut v, "value", "Estimated value", "${grouped(f.value.to_u64())} credits")
-        detail(mut v, "profit", "12-month profit", "${signed_count(f.earnings)} credits")
-        detail(mut v, "workers", "Employees", "${grouped(f.workers.to_u64())}   ·   ${f.markets} sites")
+        detail(theme, mut v, "value", "Estimated value", "${grouped(f.value.to_u64())} credits")
+        detail(theme, mut v, "profit", "12-month profit", "${signed_count(f.earnings)} credits")
+        detail(theme, mut v, "workers", "Employees", "${grouped(f.workers.to_u64())}   ·   ${f.markets} sites")
         if !compact {
             let growth = if f.previous > 0 && w.civil.month >= f.born + 24 { "   ·   ${signed_count(f.growth)}%" } else { "" }
-            detail(mut v, "revenue", "12-month sales", "${grouped(f.sales.to_u64())} credits$growth")
-            detail(mut v, "cash", trading, "${f.cash} cash   ·   ${signed_count(f.profit)} this mo.")
+            detail(theme, mut v, "revenue", "12-month sales", "${grouped(f.sales.to_u64())} credits$growth")
+            detail(theme, mut v, "cash", trading, "${f.cash} cash   ·   ${signed_count(f.profit)} this mo.")
         }
-        gauge(mut v, "influence", "Political influence", f.influence, false)
+        gauge(theme, mut v, "influence", "Political influence", f.influence, false)
     }
     if !compact {
         for index in 0..w.civil.projects.len() {
             if partner_firm(w.civil, index) != slot { continue }
             let key = w.civil.projects[index].key
-            detail(mut v, "sponsor", "Project investor", "${project_name(key)}  ↗")
+            detail(theme, mut v, "sponsor", "Project investor", "${project_name(key)}  ↗")
             v.on_click(.Project(key))
             break
         }
@@ -322,11 +325,11 @@ priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
     let second = if slot >= STATES { id } else { id + STATES }
     if w.civil.power.firms[second].active {
         let other = w.civil.power.firms[second]
-        detail(mut v, "other", "Also in ${c.country(id)}", "${company_name(other.key)}  ↗")
+        detail(theme, mut v, "other", "Also in ${c.country(id)}", "${company_name(other.key)}  ↗")
         v.on_click(.Inspect { page: COMPANIES, slot: second })
     } else if w.civil.exchange.live() {
         let kind = w.civil.exchange.sectors[f.sector].service
-        detail(mut v, "price", "Global ${std.text.ascii_lower_str(service_name(kind))} share", "${f.share}%")
+        detail(theme, mut v, "price", "Global ${std.text.ascii_lower_str(service_name(kind))} share", "${f.share}%")
     }
 }
 
@@ -349,6 +352,7 @@ priv fn rank_amount(f: Firm, k: u64) -> str {
 }
 
 priv fn power_row(s: Desk, mut v: ui.View<Action>, slot: u64, compact: bool) {
+    let theme = s.theme
     let c = s.world.civil
     let id = slot % STATES
     let o = c.power.states[id]
@@ -359,10 +363,10 @@ priv fn power_row(s: Desk, mut v: ui.View<Action>, slot: u64, compact: bool) {
     let name = if business { company_name(f.key) } else if page == LEADERS { person(o.leader) } else { c.country(id) }
     let feedback = if business { rank_amount(f, firm_sort(s)) }
         else if page == LEADERS { "${o.approval}% approval" } else { crisis(c, id) }
-    let bg = v.style(ui.Style { radius: 2.0, hover_bg: .Some(tint(0x302222)), bg: .Some(tint(if selected { 0x38151b } else { 0x171616 })) })
-    let ink = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, -0.2))
+    let bg = v.style(ui.Style { radius: theme.corner, hover_bg: .Some(tint(theme.row_hover)), bg: .Some(tint(if selected { theme.selected } else { theme.surface })) })
+    let ink = v.style(typeset(theme.ink, 14.0, ui.FACE_MEDIUM, -0.2))
     let danger = (business && (f.output == 0 || firm_sort(s) == 6)) || (page == POWER && urgency(c, id) > 300) || (page == LEADERS && o.approval < 35)
-    let status = v.style(lettering(if danger { EMBER } else { ICE }, 13.0, 0.0))
+    let status = v.style(lettering(if danger { theme.warm } else { theme.accent }, 13.0, 0.0))
     v.row_ix(slot, ui.Box { h: .Fixed(if compact { 30.0 } else { 39.0 }), style: bg, align: .Center, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
         v.text("country", name, ink)
         v.space()
@@ -372,14 +376,15 @@ priv fn power_row(s: Desk, mut v: ui.View<Action>, slot: u64, compact: bool) {
 }
 
 priv fn power_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let theme = s.theme
     let c = s.world.civil
     let page = s.panel
     let id = s.world.places[s.selected].country
     let compact = height < 570.0
-    let accent = v.style(micro(ICE))
-    let muted = v.style(lettering(MIST, 13.0, 0.0))
+    let accent = v.style(micro(theme, theme.accent))
+    let muted = v.style(lettering(theme.mist, 13.0, 0.0))
     v.row("power-head", ui.Box { align: .Center }) { mut v =>
-        page_title(mut v, "Power")
+        page_title(theme, mut v, "Power")
         v.space()
         if !c.power.states.is_empty() {
             if page == COMPANIES {
@@ -387,19 +392,19 @@ priv fn power_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
                 if slot < CHARTERS { follow_link(s, mut v, page, c.power.firms[slot].key / SECTORS) }
             } else { follow_link(s, mut v, page, if page == LEADERS { c.power.states[id].leader } else { id }) }
         }
-        if !c.power.states.is_empty() { link(mut v, "history", "History  ↗", .PowerHistory, false) }
+        if !c.power.states.is_empty() { link(theme, mut v, "history", "History  ↗", .PowerHistory, false) }
     }
     if c.power.states.is_empty() {
         v.text("archive", "This edition predates the Power records.", muted)
-        control(mut v, "live", "Return to live", .Live, false)
+        control(theme, mut v, "live", "Return to live", .Live, false)
         return
     }
     v.row("subjects", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        control(mut v, "nations", "Nations", .Panel(POWER), page == POWER)
-        control(mut v, "leaders", "Leaders", .Panel(LEADERS), page == LEADERS)
-        control(mut v, "firms", "Companies", .Panel(COMPANIES), page == COMPANIES)
+        control(theme, mut v, "nations", "Nations", .Panel(POWER), page == POWER)
+        control(theme, mut v, "leaders", "Leaders", .Panel(LEADERS), page == LEADERS)
+        control(theme, mut v, "firms", "Companies", .Panel(COMPANIES), page == COMPANIES)
     }
-    line(mut v, "subject-line")
+    line(theme, mut v, "subject-line")
     if page == POWER { nation_profile(s, mut v, id, compact) }
     else if page == LEADERS { leader_profile(s, mut v, id, compact) }
     else { firm_profile(s, mut v, id, compact) }
@@ -412,15 +417,15 @@ priv fn power_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let caption = if page == POWER { "FLASHPOINTS" } else if page == LEADERS { "LOWEST APPROVAL" } else { rank_label(firm_sort(s)) }
     v.row("ranking", ui.Box { align: .Center, gap: 3.0 }) { mut v =>
         if page == COMPANIES && c.exchange.live() {
-            v.row("sort", ui.Box { style: v.style(hover_surface()), pad: ui.Insets.xy(0.0, 5.0) }) { mut v =>
+            v.row("sort", ui.Box { style: v.style(hover_surface(theme)), pad: ui.Insets.xy(0.0, 5.0) }) { mut v =>
                 v.text("category", "$caption  ↻", accent)
             }
             v.on_click(.Rank)
         } else { v.text("category", caption, accent) }
         v.space()
-        if start > 0 { link(mut v, "prev", "‹", .More(std.num.max(limit, start) - limit), false) }
+        if start > 0 { link(theme, mut v, "prev", "‹", .More(std.num.max(limit, start) - limit), false) }
         if end > start { v.text("count", "${start + 1}–$end / ${list.len()}", muted) }
-        if list.len() > limit { link(mut v, "next", "›", .More(end % list.len()), false) }
+        if list.len() > limit { link(theme, mut v, "next", "›", .More(end % list.len()), false) }
     }
     if list.is_empty() { v.text("empty", if order == 8 { "No current shortfalls" } else { "No reports yet" }, muted) }
     v.col("actors", ui.Box { gap: 5.0 }) { mut v =>

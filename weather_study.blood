@@ -3,17 +3,18 @@ namespace meanwhile
 // Sample a fresh simulation without opening the user's journal. Capture
 // hurricanes at the same age, camera scale and local solar time.
 priv struct Plate { image: ui.ImageId, name: str, caption: str }
-priv struct Study { storms: bool, views: Vec<Plate> = [] }
+priv struct Study { theme: Theme, storms: bool, views: Vec<Plate> = [] }
 
 priv fn print_study(book: Study, mut v: ui.View<Action>) {
-    let ink = v.style(typeset(INK, 18.0, ui.FACE_SEMIBOLD, -0.35))
+    let theme = book.theme
+    let ink = v.style(typeset(theme.ink, 18.0, ui.FACE_SEMIBOLD, -0.35))
     let note = v.style(typeset(0xb5c6d3, 13.0, ui.FACE_REGULAR, 0.0))
-    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
-    let heading = v.style(typeset(INK, 23.0, ui.FACE_MEDIUM, -0.45))
-    let mark = v.style(micro(ICE))
+    let bg = v.style(ui.Style { bg: .Some(tint(theme.space)) })
+    let heading = v.style(typeset(theme.ink, 23.0, ui.FACE_MEDIUM, -0.45))
+    let mark = v.style(micro(theme, theme.accent))
     v.col("page", ui.Box { h: .Fill, style: bg, pad: ui.Insets.xy(24.0, 18.0), gap: 14.0 }) { mut v =>
         v.row("intro", ui.Box { h: .Fixed(40.0), align: .Center, gap: 11.0 }) { mut v =>
-            insignia(mut v)
+            insignia(theme, mut v)
             v.text("title", if book.storms { "Hurricanes of Orra" } else { "Weather across Orra" }, heading)
             v.space()
             v.text("key", "MEANWHILE    /    OBSERVATORY", mark)
@@ -33,7 +34,7 @@ priv fn print_study(book: Study, mut v: ui.View<Action>) {
     }
 }
 
-pub fn weather_study(path: str, storms: bool) -> bool needs { ui.WindowHost } {
+pub fn weather_study(path: str, storms: bool, blood: bool = true) -> bool needs { ui.WindowHost } {
     let window = ui.Window.open(1280.0, 872.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
     if !window.is_open() { return false }
     defer window.close()
@@ -42,7 +43,7 @@ pub fn weather_study(path: str, storms: bool) -> bool needs { ui.WindowHost } {
     let sky = Sky.empty()
     let frame = Canvas.sized(400, 318)
     let cache = CloudCache {}
-    let book = Study { storms }
+    let book = Study { storms, theme: if blood { Theme {} } else { meanwhile_theme() } }
     let examples = [Hazard.Thunder, Hazard.Blizzard, Hazard.Fire, Hazard.Thunder, Hazard.Blizzard, Hazard.Eruption]
     w.phase = 0.34
     for _ in 0..600u64 {
@@ -69,7 +70,7 @@ pub fn weather_study(path: str, storms: bool) -> bool needs { ui.WindowHost } {
                     if flash_at(form, false, time) { break }
                 }
             }
-            sky.render(mut frame, w, orbit, time, storm.target)
+            sky.render(mut frame, w, orbit, time, storm.target, book.theme.space)
             let id = window.replace_image(ui.ImageId.none(), frame.data.view_of(), 400, 318)
             let name = storm.title()
             let place = w.place_name(storm.target)

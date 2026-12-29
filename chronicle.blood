@@ -211,35 +211,36 @@ priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64
     move items
 }
 
-priv fn page_title(mut v: ui.View<Action>, name: str) {
-    let heading = v.style(typeset(INK, 28.0, ui.FACE_SEMIBOLD, -0.7))
+priv fn page_title(theme: Theme, mut v: ui.View<Action>, name: str) {
+    let heading = v.style(typeset(theme.ink, 28.0, ui.FACE_SEMIBOLD, -0.7))
     v.text("title", name, heading)
     v.describe_heading()
 }
 
 priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let theme = s.theme
     let w = s.world
-    let h = v.style(micro(ICE))
-    let text = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, -0.25))
-    let muted = v.style(lettering(MIST, 13.0, 0.0))
-    let row = v.style(hover_surface())
-    if s.firm_history is .Some(key) { page_title(mut v, company_name(key)) }
+    let h = v.style(micro(theme, theme.accent))
+    let text = v.style(typeset(theme.ink, 15.0, ui.FACE_MEDIUM, -0.25))
+    let muted = v.style(lettering(theme.mist, 13.0, 0.0))
+    let row = v.style(hover_surface(theme))
+    if s.firm_history is .Some(key) { page_title(theme, mut v, company_name(key)) }
     else {
         v.row("title", ui.Box { align: .Center }) { mut v =>
-            page_title(mut v, "Chronicle")
+            page_title(theme, mut v, "Chronicle")
             v.space()
-            link(mut v, "press", "Newspaper", .Edition(1), true)
+            link(theme, mut v, "press", "Newspaper", .Edition(1), true)
         }
     }
     v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        control(mut v, "all", "World", .Panel(1), s.panel == 1)
-        control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2 && !s.power_history)
-        if !w.civil.power.states.is_empty() { control(mut v, "power", "Power", .PowerHistory, s.power_history && s.firm_history.is_none()) }
+        control(theme, mut v, "all", "World", .Panel(1), s.panel == 1)
+        control(theme, mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2 && !s.power_history)
+        if !w.civil.power.states.is_empty() { control(theme, mut v, "power", "Power", .PowerHistory, s.power_history && s.firm_history.is_none()) }
     }
     let month = s.scrub ?? w.civil.month
     let date = date_at(w.civil, month)
     let tag = if s.scrub.is_some() { "SEEK" } else if s.reviewing { "ARCHIVE" } else { "LIVE" }
-    line(mut v, "rule")
+    line(theme, mut v, "rule")
     let items = s.clips
     let limit = std.num.max(1u64, ((height - 286.0) / 95.0).to_u64())
     let start = if s.page_at < items.len() { s.page_at } else { 0u64 }
@@ -258,8 +259,8 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("pages", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         v.text("date", "$tag   ·   $date", h)
         v.space()
-        if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
-        if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
+        if start > 0 { control(theme, mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
+        if end < items.len() { control(theme, mut v, "next", "Older", .More(end), false) }
     }
     ui.kit.slider(mut v, "scrub", "Date in ${planet(w.seed)}'s history", month.to_f32(),
         ui.kit.SliderSpec { width: PANEL - 56.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
@@ -267,24 +268,24 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>
         let early = coarse_at(w.civil, std.num.max(12u64, w.civil.month) - 12)
         let back = if early { 1u64 } else { 12u64 }
-        control(mut v, "year", if early { "−1 step" } else { "−1 yr" }, .Seek(std.num.max(back, w.civil.month) - back), false)
+        control(theme, mut v, "year", if early { "−1 step" } else { "−1 yr" }, .Seek(std.num.max(back, w.civil.month) - back), false)
         if s.scrub.is_some() {
-            control(mut v, "show", "View", .Seek(month), true)
+            control(theme, mut v, "show", "View", .Seek(month), true)
         } else {
             let step = ancient(w.civil)
-            control(mut v, "next", if step { "+1 step" } else { "+1 yr" }, .Seek(std.num.min(s.live_month, w.civil.month + (if step { 1u64 } else { 12u64 }))), false)
+            control(theme, mut v, "next", if step { "+1 step" } else { "+1 yr" }, .Seek(std.num.min(s.live_month, w.civil.month + (if step { 1u64 } else { 12u64 }))), false)
         }
-        link(mut v, "play", if s.playing { "Stop" } else { "Play" }, .Timelapse, s.playing)
-        control(mut v, "live", "Live", .Live, s.reviewing)
+        link(theme, mut v, "play", if s.playing { "Stop" } else { "Play" }, .Timelapse, s.playing)
+        control(theme, mut v, "live", "Live", .Live, s.reviewing)
     }
 }
 
-priv fn gauge(mut v: ui.View<Action>, key: str, name: str, percent: i64, inverse: bool) {
+priv fn gauge(theme: Theme, mut v: ui.View<Action>, key: str, name: str, percent: i64, inverse: bool) {
     let low = if inverse { percent > 50 } else { (key == "mood" || key == "food" || key == "water" || key == "approval" || key == "force") && percent < 60 }
-    let label = v.style(lettering(MIST, 13.0, 0.0))
-    let value = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
-    let bar = v.style(ui.Style { bg: .Some(tint(if low { EMBER } else { ICE })), radius: 2.0 })
-    let rail = v.style(ui.Style { bg: .Some(tint(RULE)), radius: 2.0 })
+    let label = v.style(lettering(theme.mist, 13.0, 0.0))
+    let value = v.style(typeset(theme.ink, 14.0, ui.FACE_MEDIUM, 0.0))
+    let bar = v.style(ui.Style { bg: .Some(tint(if low { theme.warm } else { theme.accent })), radius: 2.0 })
+    let rail = v.style(ui.Style { bg: .Some(tint(theme.rule)), radius: 2.0 })
     v.row(key, ui.Box { align: .Center }) { mut v =>
         v.text("title", name, label)
         v.space()
@@ -300,51 +301,52 @@ priv fn gauge(mut v: ui.View<Action>, key: str, name: str, percent: i64, inverse
 }
 
 priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let theme = s.theme
     let w = s.world
     let c = w.civil
     let p = w.places[s.selected]
     let t = c.towns[s.selected]
     let g = c.nations[p.country]
-    let h = v.style(micro(ICE))
-    let small = v.style(lettering(0xd6d0cd, 13.0, 0.0))
-    page_title(mut v, w.place_name(s.selected))
+    let h = v.style(micro(theme, theme.accent))
+    let small = v.style(lettering(theme.secondary, 13.0, 0.0))
+    page_title(theme, mut v, w.place_name(s.selected))
     v.text("country", "${w.civil.country(p.country)}   /   ${government_name(g.policy)}", small)
-    line(mut v, "top")
-    let large = v.style(typeset(INK, 27.0, ui.FACE_MEDIUM, -0.5))
-    let change = v.style(typeset(if t.change < 0 { EMBER } else { ICE }, 13.0, ui.FACE_MEDIUM, 0.0))
+    line(theme, mut v, "top")
+    let large = v.style(typeset(theme.ink, 27.0, ui.FACE_MEDIUM, -0.5))
+    let change = v.style(typeset(if t.change < 0 { theme.warm } else { theme.accent }, 13.0, ui.FACE_MEDIUM, 0.0))
     v.row("population", ui.Box { align: .Center }) { mut v =>
         v.text("pop", grouped(t.people.to_u64()), large)
         v.space()
         v.text("change", "${signed_count(t.change)} this month", change)
     }
     v.text("people", "Residents", small)
-    detail(mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
+    detail(theme, mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
     let stopped = if c.exchange.live() { c.power.states[p.country].stoppage } else { 0i64 }
-    detail(mut v, "jobs", if stopped > 0 { "Active jobs" } else { "Jobs" }, grouped(((t.jobs + t.payroll) * (100 - stopped) / 100).to_u64()))
-    gauge(mut v, "mood", "Happiness", t.happiness, false)
-    detail(mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
-    gauge(mut v, "food", "Food needs met", t.meal, false)
-    detail(mut v, "price", "Grain price index", "${t.price}")
+    detail(theme, mut v, "jobs", if stopped > 0 { "Active jobs" } else { "Jobs" }, grouped(((t.jobs + t.payroll) * (100 - stopped) / 100).to_u64()))
+    gauge(theme, mut v, "mood", "Happiness", t.happiness, false)
+    detail(theme, mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
+    gauge(theme, mut v, "food", "Food needs met", t.meal, false)
+    detail(theme, mut v, "price", "Grain price index", "${t.price}")
     if height >= 585.0 {
-        detail(mut v, "wealth", "Building fund", "${t.savings} / 320")
-        detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
+        detail(theme, mut v, "wealth", "Building fund", "${t.savings} / 320")
+        detail(theme, mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
-    line(mut v, "divider")
+    line(theme, mut v, "divider")
     v.text("national", if g.invader < STATES { "CONFLICT   /   ${w.civil.country(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
-    detail(mut v, "research", "Technology", invention(g.tech + g.frontier))
+    detail(theme, mut v, "research", "Technology", invention(g.tech + g.frontier))
     let k = critical_service(c, p.country)
     if k < SERVICES {
         let d = c.exchange.deals[p.country * SERVICES + k]
         let name = if d.lead < CHARTERS { "${company_name(c.power.firms[d.lead].key)}  ↗" } else { "Seeking supplier" }
-        detail(mut v, "provider", "${service_name(k)}   ·   ${100 - d.shortage}%", name)
+        detail(theme, mut v, "provider", "${service_name(k)}   ·   ${100 - d.shortage}%", name)
         if d.lead < CHARTERS { v.on_click(.Supplier(d.lead)) }
-    } else { detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports)) }
+    } else { detail(theme, mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports)) }
     if height >= 620.0 {
-        detail(mut v, "granary", "Grain reserve", grouped(g.grain.to_u64()))
-        gauge(mut v, "unrest", "Unrest", g.unrest, true)
+        detail(theme, mut v, "granary", "Grain reserve", grouped(g.grain.to_u64()))
+        gauge(theme, mut v, "unrest", "Unrest", g.unrest, true)
     }
     v.space()
-    control(mut v, "local", "Local history", .Panel(2), false)
+    control(theme, mut v, "local", "Local history", .Panel(2), false)
 }
 
 pub fn World.kind(w: World, id: u64) -> str {

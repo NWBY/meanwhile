@@ -1,0 +1,70 @@
+namespace meanwhile
+
+// Appearance belongs to the desk. Neither the journal nor the simulation
+// worker needs to know which theme the reader chose.
+@derive(Copy)
+priv struct Theme {
+    blood: bool = true
+    corner: f32 = 2.0
+    display: u8 = ui.FACE_BOLD
+    digits: u8 = ui.FACE_MONO
+    button_face: u8 = ui.FACE_SEMIBOLD
+    space: u64 = 0x0a0a0a
+    ink: u64 = 0xfff3ec
+    mist: u64 = 0xada8a5
+    accent: u64 = 0xff4258
+    warm: u64 = 0xffbc88
+    rule: u64 = 0x312f2e
+    highlight: u64 = 0xdc1f3a
+    highlight_hover: u64 = 0xf12843
+    on_highlight: u64 = 0xffffff
+    button: u64 = 0x222020
+    button_text: u64 = 0xe3e1dd
+    button_hover: u64 = 0x363030
+    button_down: u64 = 0x7b2132
+    surface: u64 = 0x171616
+    hover: u64 = 0x1b1919
+    pressed: u64 = 0x362024
+    selected: u64 = 0x38151b
+    row_hover: u64 = 0x302222
+    field: u64 = 0x1f1d1c
+    secondary: u64 = 0xc3bfbc
+    note: u64 = 0xb7b2af
+    link_text: u64 = 0xc8c2bf
+    link_hover: u64 = 0x211d1e
+    link_down: u64 = 0x382025
+    tab: u64 = 0xbbb4b2
+    tab_active: u64 = 0xdc1f3a
+    tab_hover: u64 = 0xf12843
+    tab_down: u64 = 0x3c282d
+    motion: u64 = 0x242120
+    motion_hover: u64 = 0x392526
+    motion_down: u64 = 0x4c2b2e
+    grid: u64 = 0x2b2526
+    print: u64 = 0xdc1f3a
+    story: u64 = 0xff4258
+    label: u64 = 0xff4258
+    on_label: u64 = 0x0a0a0a
+}
+
+priv fn meanwhile_theme() -> Theme {
+    Theme {
+        blood: false, corner: 7.0, display: ui.FACE_MEDIUM, digits: ui.FACE_MEDIUM, button_face: ui.FACE_MEDIUM,
+        space: 0x080e16, ink: 0xf2f6fc, mist: 0x97aaba,
+        accent: 0x7ee3cd, warm: 0xffbd83, rule: 0x24323f,
+        highlight: 0x1b3d3b, highlight_hover: 0x204c46, on_highlight: 0x7ee3cd,
+        button: 0x172530, button_text: 0xd0dfe9, button_hover: 0x253946,
+        button_down: 0x32505e, surface: 0x101e29, hover: 0x16232f,
+        pressed: 0x233744, selected: 0x193336, row_hover: 0x20333f,
+        field: 0x152330, secondary: 0xb2c4d1, note: 0xb3c1ce,
+        link_text: 0xafc0cf, link_hover: 0x162431, link_down: 0x243846,
+        tab: 0xb0bfcd, tab_active: 0x162e31, tab_hover: 0x1b383b,
+        tab_down: 0x273945, motion: 0x182633, motion_hover: 0x233746,
+        motion_down: 0x304858, grid: 0x24323f, print: 0x5bd0b9,
+        story: 0xffbd83, label: 0xa3f2d7, on_label: 0x0b2630
+    }
+}
+
+priv fn brand_name(theme: Theme) -> str {
+    if theme.blood { "MEANWHILE" } else { "Meanwhile" }
+}

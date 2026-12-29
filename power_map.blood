@@ -30,14 +30,14 @@ priv fn passage(mut frame: Canvas, w: World, cam: Camera, src: u64, dst: u64,
     }
 }
 
-priv fn activity(mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
+priv fn activity(theme: Theme, mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
     let o = w.civil.power.states[id]
     let naval = o.order is .Blockade | .Exercise
     let far = o.target
     if far < STATES && far != id {
         let dest = if naval { w.civil.power.states[far].port } else { far }
         let start = if naval { o.port } else { id }
-        let action = if o.order is .Blockade | .Campaign { FLARE } else { EMBER }
+        let action = if o.order is .Blockade | .Campaign { FLARE } else { theme.warm }
         passage(mut frame, w, cam, start, dest, action, time, true)
         if naval && dest < SETTLEMENTS {
             let coast = cam.place(w.places[dest].pos)
@@ -46,7 +46,7 @@ priv fn activity(mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
                     let (s, c) = std.f64.sin_cos(i.to_f64() * PI * 0.40 + time * 0.36)
                     let x = coast.x + (c * 14.0).to_i64()
                     let y = coast.y + (s * 14.0).to_i64()
-                    frame.box(x - 3, y - 1, 6, 3, SPACE)
+                    frame.box(x - 3, y - 1, 6, 3, theme.space)
                     frame.box(x - 2, y, 4, 1, action)
                 }
             }
@@ -56,14 +56,14 @@ priv fn activity(mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
     if o.order == .Parade && capital.z > 0.05 {
         for j in 0..10i64 {
             let x = capital.x + (j * 5 + (time * 9.0).to_i64()) % 50 - 25
-            frame.box(x, capital.y - 11, 3, 3, EMBER)
-            frame.box(x, capital.y - 6, 3, 3, EMBER)
+            frame.box(x, capital.y - 11, 3, 3, theme.warm)
+            frame.box(x, capital.y - 6, 3, 3, theme.warm)
         }
     }
     if o.mood == .Quiet { return }
-    if o.mood != .Protest { passage(mut frame, w, cam, o.rally, id, EMBER, time, false) }
+    if o.mood != .Protest { passage(mut frame, w, cam, o.rally, id, theme.warm, time, false) }
     let hot = o.mood is .Riot | .CivilWar
-    let rgb = if hot { FLARE } else { EMBER }
+    let rgb = if hot { FLARE } else { theme.warm }
     for site in [o.rally, id] {
         let p = cam.place(w.places[site].pos)
         if p.z < 0.065 { continue }
@@ -82,12 +82,12 @@ priv fn activity(mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
     }
 }
 
-priv fn power_pin(mut frame: Canvas, mut labels: Vec<MapLabel>, w: World, cam: Camera,
+priv fn power_pin(theme: Theme, mut frame: Canvas, mut labels: Vec<MapLabel>, w: World, cam: Camera,
     site: u64, rgb: u64, selected: bool, caption: bool) {
     let p = cam.place(w.places[site].pos)
     if p.z < 0.05 || p.x < 0 || p.x >= frame.w || p.y < 0 || p.y >= frame.h { return }
     let r = if selected { 3i64 } else { 2i64 }
-    frame.box(p.x - r - 1, p.y - r - 1, r * 2 + 3, r * 2 + 3, SPACE)
+    frame.box(p.x - r - 1, p.y - r - 1, r * 2 + 3, r * 2 + 3, theme.space)
     frame.box(p.x - r, p.y - r, r * 2 + 1, r * 2 + 1, rgb)
     if selected { ring(mut frame, p.x, p.y, 9, rgb) }
     if !caption || p.y < 32 || p.y > frame.h - 42 || labels.len() >= 7 { return }
@@ -95,7 +95,7 @@ priv fn power_pin(mut frame: Canvas, mut labels: Vec<MapLabel>, w: World, cam: C
     if label_fits(labels, x, p.y) { labels.push(MapLabel { id: site, x, y: p.y }) }
 }
 
-priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected: u64,
+priv fn power_map(theme: Theme, mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected: u64,
     slot: u64, supply_view: bool, time: f64) -> Vec<MapLabel> {
     let labels: Vec<MapLabel> = []
     let cam = Camera.new(orbit, frame.w, frame.h)
@@ -116,26 +116,26 @@ priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected
                 let pos = cam.place(w.places[k].pos)
                 if pos.z < 0.05 || k == main { continue }
                 let cut = d.shortage >= 25
-                let rgb = if cut { FLARE } else { ICE }
+                let rgb = if cut { FLARE } else { theme.accent }
                 if paths < 4 && d.lead == current {
                     passage(mut frame, w, cam, main, k, rgb, time + k.to_f64(), false)
                     paths += 1
                 }
                 if cut { frame.light(pos.x, pos.y, 9, FLARE, 0.64) }
-                power_pin(mut frame, mut labels, w, cam, k, rgb, false, cut && labels.len() < 4)
+                power_pin(theme, mut frame, mut labels, w, cam, k, rgb, false, cut && labels.len() < 4)
             }
-            power_pin(mut frame, mut labels, w, cam, main, EMBER, true, true)
+            power_pin(theme, mut frame, mut labels, w, cam, main, theme.warm, true, true)
             return move labels
         }
         for branch in c.power.sites {
             if branch.firm != current || branch.place == main { continue }
             if cam.place(w.places[branch.place].pos).z < 0.05 { continue }
-            passage(mut frame, w, cam, main, branch.place, ICE, time + branch.place.to_f64(), false)
+            passage(mut frame, w, cam, main, branch.place, theme.accent, time + branch.place.to_f64(), false)
         }
-        power_pin(mut frame, mut labels, w, cam, main, ICE, true, true)
+        power_pin(theme, mut frame, mut labels, w, cam, main, theme.accent, true, true)
         for branch in c.power.sites {
             if branch.firm == current && branch.place != main {
-                power_pin(mut frame, mut labels, w, cam, branch.place, EMBER, false, true)
+                power_pin(theme, mut frame, mut labels, w, cam, branch.place, theme.warm, false, true)
             }
         }
         return move labels
@@ -144,16 +144,16 @@ priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected
         if r.a != id && r.b != id { continue }
         let peer = if r.a == id { r.b } else { r.a }
         if r.pact && page == POWER {
-            passage(mut frame, w, cam, id, peer, ICE, time, false)
+            passage(mut frame, w, cam, id, peer, theme.accent, time, false)
         }
     }
-    for k in 0..STATES { activity(mut frame, w, cam, k, time) }
-    power_pin(mut frame, mut labels, w, cam, id, ICE, true, true)
+    for k in 0..STATES { activity(theme, mut frame, w, cam, k, time) }
+    power_pin(theme, mut frame, mut labels, w, cam, id, theme.accent, true, true)
     for r in c.power.links {
         if r.a != id && r.b != id { continue }
         let peer = if r.a == id { r.b } else { r.a }
-        let rgb = if r.trust < -15 { FLARE } else if r.pact { ICE } else { 0xfaf6dfu64 }
-        power_pin(mut frame, mut labels, w, cam, peer, rgb, false, true)
+        let rgb = if r.trust < -15 { FLARE } else if r.pact { theme.accent } else { 0xfaf6dfu64 }
+        power_pin(theme, mut frame, mut labels, w, cam, peer, rgb, false, true)
     }
     for i in c.power.ranks[0] {
         let k = i % CHARTERS
@@ -162,10 +162,10 @@ priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected
         if rank < 100 && page != LEADERS { continue }
         let score = c.power.states[k].approval
         let hot = if page == LEADERS { score < 35 } else { rank > 500 }
-        let rgb = if hot { FLARE } else if page == LEADERS && score > 60 { ICE } else { EMBER }
+        let rgb = if hot { FLARE } else if page == LEADERS && score > 60 { theme.accent } else { theme.warm }
         let p = cam.place(w.places[k].pos)
         if p.z > 0.04 && !label_fits(labels, p.x + 16, p.y) { continue }
-        power_pin(mut frame, mut labels, w, cam, k, rgb, false, hot)
+        power_pin(theme, mut frame, mut labels, w, cam, k, rgb, false, hot)
     }
     move labels
 }

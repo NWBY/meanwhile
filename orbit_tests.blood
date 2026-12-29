@@ -56,3 +56,19 @@ test "automatic subpixel rotation refreshes in full when the camera stops or jum
     sky.render(mut map, w, o, 0.3, 0)
     assert !sky.drifting
 }
+
+test "changing the theme redraws the sky without moving the camera" {
+    let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
+    w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
+    let sky = Sky.empty()
+    let frame = Canvas.sized(280, 220)
+    let orbit = Orbit { spin: false }
+    let blood = Theme {}
+    let original = meanwhile_theme()
+    sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
+    let first = frame.data.clone()
+    sky.render(mut frame, w, orbit, 0.0, 0, original.space)
+    assert frame.data != first && sky.backdrop == original.space
+    sky.render(mut frame, w, orbit, 0.0, 0, blood.space)
+    assert frame.data == first
+}

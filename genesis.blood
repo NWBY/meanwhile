@@ -52,9 +52,9 @@ priv fn local_word(seed: u64, country: u64, meaning: u64) -> str {
 
 // Drawn once by Blood's native canvas. Vary the line weight
 // across the disc to give the planet the texture of a two-colour print.
-priv fn proof(mut v: ui.View<Action>) {
-    v.canvas_static("print", ui.Size { w: 336.0, h: 298.0 }) { mut pen =>
-        let grid = ui.canvas.StrokeStyle { width: 0.7, ink: tint(0x2b2526) }
+priv fn proof(theme: Theme, mut v: ui.View<Action>) {
+    v.canvas_static(if theme.blood { "print" } else { "print-mint" }, ui.Size { w: 336.0, h: 298.0 }) { mut pen =>
+        let grid = ui.canvas.StrokeStyle { width: 0.7, ink: tint(theme.grid) }
         for i in 0..11u64 {
             let a = 8.0f32 + i.to_f32() * 32.0
             pen.cubic_bezier(point(a, 5.0), point(a, 70.0), point(a, 180.0), point(a, 293.0), grid)
@@ -63,8 +63,8 @@ priv fn proof(mut v: ui.View<Action>) {
                 pen.cubic_bezier(point(8.0, b), point(55.0, b), point(225.0, b), point(328.0, b), grid)
             }
         }
-        let red = ui.canvas.StrokeStyle { width: 1.5, ink: tint(ICE) }
-        pen.arc(point(168.0, 149.0), 122.0, 0.0, 6.283, red)
+        let stroke = ui.canvas.StrokeStyle { width: 1.5, ink: tint(theme.accent) }
+        pen.arc(point(168.0, 149.0), 122.0, 0.0, 6.283, stroke)
         for i in 0..48u64 {
             let y = i.to_f64() * 5.0 - 119.5
             let width = 2.55 + 1.85 * std.f64.cos(i.to_f64() * 0.065)
@@ -73,27 +73,28 @@ priv fn proof(mut v: ui.View<Action>) {
             let end = std.f64.sqrt(121.0 * 121.0 - b * b).to_f32()
             let a = 149.0f32 + y.to_f32()
             let z = 149.0f32 + b.to_f32()
-            let ink = tint(BLOOD)
+            let ink = tint(theme.print)
             pen.tri_solid(point(168.0 - x, a), point(168.0 + x, a), point(168.0 + end, z), ink, 0)
             pen.tri_solid(point(168.0 - x, a), point(168.0 + end, z), point(168.0 - end, z), ink, 0)
         }
-        let orbit = ui.canvas.StrokeStyle { width: 1.6, ink: tint(INK) }
-        let black = ui.canvas.StrokeStyle { width: 7.0, ink: tint(SPACE) }
-        pen.cubic_bezier(point(51.0, 185.0), point(-85.0, 330.0), point(410.0, -32.0), point(285.0, 113.0), black)
+        let orbit = ui.canvas.StrokeStyle { width: 1.6, ink: tint(theme.ink) }
+        let shadow = ui.canvas.StrokeStyle { width: 7.0, ink: tint(theme.space) }
+        pen.cubic_bezier(point(51.0, 185.0), point(-85.0, 330.0), point(410.0, -32.0), point(285.0, 113.0), shadow)
         pen.cubic_bezier(point(51.0, 185.0), point(-85.0, 330.0), point(410.0, -32.0), point(285.0, 113.0), orbit)
         pen.arc(point(270.0, 47.0), 7.0, 0.0, 6.283, orbit)
-        pen.arc(point(68.0, 246.0), 2.0, 0.0, 6.283, red)
+        pen.arc(point(68.0, 246.0), 2.0, 0.0, 6.283, stroke)
     }
 }
 
 priv fn genesis(s: Desk, mut v: ui.View<Action>) {
+    let theme = s.theme
     let choice = parse_seed(s.seed_text)
-    let title = v.style(typeset(INK, 57.0, ui.FACE_BOLD, -2.5))
-    let heading = v.style(typeset(INK, 31.0, ui.FACE_BOLD, -1.0))
-    let body = v.style(lettering(MIST, 14.0, 0.0))
-    let head = v.style(micro(ICE))
-    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
-    let field = v.style(ui.Style { bg: .Some(tint(0x201e1e)), radius: 2.0, pad: ui.Insets.xy(14.0, 8.0), ..typeset(INK, 16.0, ui.FACE_MONO, 0.2) })
+    let title = v.style(typeset(theme.ink, 57.0, theme.display, -2.5))
+    let heading = v.style(typeset(theme.ink, 31.0, theme.display, -1.0))
+    let body = v.style(lettering(theme.mist, 14.0, 0.0))
+    let head = v.style(micro(theme, theme.accent))
+    let bg = v.style(ui.Style { bg: .Some(tint(theme.space)) })
+    let field = v.style(ui.Style { bg: .Some(tint(theme.field)), radius: theme.corner, pad: ui.Insets.xy(14.0, 8.0), ..typeset(theme.ink, 16.0, theme.digits, 0.2) })
     let names = ["Origins", "Industrial", "Modern"]
     let dates = ["10,000 BCE", "JAN 1842", "JAN 2000"]
     let notes = ["Follow 16 camps from stone tools to the AI age.", "Start with 128 nations and 12,288 settlements.", "Simulate 158 years of industry before you arrive."]
@@ -101,28 +102,28 @@ priv fn genesis(s: Desk, mut v: ui.View<Action>) {
         v.row("spread", ui.Box { w: .Hug, gap: 64.0, align: .Center }) { mut v =>
             v.col("plate", ui.Box { w: .Fixed(336.0), gap: 14.0 }) { mut v =>
                 v.row("brand", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                    insignia(mut v)
-                    v.text("brand", "MEANWHILE", v.style(typeset(INK, 20.0, ui.FACE_BOLD, -0.65)))
+                    insignia(theme, mut v)
+                    v.text("brand", brand_name(theme), v.style(typeset(theme.ink, 20.0, if theme.blood { ui.FACE_BOLD } else { ui.FACE_SEMIBOLD }, -0.65)))
                 }
-                proof(mut v)
+                proof(theme, mut v)
                 v.text("caption", "YOUR WORLD", head)
                 v.text("name", if choice.is_some() { planet(choice ?? 0) } else { "Untitled" }, title)
             }
             v.col("intro", ui.Box { w: .Fixed(410.0), gap: 13.0 }) { mut v =>
                 v.text("start-at", "Choose a beginning", heading)
-                let row = v.style(typeset(INK, 19.0, ui.FACE_SEMIBOLD, -0.4))
+                let row = v.style(typeset(theme.ink, 19.0, ui.FACE_SEMIBOLD, -0.4))
                 for i in 0..3u64 {
                     let active = s.start_age == i
-                    let ink = v.style(typeset(if active { 0xffffff } else { MIST }, 12.0, ui.FACE_MONO, 0.4))
-                    let card = v.style(ui.Style { bg: .Some(tint(if active { BLOOD } else { 0x191818 })),
-                        hover_bg: .Some(tint(if active { 0xe62640 } else { 0x2c2526 })), pressed_bg: .Some(tint(0x83202c)), radius: 2.0 })
+                    let ink = v.style(typeset(if active { theme.on_highlight } else { theme.mist }, 12.0, theme.digits, 0.4))
+                    let card = v.style(ui.Style { bg: .Some(tint(if active { theme.highlight } else { theme.surface })),
+                        hover_bg: .Some(tint(if active { theme.highlight_hover } else { theme.row_hover })), pressed_bg: .Some(tint(theme.button_down)), radius: theme.corner })
                     v.col_ix(i, ui.Box { style: card, gap: 6.0, pad: ui.Insets.xy(17.0, 14.0) }) { mut v =>
                         v.row("option", ui.Box { align: .Center }) { mut v =>
                             v.text("name", names[i], row)
                             v.space()
                             v.text("date", dates[i], ink)
                         }
-                        v.text("note", notes[i], if active { v.style(lettering(0xffffff, 14.0, 0.0)) } else { body })
+                        v.text("note", notes[i], if active { v.style(lettering(theme.ink, 14.0, 0.0)) } else { body })
                     }
                     v.on_click(.StartAt(i))
                     v.describe_click_label(names[i])
@@ -130,12 +131,12 @@ priv fn genesis(s: Desk, mut v: ui.View<Action>) {
                 v.row("controls", ui.Box { align: .Center }) { mut v =>
                     v.text("prompt", "WORLD SEED", head)
                     v.space()
-                    link(mut v, "reroll", "Randomise", .Reroll, false)
+                    link(theme, mut v, "reroll", "Randomise", .Reroll, false)
                 }
                 v.field("seed", "World seed", s.seed_text, ui.FieldSpec { style: field }, |move text| .Seed(move text))
                 v.row("actions", ui.Box { gap: 14.0, align: .Center }) { mut v =>
                     if choice.is_some() {
-                        control(mut v, "start", "Create world  →", .Create, true)
+                        control(theme, mut v, "start", "Create world  →", .Create, true)
                         v.text("help", "Use seed 0 for classic Orra.", body)
                     } else { v.text("error", "Enter a number from 0 to 999,999,999.", body) }
                 }

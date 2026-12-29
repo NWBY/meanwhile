@@ -37,13 +37,14 @@ priv fn weather_hit(w: World, cam: Camera, x: f64, y: f64) -> Option<u64> {
 }
 
 priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
+    let theme = s.theme
     let event = s.world.civil.sky.systems[i]
     let target = s.world.place_name(event.target)
-    let colour = if event.kind == .Hurricane { 0xffd198u64 } else { INK }
+    let colour = if event.kind == .Hurricane { 0xffd198u64 } else { theme.ink }
     let title = v.style(typeset(colour, 15.0, ui.FACE_MEDIUM, -0.1))
-    let muted = v.style(lettering(MIST, 12.0, 0.0))
+    let muted = v.style(lettering(theme.mist, 12.0, 0.0))
     let selected = event.target == s.selected
-    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x38151b } else { 0x171616 })), hover_bg: .Some(tint(0x291f20)), radius: 2.0 })
+    let bg = v.style(ui.Style { bg: .Some(tint(if selected { theme.selected } else { theme.surface })), hover_bg: .Some(tint(theme.row_hover)), radius: theme.corner })
     v.col_ix(i, ui.Box { h: .Fixed(52.0), pad: ui.Insets.xy(9.0, 7.0), gap: 3.0, style: bg }) { mut v =>
         v.row("event", ui.Box { align: .Center }) { mut v =>
             v.text("title", event.title(), title)
@@ -60,14 +61,15 @@ priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
 }
 
 priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let theme = s.theme
     let w = s.world
     let sky = w.civil.sky
-    let header = v.style(micro(ICE))
+    let header = v.style(micro(theme, theme.accent))
     let alert = v.style(lettering(0xffcf99, 13.0, 0.0))
-    let white = v.style(typeset(INK, 19.0, ui.FACE_MEDIUM, -0.4))
-    let muted = v.style(lettering(MIST, 13.0, 0.0))
+    let white = v.style(typeset(theme.ink, 19.0, ui.FACE_MEDIUM, -0.4))
+    let muted = v.style(lettering(theme.mist, 13.0, 0.0))
     if sky.field.is_empty() {
-        page_title(mut v, "Weather")
+        page_title(theme, mut v, "Weather")
         v.text("legacy", "No weather archive for this date.", muted)
         return
     }
@@ -76,7 +78,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let state = w.civil.nations[p.country]
     let name = w.place_name(s.selected)
-    let degrees = v.style(typeset(INK, 35.0, ui.FACE_MEDIUM, -1.3))
+    let degrees = v.style(typeset(theme.ink, 35.0, ui.FACE_MEDIUM, -1.3))
     v.row("local", ui.Box { align: .Center }) { mut v =>
         v.text("city", name, white)
         v.space()
@@ -87,12 +89,12 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         else if state.drought > 0 { "Drought" } else if a.rain > 100 { "Heavy rain" }
         else if a.rain > 20 { "Showers" } else { "Dry" }
     v.text("condition", "$info   ·   ${a.gust} km/h gusts", alert)
-    gauge(mut v, "cloud", "Cloud cover", w.sky_cover(p, s.time).to_i64(), false)
-    detail(mut v, "rain", "Precipitation", "${a.rain} mm")
+    gauge(theme, mut v, "cloud", "Cloud cover", w.sky_cover(p, s.time).to_i64(), false)
+    detail(theme, mut v, "rain", "Precipitation", "${a.rain} mm")
     if town.repairs > 0 {
         let pct = 100 - town.repairs * 100 / town.damage
-        gauge(mut v, "work", "${hazard_name(town.cause)} repairs", pct, false)
-        detail(mut v, "need", "Housing to restore", grouped(town.repairs.to_u64()))
+        gauge(theme, mut v, "work", "${hazard_name(town.cause)} repairs", pct, false)
+        detail(theme, mut v, "need", "Housing to restore", grouped(town.repairs.to_u64()))
     } else {
         let warning = for event in sky.systems {
             if event.target == s.selected && event.kind == .Hurricane {
@@ -100,9 +102,9 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
                 break true
             }
         } else { false }
-        if !warning { gauge(mut v, "water", "Soil moisture", a.soil.to_i64(), false) }
+        if !warning { gauge(theme, mut v, "water", "Soil moisture", a.soil.to_i64(), false) }
     }
-    line(mut v, "rule")
+    line(theme, mut v, "rule")
     v.row("active", ui.Box { align: .Center }) { mut v =>
         v.text("alerts", if ancient(w.civil) { "SEASON SAMPLE   /   ${sky.systems.len()}" } else { "ACTIVE SYSTEMS   /   ${sky.systems.len()}" }, header)
         v.space()
@@ -116,13 +118,13 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     for i in start..end { weather_row(s, mut v, i) }
     v.space()
     if height >= 590.0 {
-        line(mut v, "last")
-        detail(mut v, "climate", "Global anomaly", climate_number(sky.anomaly))
-        detail(mut v, "ports", "Icebound ports", "${sky.icebound}")
+        line(theme, mut v, "last")
+        detail(theme, mut v, "climate", "Global anomaly", climate_number(sky.anomaly))
+        detail(theme, mut v, "ports", "Icebound ports", "${sky.icebound}")
     }
     v.row("links", ui.Box { gap: 8.0 }) { mut v =>
-        control(mut v, "archive", "Local history", .Panel(2), false)
-        if sky.systems.len() > limit { control(mut v, "next", "More", .More(end % sky.systems.len()), false) }
+        control(theme, mut v, "archive", "Local history", .Panel(2), false)
+        if sky.systems.len() > limit { control(theme, mut v, "next", "More", .More(end % sky.systems.len()), false) }
     }
 }
 

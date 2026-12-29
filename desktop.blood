@@ -11,6 +11,7 @@ priv enum Action {
 }
 
 priv struct Desk {
+    theme: Theme = Theme {}
     watches: Vec<Watch> = []
     eco: bool = false
     preferences_dirty: bool = false
@@ -247,13 +248,13 @@ priv fn lettering(rgb: u64, size: f32, tracking: f32) -> ui.Style {
     }
 }
 
-priv fn control(mut v: ui.View<Action>, key: str, title: str, move action: Action, lit: bool) {
+priv fn control(theme: Theme, mut v: ui.View<Action>, key: str, title: str, move action: Action, lit: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(11.0, 8.0), radius: 2.0,
-        bg: .Some(tint(if lit { BLOOD } else { 0x222020 })),
-        hover_bg: .Some(tint(if lit { 0xf12843 } else { 0x363030 })),
-        pressed_bg: .Some(tint(0x7b2132)),
-        ..typeset(if lit { 0xffffff } else { 0xe3e1dd }, 13.0, ui.FACE_SEMIBOLD, 0.0)
+        pad: ui.Insets.xy(11.0, 8.0), radius: theme.corner,
+        bg: .Some(tint(if lit { theme.highlight } else { theme.button })),
+        hover_bg: .Some(tint(if lit { theme.highlight_hover } else { theme.button_hover })),
+        pressed_bg: .Some(tint(theme.button_down)),
+        ..typeset(if lit { theme.on_highlight } else { theme.button_text }, 13.0, theme.button_face, 0.0)
     })
     v.button_styled(key, title, style, move action)
 }
@@ -513,12 +514,12 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
         }
         // Paused and historic views may not paint another frame for a while.
         if (s.paused || s.reviewing) && sky.month != s.world.civil.month { sky.longitude = 100.0 }
-        sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
+        sky.render(mut frame, s.world, s.orbit, s.time, s.selected, s.theme.space)
         if s.hidden { s.labels.clear() } else {
             if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
             let labels = if s.panel == PROJECTS { project_map(mut frame, s) } else if is_power(s.panel) && !ancient(s.world.civil) {
-                power_map(mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.supply_view, s.time)
-            } else { frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour) }
+                power_map(s.theme, mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.supply_view, s.time)
+            } else { frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour, s.theme.accent) }
             s.labels = move labels
         }
     }
@@ -532,7 +533,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
     }
 }
 
-pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
+pub fn preview(path: str, layer: str, blood: bool = true) -> bool needs { ui.WindowHost } {
     let district = layer == "--preview-minerals" || layer == "--preview-rare" || layer == "--preview-society" || layer == "--preview-trade" || layer == "--preview-land" || layer == "--preview-ideas" || layer == "--preview-minerals-small" || layer == "--preview-ideas-small"
     let mixed = district || layer == "--preview-mixed" || layer == "--preview-research" || layer == "--preview-mixed-small"
     let origins = mixed || layer == "--preview-origins" || layer == "--preview-ages" || layer == "--preview-origins-small"
@@ -542,7 +543,7 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     let window = ui.Window.open(width, height, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
     if !window.is_open() { return false }
     defer window.close()
-    let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
+    let s = Desk { theme: if blood { Theme {} } else { meanwhile_theme() }, rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
     s.load_world(if origins || layer == "--preview-modern" || layer == "--preview-press" || layer == "--preview-records" { 3751u64 } else { 0u64 })
     s.ready = true
     if origins || layer == "--preview-modern" {
@@ -953,17 +954,18 @@ priv fn Desk.handle_settings(mut s: Desk) needs { std.sys.Env, std.sys.Fs } {
 }
 
 priv fn connections(s: Desk, mut v: ui.View<Action>) {
-    let title = v.style(lettering(ICE, 12.0, 0.8))
-    let info = v.style(lettering(INK, 13.0, 0.0))
-    let secondary = v.style(lettering(MIST, 12.0, 0.0))
-    line(mut v, "floor")
+    let theme = s.theme
+    let title = v.style(lettering(theme.accent, 12.0, 0.8))
+    let info = v.style(lettering(theme.ink, 13.0, 0.0))
+    let secondary = v.style(lettering(theme.mist, 12.0, 0.0))
+    line(theme, mut v, "floor")
     v.col("settings", ui.Box { h: .Fixed(135.0), pad: ui.Insets.xy(32.0, 12.0), gap: 7.0 }) { mut v =>
         if s.edit is .Some(e) {
             v.row("confirm", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("agent", "REVIEW    /    ${e.provider.name()}", title)
                 v.space()
-                control(mut v, "back", "Cancel", .Cancel, false)
-                control(mut v, "confirm", if e.installed { "Disconnect" } else { "Connect" }, .Apply, true)
+                control(theme, mut v, "back", "Cancel", .Cancel, false)
+                control(theme, mut v, "confirm", if e.installed { "Disconnect" } else { "Connect" }, .Apply, true)
             }
             let action = if e.installed { "Remove Meanwhile hooks" } else { "Add local activity hooks for all projects" }
             v.text("path", "$action   ·   ${e.path}", info)
@@ -973,9 +975,9 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
             v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("title", "AGENT CONNECTIONS", title)
                 v.space()
-                control(mut v, "claude", "Claude Code", .Review(.Claude), false)
-                control(mut v, "codex", "Codex", .Review(.Codex), false)
-                link(mut v, "close", "Close", .Agents, false)
+                control(theme, mut v, "claude", "Claude Code", .Review(.Claude), false)
+                control(theme, mut v, "codex", "Codex", .Review(.Codex), false)
+                link(theme, mut v, "close", "Close", .Agents, false)
             }
             v.text("message", if s.message.is_empty() { "Choose an agent to review its connection or remove its hooks." } else { s.message }, info)
             v.text("detail", "Everything stays on this Mac. Hook input is filtered locally and discarded.", secondary)
