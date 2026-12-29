@@ -2,6 +2,21 @@
 
 Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally signed release build. The tables show one verification run on a shared machine. Repeated measurements below show how timings varied. Offscreen timing includes image upload, layout and presentation. Physical display refresh, input latency, intentional frame pacing and window resizing are outside the measurement.
 
+## Origins experiment
+
+The experimental build adds two paired frame tests to `--verify-performance`. Each view alternates groups of ten idle and ten busy frames. The worker receives one full simulation step per busy frame, far more than during ordinary play. Each row uses 120 samples per condition after warmup. The second pair opens Peoples before 1842 and continues into Power after the switch to monthly accounts.
+
+| View | Idle median | Busy median | Busy p95 | Busy maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Origins globe | 10.99 ms | 11.54 ms | 13.73 ms | 19.55 ms |
+| Peoples to Power | 11.45 ms | 11.76 ms | 13.45 ms | 15.46 ms |
+
+The UI adopted Origins updates in 8 µs at the median and 17 µs at p95 over 258 publications. The globe occasionally exceeded 16.67 ms. These numbers describe one local offscreen run and do not guarantee a physical frame rate. The separate hurricane close-up at 18× zoom took 18.41 ms at p95.
+
+Run `build/meanwhile-origins --study-ages` to reproduce the simulation check. On seed 3751 the first 1,200 steps took 383 µs each at the median and 481 µs at p95. The next 3,096 months took 1.03 ms at the median and 1.09 ms at p95. The study checked the census every 12 steps and verified the compressed 1842 checkpoint, journal and restored 2100 simulation state. One project kept all 108 missions. The world went from 837 people at 16 sites to 3,902,785,524 people at 9,676 sites, with 33 space firms and 15 AI firms in 2100.
+
+The remaining tables document the earlier industrial baseline.
+
 ## Reproduce the run
 
 ```sh

@@ -48,9 +48,12 @@ jobs:
           app=build/Meanwhile.app/Contents/MacOS/meanwhile
           "$app" --verify-performance | tee build/frames.txt
           "$app" --study-checkpoints | tee build/archive.txt
+          "$app" --study-ages | tee build/ages.txt
           "$app" --study-projects | tee build/projects.txt
           "$app" --simulate 100 | tee build/century.txt
           "$app" --preview-press build/press.png
+          "$app" --preview-create build/create.png
+          "$app" --preview-origins build/origins.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

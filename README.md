@@ -1,24 +1,60 @@
 # Meanwhile
 
-A fictional planet to watch on your second monitor while Claude Code and Codex work. Each world starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements. Each of [your projects](#follow-your-projects) can put down roots there and keep working between agent runs.
+Watch a fictional planet while Claude Code and Codex work. Follow a camp from its first hearth to its first satellite, see which societies prosper or lose knowledge, and give [your projects](#follow-your-projects) a lasting home there.
 
-![World view with Orra, a census by latitude and the lead story about Hurricane Alba.](docs/planet.png)
+![Talen in 10,000 BCE with 16 camps, campfires on the globe and a latitude census.](docs/origins.png)
+
+## Try Meanwhile Origins
+
+This branch uses the crimson, near-black and warm white palette of [Blood](https://blood-lang.org/). Its native controls use system display and monospaced faces. Globe terrain, clouds and weather keep their own colours. Some screenshots lower in this guide show the earlier theme.
+
+Open **Meanwhile Origins.app** from `build`. The experimental executable `meanwhile-origins` defaults to `~/.meanwhile-origins` for its journal, lock, inbox and socket. It can run alongside the normal app. An explicit `MEANWHILE_HOME` takes precedence. Leave that variable unset to keep the default directories separate. The experiment does not change agent settings on launch. **Connections** edits the same provider settings as the original app if you choose to apply a change.
+
+To build the isolated version, use the [toolchain setup](#build-from-source) below through the test step, then run
+
+```sh
+mkdir -p build
+blood build --release -o build/meanwhile-origins
+MEANWHILE_VARIANT=origins blood run meanwhile.bundle.main
+codesign --force --sign - "build/Meanwhile Origins.app"
+open "build/Meanwhile Origins.app"
+```
 
 ## Open Meanwhile
 
-The macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
+The standard macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
 
 ### Create a world
+
+On first launch choose a starting point. Existing worlds resume directly.
+
+| Start | Date | What you inherit |
+| --- | --- | --- |
+| **Origins** | 10,000 BCE | 16 camps with a few dozen people each. The remaining sites are uninhabited. |
+| **Industrial** | January 1842 | 128 countries, 1,152 cities including capitals and 11,136 towns. |
+| **Modern** | January 2000 | The Industrial world after the worker simulates 158 years. You can rewind to 1842. |
 
 The first launch offers a new seed. Pick **Randomise**, enter a number from 1 to 999,999,999, or use **0** to follow the examples from classic Orra in this guide. Choose **Create world**, then open **Connections** to review and enable your agents. You can watch a world without connecting anything.
 
 ![First launch with seed 3751 and the world Talen](docs/create.png)
 
-Share the number in **Chronicle → Newspaper → Records** to reproduce the initial planet on the same build. Different seeds change land, islands, mountains, rainfall, settlement patterns, names, resources, governments and ruling families. Atlas shows local traditions and languages. Each language has a small set of generated sounds used in local names. The founding date and national traditions are fictional background. The simulation begins in 1842.
+Share the starting point and the number in **Chronicle → Newspaper → Records** to reproduce the initial planet on the same build. Different seeds change land, islands, mountains, rainfall, settlement patterns, names, resources, governments and ruling families. Industrial and Modern show local traditions and languages in Atlas. Origins shows each settlement’s first recorded occupation and its region’s current age.
+
+### From campfires to orbit
+
+In Origins, the **World** age is the most advanced one currently present. Open **Peoples** to see how many occupied regions share each age. Select a row to visit its largest region. **Economy** shows food, trade, discoveries and progress towards the next breakthrough.
+
+![The Peoples view of Talen showing Bronze Age, agricultural and Stone Age communities at the same time.](docs/ages.png)
+
+The geography defines 128 potential regions and 12,288 sites. Communities spread into vacant regions and found villages. Food, neighbours, trade, conquest and disasters change how quickly they learn or lose skills. New settlements inherit part of their founders’ knowledge. Early projects start at an inhabited hearth and contribute knowledge, food, roads or schools. Their identity, home and activity reports survive industrialisation.
+
+Time advances by 100 years per step until 3000 BCE, then by ten years until 511 CE, five until 1201 CE and one until January 1842. Each early step samples a season and resolves its storms within that step. **Chronicle** follows these intervals. The world switches to monthly accounting and **Power** in 1842, even if some regions are still catching up. Later industries and missions have minimum dates and local requirements. The simulation uses fixed geography and a shared industrial transition, so the entire timeline is not emergent.
+
+Look for campfires on the globe, trade shipments and local roads in **Economy**, and aircraft in **Atlas** from 1910 in Origins. Satellites appear from 1970 when space firms operate. [View a Modern start](docs/modern.png).
 
 Use a separate absolute directory for a second world. For example, launch `MEANWHILE_HOME="$HOME/.meanwhile-talen" build/meanwhile` and enter `3751`. Use that same home in the terminal launching your agents. Previously saved worlds skip creation.
 
-**World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
+**World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The change shows global growth or decline over the last step. Select the lead story to track an active storm or visit the place in the news.
 
 **Eco** lowers the redraw rate while the world keeps running. Minimising the window suspends painting. The menu bar button brings the window back. Dragging the globe takes priority over idle pacing.
 
@@ -91,16 +127,16 @@ The preview finds the first attack on a grid provider that interrupts demand equ
 
 ## Watch civilisation evolve
 
-- The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×**, **20×** and **0.1×**. The slowest setting takes 40 minutes per year. Speed returns to 1× on launch. **Pause** also stops offline progress.
+- A step takes 20 seconds at **1×**. Click the speed by the date to cycle through **1×**, **5×**, **20×** and **0.1×**. Origins adds **100×** after 20× and starts each session at **5×**. At 5× the first 1,200 steps take about 80 minutes and reaching 2100 takes about 4 hours 46 minutes of continuous play. Other worlds start at 1×. **Pause** also stops offline progress.
 - Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
 - **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
-- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
+- Drag the Chronicle's slider to choose an earlier date and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
 
 ![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
 
 ### Read the local newspaper
 
-Open **Chronicle → Newspaper**. **Briefing** covers developments since the last session, bringing followed subjects and project stories to the front. Click the message in the idle footer after time away for a shortcut. **News** covers the past year. Click **Follow** in Atlas, Power or Projects to add a place, country, leader, firm or project to **Following**. Click **Following** on the same profile to remove it. The list is stored in `watch.json`.
+Open **Chronicle → Newspaper**. **Briefing** covers developments since the last session, bringing followed subjects and project stories to the front. Click the message in the idle footer after time away for a shortcut. **News** covers the last 12 steps, a year in monthly play. Click **Follow** in Atlas, Power or Projects to add a place, country, leader, firm or project to **Following**. Click **Following** on the same profile to remove it. The list is stored in `watch.json`.
 
 ![A personalised edition of the Talen Times after five years away](docs/press.png)
 
@@ -144,9 +180,9 @@ The worker compresses each complete batch of 128 missions and grants. The latest
 
 Existing v6 journals upgrade on save once they reach 128 inputs. The filename stays `orra-v6.json` and the compressed journal uses a version 7 wrapper. **Use this build or newer for compressed worlds.** Older builds may try to restore an earlier backup. When no journal or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-Each century the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Existing gzip JSON checkpoints still open. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. This branch rebuilds incompatible binary checkpoints from journal inputs. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
-Every five minutes away adds one month, up to 100 years per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
+Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
 
 ## Follow your projects
 
@@ -154,9 +190,9 @@ Connect Claude Code or Codex, then ask it to do something that uses a tool. The 
 
 ![High Peak, a relief agency based in Camisbrook, with four reconstruction missions and an investment in a startup.](docs/projects.png)
 
-Each project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
+In monthly play each new project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
 
-In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Mint marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Crimson marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
 
 Missions build reputation. After five qualifying runs, the host community gets a named viaduct, academy or hospital. It can keep adding jobs, research or housing while funds last. The project earns national recognition at 70 reputation. Shared work in a district can produce an alliance or rivalry. These relationships can affect local investment, employment and trust between neighbouring governments. A startup founded by a project retains its link through industry changes. A project receives a historic entry if its firm reaches half of its market at an annual review.
 
@@ -166,13 +202,14 @@ The simulation chooses a mission from the date, local technology, project histor
 
 | Earliest year | New opportunities as local technology advances |
 | --- | --- |
+| 10,000 BCE in Origins | Foraging, seed exchange, bronze workshops, iron tools, schools and printing as local discoveries allow |
 | 1842 | Expeditions and mining ventures |
 | 1848 | Rail construction |
 | 1900 | Factory expansion, research grants and peace talks |
 | 1970 | Startup funding, satellite launches and medical research |
 | 2080 | Fusion trials, orbital construction and deep-space probes |
 
-Crises can take priority in any era. **Disaster relief** accelerates repairs in damaged settlements. **Food relief** adds a quarter of a month's grain to a hungry district. **Grid repairs** strengthen reserves and can help a struggling supplier recover sooner. Reports preserve the measured change at the time. You can follow those missions in the Chronicle and revisit the project at an earlier date.
+In monthly play crises can take priority. **Disaster relief** accelerates repairs in damaged settlements. **Food relief** adds a quarter of a month's grain to a hungry district. **Grid repairs** strengthen reserves and can help a struggling supplier recover sooner. Reports preserve the measured change at the time. You can follow those missions in the Chronicle and revisit the project at an earlier date.
 
 ### Find the same project again
 
@@ -276,6 +313,10 @@ Local ad-hoc signing is for development. The app has no distribution signature o
 build/meanwhile --postcard build/harbour.png
 build/meanwhile --preview build/planet.png
 build/meanwhile --preview-create build/create.png
+build/meanwhile --preview-origins build/origins.png
+build/meanwhile --preview-origins-small build/origins-small.png
+build/meanwhile --preview-ages build/ages.png
+build/meanwhile --preview-modern build/modern.png
 build/meanwhile --preview-press build/press.png
 build/meanwhile --preview-records build/records.png
 build/meanwhile --preview-demo build/agents.png
@@ -307,12 +348,13 @@ Run these against a release build. These commands use fresh worlds.
 ```sh
 build/meanwhile --simulate 100
 build/meanwhile --benchmark
+build/meanwhile --study-ages
 build/meanwhile --study-projects
 build/meanwhile --study-checkpoints
 build/meanwhile --verify-performance
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE to 2100, checks population accounting and compares the restored world to the continuous run. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
