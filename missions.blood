@@ -15,6 +15,7 @@ pub struct Project {
     celebrated: Vec<u64> = []
     founders: Vec<u64> = []
     key: u64
+    seat: u64 = SETTLEMENTS
     home: u64
     born: u64
     // Indexed into the Chronicle. The worker publishes only new stories.
@@ -51,7 +52,7 @@ priv fn mission_name(kind: u64) -> str {
         "Peace talks", "Startup funding", "Satellite launch", "Medical research", "Fusion trial",
         "Orbital construction", "Deep-space probe", "Disaster relief", "Grid repairs", "Food relief",
         "Field team", "Works company", "Research institute", "Relief agency", "Landmark", "Alliance", "Rivalry", "Honours", "Company founded", "Market leader", "Endowment",
-        "First hearth", "Foraging party", "Seed exchange", "Bronze workshop", "Iron tools", "Monastic school", "Printing press"][kind].clone()
+        "First hearth", "Foraging party", "Seed exchange", "Bronze workshop", "Iron tools", "Monastic school", "Printing press", "City charter"][kind].clone()
 }
 
 priv fn mission_effect(kind: u64) -> str {
@@ -103,7 +104,7 @@ priv fn local_programme(c: Society, id: u64, roll: u64) -> u64 {
 
 priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) -> Assignment {
     let team = c.projects[index]
-    let home = sites[team.home].country
+    let home = team.home
     let start = seed % STATES
     let host = if team.missions % 3 == 0 { home } else { start }
     let choice = seed / STATES
@@ -119,7 +120,7 @@ priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) ->
             }
         }
     }
-    if choice % 4 == 1 || c.towns[team.home].repairs > 0 {
+    if choice % 4 == 1 || c.towns[team.site()].repairs > 0 {
         let damaged = SETTLEMENTS
         let best = 0i64
         for i in 0..sites.len() {
@@ -137,6 +138,7 @@ priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) ->
     if !industrialised(c, host) { host = home }
     let kind = local_programme(c, host, choice / 4)
     let target = c.power.states[host].city
+    if host == home && team.seat < SETTLEMENTS { target = team.seat }
     if kind == TALKS { target = host }
     if kind == EXPLORE || kind == PROSPECT {
         for i in 0..sites.len() {
@@ -147,7 +149,7 @@ priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) ->
             }
         }
     }
-    if c.towns[target].people == 0 { target = team.home }
+    if c.towns[target].people == 0 { target = team.site() }
     Assignment { at: target, kind }
 }
 
@@ -220,9 +222,10 @@ priv fn mission_measure(c: Society, index: u64, task: Assignment, id: u64) -> i6
 
 priv fn outcome(report: ProjectReport) -> str {
     let k = report.kind
+    if k == CITY_CHARTER { return "Joined the city register" }
     if k == 26 { return "A lineage begins" }
     if k >= 27 { return "+${report.result} local knowledge" }
-    if k == 19 { return "Named for the project" }
+    if k == 19 { return "Named for the city" }
     if k == 20 || k == 21 { return "With ${project_name(report.result.to_u64())}" }
     if k == 22 { return "National recognition" }
     if k == 23 || k == 24 { return company_name(report.result.to_u64()) }
@@ -327,7 +330,7 @@ pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assig
         let science = p.missions - p.business - p.relief
         let role = if p.business > 0 && p.business >= science && p.business >= p.relief { 1u64 }
             else if p.relief > science { 3u64 } else { 2u64 }
-        let home = p.home
+        let home = p.site()
         c.projects[index].charter = role
         c.projects[index].since = c.month
         project_story(mut c, index, home, FORMED + role, 0)
@@ -347,8 +350,9 @@ priv fn project_year(mut c: Society) {
         if c.month >= c.evolution { legacy_year(mut c, index) }
         let p = c.projects[index]
         let id = p.home
+        let at = p.site()
         let role = p.charter
-        if role == 0 || c.towns[id].people == 0 { continue }
+        if role == 0 || c.towns[at].people == 0 { continue }
         let slot = partner_firm(c, index)
         if slot == CHARTERS { slot = home_firm(c, id, CHARTERS) }
         let proceeds = if role == 1 && slot < CHARTERS { std.num.clamp(c.power.firms[slot].earnings / 20, -12, 40) }
@@ -361,7 +365,7 @@ priv fn project_year(mut c: Society) {
             invest(mut c, index, slot, spend)
         } else {
             c.projects[index].invested += spend
-            c.towns[id].savings += spend
+            c.towns[at].savings += spend
             if role == 2 { c.nations[id].science += spend / 3 }
             if role == 3 { c.nations[id].grain += c.nations[id].population * spend / 1000 }
         }
@@ -382,6 +386,7 @@ priv fn ancestors(mut c: Society, d: Dispatch) -> Assignment {
         project_story(mut c, index, home, 26, 0)
     }
     let home = c.projects[index].home
+    let at = c.projects[index].site()
     let stage = c.cultures[home].stage
     let task = 27 + stage
     let gain = 16 + jitter((d.ticket % 100000).to_i64(), c.month.to_i64()) % 17
@@ -395,11 +400,11 @@ priv fn ancestors(mut c: Society, d: Dispatch) -> Assignment {
     } else if stage < 4 {
         c.nations[home].roads += 1
         c.projects[index].business += 1
-    } else { c.towns[home].station += 1; if c.towns[home].station == 1 { c.stations += 1 } }
+    } else { c.towns[at].station += 1; if c.towns[at].station == 1 { c.stations += 1 } }
     if c.projects[index].missions == 3 {
         c.projects[index].charter = if stage < 2 { 3 } else if stage < 4 { 1 } else { 2 }
         c.projects[index].since = c.month
     }
-    project_story(mut c, index, home, task, gain)
-    Assignment { at: home, kind: task }
+    project_story(mut c, index, at, task, gain)
+    Assignment { at, kind: task }
 }

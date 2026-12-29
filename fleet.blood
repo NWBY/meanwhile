@@ -9,7 +9,7 @@ pub enum Signal { Launch, Survey, Request, Return, Recall, Error }
 /// This is the entire wire format. No free text crosses into the harbour.
 @derive(Copy, Eq, std.Json)
 pub struct Event {
-    // A pseudonym shared by the two providers for this checkout.
+    // Wire compatibility with older hooks. Identity always comes from provider and session.
     origin: u64 = 0
     provider: Provider
     session: u64
@@ -102,7 +102,7 @@ priv fn Vessel.observe(mut v: Vessel, event: Event, now: u64) -> bool {
         if v.last.signal.ended() { return false }
         if event.signal == .Launch && v.last.signal != .Launch { return false }
     }
-    // Keep the launch directory even when a subsequent tool changed cwd.
+    // Keep the same envelope when receiving events from older hooks.
     let input = event
     if v.last.turn == event.turn && v.last.origin != 0 && event.signal != .Launch {
         input.origin = v.last.origin

@@ -1,0 +1,77 @@
+namespace meanwhile
+
+priv const CITY_CHARTER: u64 = 33
+
+// Historical institutions have a district but no claim on its map label.
+pub fn Project.site(p: Project) -> u64 {
+    if p.seat < SETTLEMENTS { p.seat } else { p.home }
+}
+
+// Both the socket and the offline inbox go through this path after ticket
+// deduplication. The same compressed input pages work on either side of the
+// transition from checkout keys to session keys.
+pub fn Journal.contribute(mut j: Journal, mut c: Society, sites: Vec<Place>, e: Event) -> Assignment {
+    let d = Dispatch { month: c.month, origin: e.identity(), ticket: e.ticket() }
+    if j.city_from == JOURNAL_INPUTS { j.city_from = j.missions.len() }
+    j.missions.push(d)
+    c.city_turn(sites, d)
+}
+
+// Prefer independent capitals, then other inhabited settlements. A crowded
+// early world can split a hearth without conjuring people or food.
+priv fn city_site(mut c: Society, sites: Vec<Place>, key: u64) -> u64 {
+    let first = key % STATES
+    let occupied = SETTLEMENTS
+    for j in 0..STATES {
+        let at = (first + j) % STATES
+        if c.towns[at].people == 0 || c.seats[at] != 0 { continue }
+        if c.independent(at) { return at }
+        if occupied == SETTLEMENTS { occupied = at }
+    }
+    if occupied < SETTLEMENTS { return occupied }
+    let vacant = SETTLEMENTS
+    for at in STATES..sites.len() {
+        if c.seats[at] != 0 { continue }
+        if c.towns[at].people > 0 { return at }
+        let id = sites[at].country
+        if vacant == SETTLEMENTS && !c.cultures.is_empty() && c.towns[id].people >= 12 { vacant = at }
+    }
+    if vacant < SETTLEMENTS {
+        let id = sites[vacant].country
+        let n = std.num.min(2500, c.towns[id].people / 6)
+        c.towns[id].people -= n
+        c.towns[id].change -= n
+        c.nations[id].population -= n
+        settle_camp(mut c, sites, vacant, n)
+        c.towns[vacant].change = n
+        c.moved += n
+        c.record(.Settlement, vacant, id, n)
+        return vacant
+    }
+    // On a completely claimed map, share a host without replacing its name.
+    first
+}
+
+pub fn Society.city_turn(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assignment {
+    let index = project_index(c, d.origin)
+    if index == c.projects.len() {
+        if c.seats.is_empty() { c.seats = Vec.filled<u64>(sites.len(), 0) }
+        let seat = city_site(mut c, sites, d.origin)
+        let home = sites[seat].country
+        if c.seats[seat] == 0 { c.seats[seat] = index + 1 }
+        c.projects.push(Project { key: d.origin, born: c.month, seat, home })
+        project_story(mut c, index, seat, if industrialised(c, home) { CITY_CHARTER } else { 26u64 }, 0)
+    }
+    let at = c.projects[index].site()
+    let task = c.dispatch(sites, d)
+    // Every turn supports the local economy even when aid goes overseas.
+    if c.towns[at].people > 0 {
+        c.towns[at].savings += 30
+        if industrialised(c, c.projects[index].home) {
+            let gain = std.num.clamp(c.towns[at].people / 1000, 1, 120)
+            c.towns[at].housing += gain
+            c.towns[at].jobs += gain
+        }
+    }
+    task
+}

@@ -198,9 +198,9 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
             s.orbit.zoom = zoom
             if mode == 7 {
                 s.panel = PROJECTS
-                s.project = 70
-                s.selected = 70
-                s.orbit.focus(s.world.places[70])
+                s.project = (Event { provider: .Codex, session: 1, turn: 1, signal: .Launch }).identity()
+                s.selected = s.project % STATES
+                s.orbit.focus(s.world.places[s.selected])
                 s.orbit.zoom = 1.05
             } else if mode == 6 {
                 let utility = for rank in s.world.civil.power.ranks[7] {
@@ -219,7 +219,7 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
                 let active = (i / 10) % 2 == 1
                 let begin = std.sys.Clock.now()
                 if active && mode == 7 {
-                    // Stress new projects and repeated turns with the same
+                    // Stress new cities and repeated turns with the same
                     // worker, census, snapshot, journal and UI as normal play.
                     let e = Event { origin: 70 + i % 2, provider: if i % 2 == 0 { .Codex } else { .Claude },
                         session: i % 2 + 1, turn: i + 1, signal: .Launch }
@@ -246,7 +246,7 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
                     if active { busy.push(elapsed) } else { control.push(elapsed) }
                 }
             }
-            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply", "Projects"][mode].clone()
+            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply", "Cities"][mode].clone()
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
             // Compare medians of the same view on the same runner. Idle and

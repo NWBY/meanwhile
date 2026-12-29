@@ -24,13 +24,13 @@ priv fn visit_project(mut s: Desk, key: u64) {
     }
     let p = c.projects[index]
     s.project = p.key
-    s.selected = p.home
-    s.orbit.focus(s.world.places[p.home])
-    s.orbit.zoom = 1.05
+    s.selected = p.site()
+    s.orbit.focus(s.world.places[s.selected])
+    s.orbit.zoom = 1.55
 }
 
 priv fn report_limit(height: f32) -> u64 {
-    if height < 450.0 { 2 } else if height < 570.0 { 3 } else if height < 630.0 { 3 } else { 4 }
+    if height < 450.0 { 2 } else if height < 570.0 { 3 } else if height < 630.0 { 2 } else { 3 }
 }
 
 priv fn report_row(s: Desk, mut v: ui.View<Action>, entry: ProjectReport, compact: bool) {
@@ -70,7 +70,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let note = v.style(lettering(theme.mist, 13.0, 0.0))
     let accent = v.style(micro(theme, theme.accent))
     v.row("project-head", ui.Box { align: .Center, gap: 3.0 }) { mut v =>
-        page_title(theme, mut v, "Projects")
+        page_title(theme, mut v, "Cities")
         v.space()
         if n > 0 && !s.directory { link(theme, mut v, "list", "All", .ProjectsList, true) }
         if n > 1 && !s.directory && index < n {
@@ -86,21 +86,20 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     if index >= n && s.project != 0 {
         line(theme, mut v, "divider")
         v.text("id", "${project_name(s.project)}   #${project_code(s.project)}", accent)
-        v.text("waiting", if s.reviewing { "This project starts in a later edition." } else { "Waiting for the first tool result." }, note)
+        v.text("waiting", if s.reviewing { "This city appears in a later edition." } else { "Waiting for the first tool result." }, note)
         if s.reviewing { control(theme, mut v, "return", "Return to live", .Live, true) }
         return
     }
     if n == 0 {
         line(theme, mut v, "divider")
         if s.reviewing {
-            v.text("past", "No projects had arrived by this date.", note)
+            v.text("past", "No sessions had arrived by this date.", note)
             control(theme, mut v, "return", "Return to live", .Live, true)
         } else {
-            v.text("waiting", "SETTLE YOUR FIRST PROJECT", accent)
             v.text("step1", "Connect Claude Code or Codex.", note)
             v.text("step2", "Run a task that uses a tool.", note)
-            v.text("step3", "Your project will get a home and a mission.", note)
-            v.text("step4", if ancient(c) { "Your work helps a community learn." } else { "Three missions establish an organisation." }, note)
+            v.text("step3", "Each session gets its own city on the map.", note)
+            v.text("step4", if ancient(c) { "Watch your camp grow across the ages." } else { "Return to the chat to help your city grow." }, note)
             control(theme, mut v, "connect", "Connections", .Agents, true)
         }
         return
@@ -113,16 +112,23 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         follow_link(s, mut v, PROJECTS, p.key)
         v.text("code", "#${project_code(p.key)}", accent)
     }
-    let status = if !industrialised(c, p.home) {
-        let title = organisation(c, p)
-        "$title   ·   Est. ${era_year(c, p.born)}"
-    } else if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
-        else { "${mission_name(FORMED + p.charter)}   ·   Est. ${era_year(c, p.since)}" }
-    v.text("role", "$status   ·   ${p.esteem} rep", note)
-    detail(theme, mut v, "home", if !industrialised(c, p.home) { "Home" } else { "Headquarters" }, "${s.world.place_name(p.home)}, ${s.world.civil.country(p.home)}  ↗")
-    v.on_click(.Project(p.key))
+    let at = p.site()
+    let origin = if p.seat < SETTLEMENTS { city_source(p) } else { s.world.place_name(at) }
+    v.text("role", "$origin   ·   ${c.country(p.home)}   ·   Since ${era_year(c, p.born)}", note)
+    detail(theme, mut v, "home", "Population", "${grouped(c.towns[at].people.to_u64())}  ↗")
+    v.on_click(.Locate(at))
+    if !c.power.states.is_empty() {
+        let ruler = c.nations[p.home].ruler
+        let o = c.power.states[ruler]
+        detail(theme, mut v, "ruler", if o.despot { "Dictator" } else { o.title(c.nations[ruler].policy) }, "${person(o.leader)}  ↗")
+        v.on_click(.Inspect { page: LEADERS, slot: ruler })
+        detail(theme, mut v, "politics", "Politics", "${crisis(c, p.home)}  ↗")
+        v.on_click(.Inspect { page: POWER, slot: p.home })
+    } else {
+        detail(theme, mut v, "era", "Local age", age_name(local_age(c, p.home)))
+    }
     if !compact {
-        if industrialised(c, p.home) { detail(theme, mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits") }
+        detail(theme, mut v, "fund", organisation(c, p), "${grouped(p.invested.to_u64())} credits invested")
         if p.monument < SETTLEMENTS {
             detail(theme, mut v, "legacy", landmark(p), "${s.world.place_name(p.monument)}  ↗")
             v.on_click(.Locate(p.monument))
@@ -138,7 +144,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let start = if s.page_at < count { s.page_at } else { 0u64 }
     let end = std.num.min(start + limit, count)
     v.row("records", ui.Box { align: .Center, gap: 2.0 }) { mut v =>
-        v.text("title", "ACTIVITY   /   ${p.missions} RUNS", accent)
+        v.text("title", if p.missions == 1 { "City history   ·   1 run" } else { "City history   ·   ${p.missions} runs" }, accent)
         v.space()
         if start > 0 { link(theme, mut v, "new", "‹", .More(std.num.max(start, limit) - limit), false) }
         v.text("range", "${start + 1}–$end / $count", note)
@@ -165,12 +171,12 @@ priv fn project_map(mut frame: Canvas, s: Desk) -> Vec<MapLabel> {
     let drawn: Vec<u64> = []
     for i in start..end {
         let h = c.news[p.reports[n - i - 1].story]
-        if h.at == p.home || drawn.contains(h.at) { continue }
+        if h.at == p.site() || drawn.contains(h.at) { continue }
         drawn.push(h.at)
         let rgb = if h.at == s.selected { theme.accent } else { theme.warm }
-        passage(mut frame, w, cam, p.home, h.at, rgb, s.time + i.to_f64(), false)
+        passage(mut frame, w, cam, p.site(), h.at, rgb, s.time + i.to_f64(), false)
     }
-    power_pin(theme, mut frame, mut labels, w, cam, p.home, theme.accent, true, true)
+    power_pin(theme, mut frame, mut labels, w, cam, p.site(), theme.accent, true, true)
     for site in drawn {
         let selected = s.selected == site
         power_pin(theme, mut frame, mut labels, w, cam, site, if selected { theme.accent } else { theme.warm }, selected, true)
@@ -185,17 +191,16 @@ priv fn sample_projects(mut s: Desk) {
         if month > 0 { s.world.civil.advance(s.world.places) }
         if month % 15 != 0 { continue }
         let run = month / 15
-        let origin = 70 + run % 3 + (1218 + 2411 * (run % 3)) * 1024
         let provider = if run % 2 == 0 { Provider.Codex } else { Provider.Claude }
-        let e = Event { origin, provider, session: run % 2 + 1, turn: run + 1, signal: .Launch }
+        let e = Event { provider, session: run % 2 + 1, turn: run + 1, signal: .Launch }
         s.fleet.observe(e, s.now)
         let .Some(active) = s.fleet.contribution(Event { signal: .Survey, ..e }, s.now) else { continue }
-        let task = s.world.civil.dispatch(s.world.places, Dispatch { month, origin, ticket: active.ticket() })
+        let task = s.world.civil.city_turn(s.world.places, Dispatch { month, origin: active.identity(), ticket: active.ticket() })
         s.fleet.ships[run % 2].destination = task.at
         s.fleet.ships[run % 2].assignment = task.kind
     }
     s.live_month = s.world.civil.month
-    visit_project(mut s, s.fleet.ships[0].last.origin)
+    visit_project(mut s, s.fleet.ships[0].last.identity())
 }
 
 priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
@@ -209,7 +214,7 @@ priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
     let note = v.style(lettering(theme.mist, 13.0, 0.0))
     let code = v.style(micro(theme, theme.accent))
     v.row("pages", ui.Box { align: .Center }) { mut v =>
-        v.text("title", "ALL PROJECTS", code)
+        v.text("title", "All cities", code)
         v.space()
         if start > 0 { link(theme, mut v, "prev", "‹", .More(std.num.max(start, limit) - limit), false) }
         v.text("range", "${start + 1}–$end / $n", note)
@@ -227,7 +232,7 @@ priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
                     v.space()
                     v.text("code", "#${project_code(p.key)}", code)
                 }
-                v.text("meta", "${organisation(c, p)}   ·   ${s.world.civil.country(p.home)}   ·   ${p.missions} runs", note)
+                v.text("meta", "${city_source(p)}   ·   ${c.country(p.home)}   ·   ${grouped(c.towns[p.site()].people.to_u64())} people", note)
             }
             v.on_click(.Project(p.key))
         }

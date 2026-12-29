@@ -11,7 +11,7 @@ priv struct Snapshot { digest: u64, civil: Society }
 
 // bind.Pack is positional. Bump this when any packed fields or enum
 // variants change order or meaning. Unknown versions are rebuilt by replay.
-priv const VOLUME_FORMAT: u8 = 5
+priv const VOLUME_FORMAT: u8 = 6
 priv const VOLUME_LIMIT: u64 = 256 * 1024 * 1024
 
 // Equal indices describe one story. Grouping similar values lets gzip
@@ -72,6 +72,7 @@ priv fn prefix_hash(j: Journal, through: u64) -> u64 {
         power_from: j.power_from, enterprise_from: j.enterprise_from }
     for g in j.grants { if g.month >= through { break }; prefix.grants.push(g) }
     for d in j.missions { if d.month >= through { break }; prefix.missions.push(d) }
+    if j.city_from < prefix.missions.len() { prefix.city_from = j.city_from }
     std.hash.wyhash(std.json.encode(prefix), 1721)
 }
 

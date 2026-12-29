@@ -20,7 +20,7 @@ test "the offline queue collapses duplicate turns, keeps launch identity and ack
         }
         assert inbox_turns(root).len() == 2
         assert drain(mut writer, mut j, mut c, sites, path)
-        assert inbox_turns(root).is_empty() && c.projects.len() == 1 && c.projects[0].missions == 2
+        assert inbox_turns(root).is_empty() && c.projects.len() == 2 && c.projects[0].missions == 1 && c.projects[1].missions == 1
         let reopened = read_history(path) ?? Journal {}
         assert reopened.missions.len() == 2
         let _ = spool(root, Event { provider: .Codex, session: 44, origin: 255, turn: 31, signal: .Survey })

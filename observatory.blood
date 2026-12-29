@@ -86,7 +86,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
             nav_tab(theme, mut v, "weather", "Weather", 4, s.panel == 4, tight)
             nav_tab(theme, mut v, "economy", "Economy", 3, s.panel == 3, tight)
             nav_tab(theme, mut v, "power", if ancient(s.world.civil) { "Peoples" } else { "Power" }, POWER, is_power(s.panel) || s.panel == PEOPLES, tight)
-            nav_tab(theme, mut v, "projects", "Projects", PROJECTS, s.panel == PROJECTS, tight)
+            nav_tab(theme, mut v, "projects", "Cities", PROJECTS, s.panel == PROJECTS, tight)
             nav_tab(theme, mut v, "news", "Chronicle", 1, s.panel == 1 || s.panel == 2, tight)
         } else {
             control(theme, mut v, "visit", "Back to world", .Harbour, true)
@@ -347,7 +347,7 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
             v.text("status", "Agents idle", label)
             divider(theme, mut v, "pipe")
             let note = if s.away > 0 { "While away   ·   ${s.away} steps   ·   Read briefing  ↗" }
-                else if local { "Greyhaven research fleet" } else { "Connect Claude Code or Codex to start a project" }
+                else if local { "Greyhaven research fleet" } else { "Connect Claude Code or Codex to start a city" }
             v.text("hint", note, info)
             if s.away > 0 { v.on_click(.Edition(0)) } else { v.on_click(.Agents) }
         } else {

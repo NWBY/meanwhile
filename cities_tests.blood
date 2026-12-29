@@ -1,0 +1,44 @@
+namespace meanwhile
+
+test "session cities grow locally, split same-repo chats and replay across legacy input pages" {
+    let raw = r#"{"seed":0,"version":6,"evolution":0,"missions":[{"month":0,"origin":27,"ticket":71}],"enterprise_from":0,"power_from":0,"weather_from":0,"through":1,"stamp":0,"partial":0,"paused":false,"grants":[]}"#
+    let .Some(j) = decode_journal(raw) else { assert false; return }
+    assert j.city_from == JOURNAL_INPUTS
+    let sites = mission_sites()
+    let c = j.replay(sites, 1)
+    assert c.seats.is_empty() && c.projects[0].key == 27
+    let e = Event { origin: 71, session: 2, turn: 9, provider: .Codex, signal: .Survey }
+    let _ = j.contribute(mut c, sites, e)
+    let seat = c.projects[1].seat
+    let housing = c.towns[seat].housing
+    let _ = j.contribute(mut c, sites, Event { origin: 73, turn: 10, ..e })
+    assert c.towns[seat].housing > housing && c.projects[1].missions == 2
+    let _ = j.contribute(mut c, sites, Event { session: 3, ..e })
+    let _ = j.contribute(mut c, sites, Event { provider: .Claude, ..e })
+    assert c.projects.len() == 4 && c.projects[2].seat != seat && c.projects[3].seat != seat
+    assert city_source(c.projects[1]) == "Codex" && city_source(c.projects[3]) == "Claude Code"
+    let before = j.replay(sites, 0)
+    assert before.projects.len() == 1 && before.seats.is_empty()
+    for i in 0..PAGE_INPUTS { let _ = j.contribute(mut c, sites, Event { turn: i + 11, ..e }) }
+    let writer = JournalWriter {}
+    let .Some(saved) = decode_journal(encode_journal(mut writer, j)) else { assert false; return }
+    assert saved.city_from == 1 && saved.valid()
+    let again = saved.replay(sites, 1)
+    assert again.balanced(sites) && std.json.encode(c) == std.json.encode(again)
+}
+
+test "session cities start at inhabited hearths and can split a crowded camp" {
+    let sites = mission_sites()
+    let j = Journal { version: ORIGINS }
+    let c = j.replay(sites, 0)
+    let total = c.population
+    for i in 0..18u64 {
+        let e = Event { session: i + 1, turn: 1, provider: .Codex, signal: .Survey }
+        let task = j.contribute(mut c, sites, e)
+        assert task.kind == 27 && c.seats[task.at] == i + 1
+        assert c.towns[task.at].people > 0 && c.projects[i].home == sites[task.at].country
+    }
+    assert c.population == total && c.balanced(sites)
+    let w = World { civil: move c, tiles: [] }
+    assert w.place_name(w.civil.projects[17].seat) == project_name(w.civil.projects[17].key)
+}

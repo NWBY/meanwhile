@@ -119,8 +119,8 @@ test "the live worker credits each identifiable turn once even across restarts a
                 let earlier = box.recv()?
                 assert earlier.civil.projects[0].missions == 1 && earlier.civil.month == 0
                 let live = box.recv()?
-                assert live.civil.projects[0].missions == 2 && live.civil.month == 2
-            } else { assert start.civil.projects.len() == 1 && start.civil.projects[0].missions == 2 && box.len() == 0 }
+                assert live.civil.projects.len() == 2 && live.civil.projects[1].missions == 1 && live.civil.month == 2
+            } else { assert start.civil.projects.len() == 2 && start.civil.projects[0].missions == 1 && box.len() == 0 }
             assert (read_history(path) ?? Journal {}).missions.len() == 2
         }
     }

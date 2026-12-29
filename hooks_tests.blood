@@ -52,28 +52,16 @@ test "a local socket delivers a single event and empty polling never stalls" {
     }
 }
 
-test "providers in the same Git tree share an opaque project and subdirectories stay private" {
-    provide { std.sys.Host } {
-        let dir = std.r#test.TempDir.new_in("/tmp", "identity")?
-        defer dir.close_quiet()
-        let root = dir.join("confidential")?
-        std.sys.Fs.create_dir_mode(root, 0o700)?
-        std.sys.Fs.create_dir_mode(std.path.join(root, ".git"), 0o700)?
-        let sub = std.path.join(root, "app")
-        std.sys.Fs.create_dir_mode(sub, 0o700)?
-        let .Some(a) = attributed(.Claude, "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"one\",\"cwd\":\"$sub\"}", "") else { assert false; return }
-        let .Some(b) = attributed(.Codex, "{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"two\",\"cwd\":\"$root\"}", "") else { assert false; return }
-        assert a.origin != 0 && a.origin == b.origin
-        assert !std.json.encode(a).contains("confidential")
-        assert workspace_id(root, "shared") == workspace_id("/other", "shared")
-        assert workspace_id(root, "") != workspace_id("/other", "")
-        assert workspace_id("", "") == 0
-        std.sys.Fs.write_atomic(std.path.join(sub, ".git"), "gitdir: ignored")?
-        assert workspace_id(root, "") != workspace_id(sub, "")
-    }
+test "session identity survives directory changes and separates providers and conversations" {
+    let a = filtered(.Claude, r#"{"hook_event_name":"UserPromptSubmit","session_id":"one","cwd":"/confidential"}"#)? ?? { assert false; return }
+    let b = filtered(.Claude, r#"{"hook_event_name":"PostToolUse","session_id":"one","cwd":"/other"}"#)? ?? { assert false; return }
+    assert !std.json.encode(a).contains("confidential")
+    assert a.identity() == b.identity()
+    assert a.identity() != (Event { provider: .Codex, ..a }).identity()
+    assert a.identity() != (Event { session: 333, ..a }).identity()
 }
 
-test "a tool changing its directory keeps the project that launched the turn" {
+test "a tool changing its directory keeps the session that launched the turn" {
     let f = Fleet {}
     f.observe(Event { origin: 71, ..sample(4, .Launch) }, 0)
     let .Some(funded) = f.contribution(Event { origin: 81, ..sample(4, .Survey) }, 1) else { assert false; return }

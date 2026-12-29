@@ -970,7 +970,7 @@ priv fn Desk.handle_settings(mut s: Desk) needs { std.sys.Env, std.sys.Fs } {
             } else if e.provider == .Codex {
                 "Review commands in Codex Hooks or /hooks, then send a prompt."
             } else {
-                "Claude Code hooks installed. Use a tool to start a project."
+                "Claude Code hooks installed. Use a tool to start a city."
             }
         }
         s.edit = .None
@@ -991,10 +991,10 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
                 control(theme, mut v, "back", "Cancel", .Cancel, false)
                 control(theme, mut v, "confirm", if e.installed { "Disconnect" } else { "Connect" }, .Apply, true)
             }
-            let action = if e.installed { "Remove Meanwhile hooks" } else { "Add local activity hooks for all projects" }
+            let action = if e.installed { "Remove Meanwhile hooks" } else { "Add local activity hooks for all sessions" }
             v.text("path", "$action   ·   ${e.path}", info)
             v.text("command", e.command, secondary)
-            v.text("privacy", "A local project ID comes from the working directory. Paths, prompts and tool contents stay out of the world.", secondary)
+            v.text("privacy", "Each session gets a city. Paths, prompts and tool contents stay out of the world.", secondary)
         } else {
             v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("title", "AGENT CONNECTIONS", title)

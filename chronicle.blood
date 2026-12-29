@@ -27,7 +27,7 @@ pub fn story_tag(kind: News) -> str {
         .CleanPower => "ENERGY"
         .Guild | .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
-        .Mission => "PROJECTS"
+        .Mission => "Cities"
         .Census => "CENSUS"
         .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "WEATHER"
         .Relief => "TRADE"

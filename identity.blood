@@ -1,7 +1,7 @@
 namespace meanwhile
 
 // Use a fixed vocabulary, so filenames and account names never become
-// newspaper headlines. The code distinguishes similarly named projects.
+// newspaper headlines. The code distinguishes similarly named cities.
 pub fn project_name(key: u64) -> str {
     let a = ["Blue", "Copper", "Stone", "North", "West", "Iron", "New", "Cedar",
         "High", "Wild", "Silver", "Red", "Star", "Pine", "Moon", "Sun",
@@ -16,10 +16,19 @@ pub fn project_name(key: u64) -> str {
 
 pub fn project_code(key: u64) -> u64 { 1000 + key / 1024 % 9000 }
 
+// Keep the provider in the high part of the pseudonym, with the low
+// bits available for choosing names and sites. The journal records the
+// first session input explicitly. Older keys can have any bit pattern.
+priv const PROVIDER_BIT: u64 = 4611686018427387904
+
 pub fn Event.identity(e: Event) -> u64 {
-    if e.origin != 0 { return e.origin }
-    // A missing directory can only be associated within its conversation.
-    std.num.max(1u64, std.hash.wyhash("${e.provider.key()}-${e.session}", 414))
+    let hash = std.hash.wyhash("${e.provider.key()}-${e.session}", 414)
+    std.num.max(1u64, hash % PROVIDER_BIT) + (if e.provider == .Claude { PROVIDER_BIT } else { 0u64 })
+}
+
+priv fn city_source(p: Project) -> str {
+    if p.seat == SETTLEMENTS { return "Legacy" }
+    if p.key >= PROVIDER_BIT { "Claude Code" } else { "Codex" }
 }
 
 pub fn Event.ticket(e: Event) -> u64 {

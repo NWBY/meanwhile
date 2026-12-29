@@ -317,7 +317,7 @@ priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
         for index in 0..w.civil.projects.len() {
             if partner_firm(w.civil, index) != slot { continue }
             let key = w.civil.projects[index].key
-            detail(theme, mut v, "sponsor", "Project investor", "${project_name(key)}  ↗")
+            detail(theme, mut v, "sponsor", "City investor", "${project_name(key)}  ↗")
             v.on_click(.Project(key))
             break
         }

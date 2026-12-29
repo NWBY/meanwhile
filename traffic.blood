@@ -103,7 +103,9 @@ pub fn World.partner(w: World, event: Event) -> u64 {
 
 priv fn mission_site(w: World, ship: Vessel) -> u64 {
     if ship.destination < SETTLEMENTS { return ship.destination }
-    if ship.last.origin != 0 { return ship.last.origin % STATES }
+    let idx = project_index(w.civil, ship.last.identity())
+    if idx < w.civil.projects.len() { return w.civil.projects[idx].site() }
+    if ship.last.origin != 0 { return ship.last.identity() % STATES }
     w.partner(ship.last)
 }
 
@@ -111,13 +113,9 @@ priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64
     for ship in fleet.ships {
         let event = ship.last
         if (event.signal.ended() && ship.distance == 0.0) || ship.age(now) >= 180 { continue }
-        let project = ship.destination < SETTLEMENTS || event.origin != 0
-        let source = if project { event.identity() % STATES } else { w.home }
-        if !w.civil.cultures.is_empty() {
-            let idx = project_index(w.civil, event.identity())
-            if idx < w.civil.projects.len() { source = w.civil.projects[idx].home }
-            else if ancient(w.civil) { continue }
-        }
+        let idx = project_index(w.civil, event.identity())
+        let source = if idx < w.civil.projects.len() { w.civil.projects[idx].site() }
+            else if ancient(w.civil) || event.origin != 0 { continue } else { w.home }
         let home = w.places[source].pos
         let id = mission_site(w, ship)
         let at = w.places[id].pos

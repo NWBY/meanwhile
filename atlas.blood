@@ -27,7 +27,7 @@ priv fn label_name(s: Desk, label: MapLabel) -> str {
         }
         return std.text.ascii_upper_str(s.world.civil.country(s.world.places[label.id].country))
     }
-    if s.orbit.political && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(s.world.civil.country(label.id)) }
+    if s.orbit.political && s.panel != PROJECTS && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(s.world.civil.country(label.id)) }
     s.world.place_name(label.id)
 }
 
@@ -210,7 +210,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
                 control(theme, mut v, "locate", "Focus", .Locate(s.selected), false)
                 if !w.civil.roots.is_empty() { control(theme, mut v, "profile", "Region", .Panel(PEOPLE_PAGE), true) }
-                if s.selected == w.home && !ancient(w.civil) {
+                if s.selected < w.civil.seats.len() && w.civil.seats[s.selected] > 0 {
+                    let city = w.civil.projects[w.civil.seats[s.selected] - 1]
+                    control(theme, mut v, "session", city_source(city), .Project(city.key), true)
+                } else if s.selected == w.home && !ancient(w.civil) {
                     control(theme, mut v, "enter", "Visit harbour", .Harbour, true)
                 } else {
                     control(theme, mut v, "capital", if ancient(w.civil) { "Heartland" } else { "Capital" }, .Locate(place.country), false)

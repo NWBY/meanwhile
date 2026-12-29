@@ -87,9 +87,7 @@ priv fn drain(mut writer: JournalWriter, mut j: Journal, mut c: Society, sites: 
         let e = turn.run
         let ticket = e.ticket()
         if claimed(j, ticket) { continue }
-        let d = Dispatch { month: c.month, origin: e.identity(), ticket }
-        let _ = c.dispatch(sites, d)
-        j.missions.push(d)
+        let _ = j.contribute(mut c, sites, e)
     }
     if !save_journal(mut writer, mut j, path) { return false }
     for turn in pending { acknowledge(home, turn.run.ticket()) }

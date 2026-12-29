@@ -101,7 +101,14 @@ priv fn follows(s: Desk, h: Story) -> bool {
         if f.kind == COMPANIES && h.topic == .Power && h.event.business() && h.other / SECTORS == f.key { return true }
         if f.kind == LEADERS && h.topic == .Power && h.event.cabinet() &&
             (h.other == f.key || (h.event is .Heir | .Death | .Victory | .Coup | .Resign | .Revolt && h.amount.to_u64() == f.key)) { return true }
-        if f.kind == PROJECTS && h.topic == .Mission && c.projects[h.other].key == f.key { return true }
+        if f.kind == PROJECTS {
+            if h.topic == .Mission && c.projects[h.other].key == f.key { return true }
+            let i = project_index(c, f.key)
+            if i < c.projects.len() {
+                let city = c.projects[i]
+                if h.at == city.site() || (h.at == city.home && h.topic is .Power | .Conflict | .Freedom | .Annexation) { return true }
+            }
+        }
     }
     false
 }
@@ -217,7 +224,7 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         else if s.section == 1 && ancient(c) { "THE LAST 12 STEPS" } else if s.section == 1 { "THE PAST YEAR" } else { "${s.watches.len()} FOLLOWED" }
     v.text("label", label, mint)
     if n == 0 {
-        v.text("quiet", if s.section == 2 { "Follow a place, leader, firm or project to see news." } else { "No major developments in this edition." }, small)
+        v.text("quiet", if s.section == 2 { "Follow a city, leader or firm to see its news." } else { "No major developments in this edition." }, small)
     }
     for i in start..end {
         let card = v.style(ui.Style { bg: .Some(tint(theme.surface)), radius: theme.corner, hover_bg: .Some(tint(theme.selected)) })

@@ -1,6 +1,6 @@
 namespace meanwhile
 
-test "the agent dock, project directory, activity rows and company investor all open the correct profile" {
+test "the agent dock, city directory, activity rows and company investor all open the correct profile" {
     let s = Desk { ready: true }
     s.world.places = mission_sites()
     for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
@@ -8,7 +8,8 @@ test "the agent dock, project directory, activity rows and company investor all 
     let event = Event { origin: 71, session: 2, turn: 9, provider: .Codex, signal: .Survey }
     s.fleet.observe(event, 1)
     for i in 0..12u64 {
-        let _ = s.world.civil.dispatch(s.world.places, Dispatch { month: 0, origin: 70 + i % 2, ticket: i + 20 })
+        let key = if i % 2 == 0 { 70u64 } else { event.identity() }
+        let _ = s.world.civil.city_turn(s.world.places, Dispatch { month: 0, origin: key, ticket: i + 20 })
     }
     invest(mut s.world.civil, 0, 70, 40)
     s.world.civil.rank_power()
@@ -18,7 +19,7 @@ test "the agent dock, project directory, activity rows and company investor all 
     let panel = root.child("atlas").child("inspector")
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: root.child("dock").index(0) }, draw, on)
-    assert s.project == 71 && s.panel == PROJECTS && s.selected == 71
+    assert s.project == event.identity() && s.panel == PROJECTS && s.selected == s.world.civil.projects[1].seat
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("project-head").child("list") }, draw, on)
     assert s.directory
@@ -40,14 +41,14 @@ test "the agent dock, project directory, activity rows and company investor all 
     assert current_project(s) == s.world.civil.projects.len()
 }
 
-test "six compact agent controls and a project log fit above the connection panel" {
+test "six compact agent controls and a city log fit above the connection panel" {
     let s = Desk { ready: true }
     s.world.places = mission_sites()
     for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
     s.world.civil = Society.found(s.world.places)
     for i in 0..BERTHS {
         s.fleet.observe(Event { origin: 1800000 + i, provider: .Claude, session: i, turn: 1, signal: .Request }, 0)
-        let _ = s.world.civil.dispatch(s.world.places, Dispatch { month: 0, origin: 1800000, ticket: i + 1 })
+        let _ = s.world.civil.city_turn(s.world.places, Dispatch { month: 0, origin: 1800000, ticket: i + 1 })
     }
     visit_project(mut s, 1800000)
     let w = ui.Scene.open<Action>(128, 944.0, 656.0)

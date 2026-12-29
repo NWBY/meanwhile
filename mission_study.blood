@@ -13,16 +13,14 @@ pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.s
     let counts = Vec.filled<u64>(FORMED, 0)
     let fleet = Fleet {}
     for i in 0..j.through {
-        let provider = if i / 24 % 2 == 0 { Provider.Claude } else { Provider.Codex }
-        let e = Event { origin: 70 + i % 24, provider, session: i + 10, turn: i + 1, signal: .Launch }
+        let provider = if i % 2 == 0 { Provider.Claude } else { Provider.Codex }
+        let e = Event { provider, session: i % 24 + 10, turn: i + 1, signal: .Launch }
         fleet.observe(e, i)
         let action = Event { signal: .Survey, ..e }
         let .Some(run) = fleet.contribution(action, i) else { return 1 }
         if fleet.contribution(action, i).is_some() { return 1 }
         let start = std.sys.Clock.now()
-        let d = Dispatch { month: c.month, origin: run.identity(), ticket: run.ticket() }
-        let task = c.dispatch(w.places, d)
-        j.missions.push(d)
+        let task = j.contribute(mut c, w.places, run)
         dispatch.push((std.sys.Clock.now() - start + 999) / 1000)
         // This edition includes the first input AFTER the checkpoint.
         if i == PERIOD { boundary = std.json.encode(c) }
@@ -81,9 +79,9 @@ pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.s
     let .Some(first) = load_volume(path, loaded, w.places, PERIOD) else { return 1 }
     let earlier = continue_from(loaded, w.places, move first, PERIOD, true)
     if std.json.encode(earlier) != boundary { return 1 }
-    std.sys.Stdio.write_out("Projects  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} replay_ms=$ms\n") ?? ()
+    std.sys.Stdio.write_out("Cities  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} replay_ms=$ms\n") ?? ()
     for k in 0..FORMED { std.sys.Stdio.write_out("${mission_name(k)}  ${counts[k]}\n") ?? () }
     timing("Assign and apply mission", mut dispatch)
-    timing("One month with projects", mut month)
+    timing("One month with cities", mut month)
     0
 }

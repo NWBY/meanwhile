@@ -70,6 +70,8 @@ priv struct JournalFive {
 
 @derive(std.Json)
 pub struct Journal {
+    // Absolute mission index, including sealed pages. Missing in old journals.
+    city_from: u64 = JOURNAL_INPUTS
     seed: u64 = 0
     version: u64 = 6
     evolution: u64 = 0
@@ -87,6 +89,7 @@ pub struct Journal {
 pub fn Journal.valid(j: Journal) -> bool {
     if j.version == ORIGINS && (j.weather_from != 0 || j.power_from != 0 || j.enterprise_from != 0) { return false }
     if j.seed > WORLD_LIMIT || (j.version != 6 && j.version != ORIGINS) || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > LAST_MONTH || j.partial >= MONTH_MS { return false }
+    if j.city_from != JOURNAL_INPUTS && j.city_from > j.missions.len() { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -144,7 +147,7 @@ priv fn continue_from(j: Journal, places: Vec<Place>, move c: Society, until: u6
             next += 1
         }
         while run < j.missions.len() && j.missions[run].month == c.month {
-            let _ = c.dispatch(places, j.missions[run])
+            let _ = if run >= j.city_from { c.city_turn(places, j.missions[run]) } else { c.dispatch(places, j.missions[run]) }
             run += 1
         }
         if c.month >= until { break }
@@ -313,9 +316,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             // The fleet catches repeat hooks during a turn. A ticket in
             // the journal also catches a retry after a process restart.
             if !claimed(j, ticket) {
-                let run = Dispatch { month: c.month, origin: e.identity(), ticket }
-                let task = c.dispatch(places, run)
-                j.missions.push(run)
+                let task = j.contribute(mut c, places, e)
                 note = .Some(ReceiptNote { run: e, task })
             }
         }

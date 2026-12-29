@@ -79,6 +79,9 @@ pub fn country_name(id: u64) -> str {
 }
 
 pub fn World.place_name(w: World, id: u64) -> str {
+    if id < w.civil.seats.len() && w.civil.seats[id] > 0 {
+        return project_name(w.civil.projects[w.civil.seats[id] - 1].key)
+    }
     if id == w.home { return "Greyhaven" }
     let roots = ["Ar", "Bir", "Cam", "Del", "Es", "Fen", "Gar", "Hir", "Il", "Jun", "Kor", "Len", "Mar", "Nor", "Ost", "Pen",
         "Quen", "Riv", "Sar", "Tal", "Ul", "Var", "Wen", "Yar", "Zen", "Bel", "Cais", "Dun", "Glen", "Kil", "Ros", "Vel"]
