@@ -32,3 +32,27 @@ test "flights stay on the sphere and reverse at the destination" {
     assert returning.origin == end && returning.destination == f.origin
     assert returning.position(w, 0.0).dot(f.position(w, f.duration)) > 0.99999
 }
+
+test "automatic subpixel rotation refreshes in full when the camera stops or jumps" {
+    let w = World { tiles: Vec.filled<Tile>(MAP_W * MAP_H, Tile { colour: 0x604011 }) }
+    w.places.push(Place { pos: point_at(0), cell: 0, country: 0, people: 1, coastal: false })
+    let sky = Sky.empty()
+    let map = Canvas.sized(280, 220)
+    let o = Orbit {}
+    sky.render(mut map, w, o, 0.0, 0)
+    assert !sky.drifting
+    o.lon = 0.001
+    sky.render(mut map, w, o, 0.1, 0)
+    assert sky.drifting
+    o.spin = false
+    sky.render(mut map, w, o, 0.2, 0)
+    assert !sky.drifting
+    let fresh = Sky.empty()
+    let other = Canvas.sized(280, 220)
+    fresh.render(mut other, w, o, 0.2, 0)
+    assert map.data == other.data
+    o.lon = 0.4
+    o.spin = true
+    sky.render(mut map, w, o, 0.3, 0)
+    assert !sky.drifting
+}

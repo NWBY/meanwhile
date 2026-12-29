@@ -122,6 +122,7 @@ pub struct Sky {
     layer: u64 = 0
     paired: bool = false
     stripe: u64 = 0
+    drifting: bool = false
     month: u64 = 1000000
     brightness: Vec<u32> = []
     tilt: f64 = 10.0
@@ -269,7 +270,11 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     let district = w.places[selected].country
     let owner = if live { w.civil.nations[district].ruler } else { district }
     let layer = if o.political { owner } else { 0u64 }
-    let refresh = sky.longitude != o.lon || sky.political != o.political || sky.layer != layer
+    let changed = sky.political != o.political || sky.layer != layer
+    let drift = o.spin && !changed && !sky.paired && sky.longitude != o.lon &&
+        std.f64.abs(sky.longitude - o.lon) * cam.radius <= 0.34
+    let refresh = sky.longitude != o.lon || changed || sky.drifting
+    sky.drifting = drift
     sky.longitude = o.lon
     sky.political = o.political
     sky.layer = layer
@@ -289,10 +294,16 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         }
     }
     // With a stationary camera, wind and sunlight move very slowly. Refresh
-    // one strip per frame. Camera changes always paint the complete sphere.
+    // one strip per frame. During subpixel automatic rotation alternate the
+    // two halves. The older half trails by at most a third of a pixel. A
+    // drag, jump, zoom or the end of rotation refreshes both immediately.
     let count = sky.rays.len()
     let start = if refresh { 0u64 } else { count * sky.stripe / 10 }
     let end = if refresh { count } else { count * (sky.stripe + 1) / 10 }
+    if drift {
+        start = if sky.stripe % 2 == 0 { 0u64 } else { count / 2 }
+        end = if start == 0 { count / 2 } else { count }
+    }
     sky.stripe = (sky.stripe + 1) % 10
     if sky.paired {
         let stride = count / map.h.to_u64()
