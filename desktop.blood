@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
+    Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
@@ -11,6 +11,8 @@ priv enum Action {
 
 priv struct Desk {
     panel: u64 = WORLD
+    ranking: u64 = 0
+    supply_view: bool = false
     company: u64 = CHARTERS
     power_history: bool = false
     firm_history: Option<u64> = .None
@@ -138,7 +140,9 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
             let tab = s.panel
             let district = s.world.places[id].country
             let subject = if tab == COMPANIES && s.company < CHARTERS && s.company % STATES == district { s.company } else { district }
-            inspect_power(mut s, tab, subject, false)
+            if tab == COMPANIES && s.supply_view && district != s.company % STATES {
+                inspect_power(mut s, POWER, district, false)
+            } else { inspect_power(mut s, tab, subject, false) }
             s.orbit.spin = false
         }
         return
@@ -237,6 +241,17 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .Inspect { page, slot } => {
             if s.panel != page { show_page(mut s, page) }
             inspect_power(mut s, page, slot, true)
+        }
+        .Rank => {
+            s.ranking = (s.ranking + 1) % 7
+            s.page_at = 0
+            if s.ranking == 6 { s.supply_view = true }
+        }
+        .Supply => s.supply_view = !s.supply_view
+        .Supplier(slot) => {
+            show_page(mut s, COMPANIES)
+            s.supply_view = true
+            inspect_power(mut s, COMPANIES, slot, true)
         }
         .Peers(start) => s.neighbours_at = start
         .PowerHistory => {
@@ -411,7 +426,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
         if s.hidden { s.labels.clear() } else {
             if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
             let labels = if is_power(s.panel) {
-                power_map(mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.time)
+                power_map(mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.supply_view, s.time)
             } else { frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour) }
             s.labels = move labels
         }
@@ -446,10 +461,33 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
         for _ in 0..78u64 { s.world.civil.advance(s.world.places) }
         s.live_month = s.world.civil.month
     }
+    if layer == "--preview-outage" {
+        // Find a real interruption in this world. Do not inject an event
+        // or name a provider, country or date in the preview.
+        s.rehearsing = false
+        let pick = CHARTERS
+        for _ in 0..3600u64 {
+            s.world.civil.advance(s.world.places)
+            let c = s.world.civil
+            for slot in 0..CHARTERS {
+                let f = c.power.firms[slot]
+                if f.active && f.stopped == c.month && f.breached && f.affected > c.population / 2 &&
+                    c.exchange.sectors[f.sector].service == GRID { pick = slot; break }
+            }
+            if pick < CHARTERS { break }
+        }
+        if pick == CHARTERS { return false }
+        s.supply_view = true
+        s.ranking = 6
+        inspect_power(mut s, COMPANIES, pick, true)
+        s.time = ((0.86 - s.orbit.lon) / 0.004).rem_euclid(2.0 * PI / 0.004)
+        s.live_month = s.world.civil.month
+    }
     if layer == "--preview-power" || layer == "--preview-leaders" || layer == "--preview-companies" || layer == "--preview-power-small" {
         s.rehearsing = false
         let page = if layer == "--preview-leaders" { LEADERS } else if layer == "--preview-companies" { COMPANIES } else { POWER }
-        for _ in 0..480u64 {
+        let span = if page == COMPANIES { 1896u64 } else { 480u64 }
+        for _ in 0..span {
             s.world.civil.advance(s.world.places)
             if page == COMPANIES { continue }
             if s.world.civil.month < 48 { continue }
@@ -884,7 +922,13 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     w.input_with(mut s, .Activate { id: panel.child("subjects").child("firms") }, draw, on)
     assert s.panel == COMPANIES
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
-    let slot = s.world.civil.power.ranks[2][0] % CHARTERS
+    w.input_with(mut s, .Activate { id: panel.child("ranking").child("sort") }, draw, on)
+    assert s.ranking == 1 && s.page_at == 0
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("identity").child("supply") }, draw, on)
+    assert s.supply_view
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let slot = s.world.civil.power.ranks[3][0] % CHARTERS
     w.input_with(mut s, .Activate { id: panel.child("actors").index(slot) }, draw, on)
     assert s.company == slot && s.selected == s.world.civil.power.firms[slot].hq
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)

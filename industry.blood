@@ -19,6 +19,7 @@ pub struct Firm {
     ports: i64 = 0
     influence: i64 = 0
     price: i64 = 0
+    original: u64 = 0
     changed: u64 = 0
     until: u64 = 0
     stopped: u64 = 0
@@ -74,7 +75,7 @@ priv fn charter(c: Society, places: Vec<Place>, slot: u64) -> Firm {
     if c.towns[hq].people == 0 { hq = id }
     let key = (c.month * CHARTERS + slot) * SECTORS + sector
     let active = c.towns[hq].people > 0 && (slot < STATES || level > 0)
-    Firm { key, hq, born: c.month, changed: c.month, sector, active, ports: if places[hq].coastal { 1 } else { 0 } }
+    Firm { key, hq, born: c.month, changed: c.month, original: sector, sector, active, ports: if places[hq].coastal { 1 } else { 0 } }
 }
 
 pub fn open_industry(mut c: Society, places: Vec<Place>) {
@@ -223,6 +224,7 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     if c.exchange.live() { f.influence = std.num.clamp(f.influence / 2 + f.share + f.clients / 2, 0, 100) }
     if !c.exchange.live() && slot >= STATES && g.tech.to_u64() + 2 > f.sector && f.cash > 100 && c.month % 6 == id % 6 {
         f.cash -= 60
+        f.changed = c.month
         f.sector = 2 + g.tech.to_u64()
         f.key = key / SECTORS * SECTORS + f.sector
         c.report(hq, .Breakthrough, f.key, key.to_i64())

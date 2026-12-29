@@ -76,13 +76,22 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         std.sys.Stdio.write_out("100-year catch-up on worker  ${history.compute_us / 1000} ms\n") ?? ()
         s.world.civil.adopt(move history)
         s.lead = front_page(s.world.civil)
-        for mode in 0..6u64 {
+        for mode in 0..7u64 {
             s.panel = if mode == 0 { WORLD } else { 0 }
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
             let busy: Vec<u64> = []
             s.orbit.zoom = zoom
-            if mode >= 3 {
+            if mode == 6 {
+                let utility = for rank in s.world.civil.power.ranks[7] {
+                    let slot = rank % CHARTERS
+                    let f = s.world.civil.power.firms[slot]
+                    if s.world.civil.exchange.sectors[f.sector].service == GRID { break slot }
+                } else { 0u64 }
+                s.supply_view = true
+                s.ranking = 5
+                inspect_power(mut s, COMPANIES, utility, true)
+            } else if mode >= 3 {
                 let slot = s.world.civil.power.ranks[mode - 3][0] % CHARTERS
                 inspect_power(mut s, POWER + mode - 3, slot, true)
             }
@@ -108,7 +117,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     if active { busy.push(elapsed) } else { control.push(elapsed) }
                 }
             }
-            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies"][mode].clone()
+            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply"][mode].clone()
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
         }
@@ -127,7 +136,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     timing("Atomic save", mut save)
     timing("Snapshot + weather texture", mut pack)
     timing("UI adoption", mut apply)
-    if failed || simulation.len() != 780 { return 1 }
+    if failed || simulation.len() != 910 { return 1 }
     0
 }
 
@@ -146,11 +155,18 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     let attack = 0i64
     let culprit = 0u64
     let onset = 0u64
+    let resumption = 0u64
+    let after = 0u64
+    let fraction = 0i64
+    let reach = 0i64
+    let dependents = 0i64
+    let incident_districts = 0u64
     let widest = 0i64
     let dark = 0u64
     let worst = 0u64
     for i in 0..years * 12 {
         let begin = std.sys.Clock.now()
+        let population = c.population
         c.advance(w.places)
         samples.push((std.sys.Clock.now() - begin) / 1000)
         if c.population != w.population.to_i64() + c.births - c.deaths { return 1 }
@@ -158,7 +174,7 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
         let blackouts = 0u64
         for id in 0..STATES {
             let cut = c.power.states[id].blackout
-            affected += c.nations[id].population * cut / 100
+            affected += c.exchange.deals[id * SERVICES + GRID].unmet
             if cut >= 25 { blackouts += 1 }
         }
         if affected > widest {
@@ -172,6 +188,16 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
                 attack = f.affected
                 culprit = f.key
                 onset = c.month
+                incident_districts = blackouts
+                fraction = attack * 100 / std.num.max(1, population)
+                reach = f.share
+                dependents = f.clients
+                resumption = 0
+                after = 0
+            }
+            if f.key == culprit && f.stopped == onset && f.until == c.month {
+                resumption = c.month
+                after = blackouts
             }
             if f.share > peak && c.exchange.demand[GRID] > c.population / 2 {
                 peak = f.share
@@ -230,7 +256,8 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     std.sys.Stdio.write_out("Business  startups=${events[25]}  expansions=${events[26]}  failures=${events[27]}  nationalised=${events[28]}  lobbying=${events[29]}  price_rises=${events[30]}  new_sectors=${events[31]}  withdrawals=${events[32]}  later_expansions=$openings  offices=${c.power.sites.len()}\n") ?? ()
     std.sys.Stdio.write_out("Supply  shutdowns=${events[34]}  breaches=${events[35]}  restarts=${events[36]}  blackouts=${events[37]}  shortages=${events[38]}  restored=${events[39]}  acquisitions=${events[40]}  privatised=${events[41]}\n") ?? ()
     if peak > 0 { std.sys.Stdio.write_out("Largest grid share after majority adoption  ${calendar(date)}  ${company_name(hit)}  $peak%\n") ?? () }
-    if attack > 0 { std.sys.Stdio.write_out("Largest grid breach  ${calendar(onset)}  ${company_name(culprit)}  population_equivalent=$attack\n") ?? () }
+    if attack > 0 { std.sys.Stdio.write_out("Largest grid breach  ${calendar(onset)}  ${company_name(culprit)}  share=$reach%  lead_contracts=$dependents  population_equivalent=$attack  fraction=$fraction%  districts_at_least_25_percent_short=$incident_districts\n") ?? () }
+    if resumption > 0 { std.sys.Stdio.write_out("Grid provider resumed  ${calendar(resumption)}  districts_at_least_25_percent_short=$after\n") ?? () }
     if widest > 0 { std.sys.Stdio.write_out("Peak power deficit  ${calendar(worst)}  population_equivalent=$widest  districts_at_least_25_percent_short=$dark\n") ?? () }
     let n = c.sky.events
     std.sys.Stdio.write_out("Events  hurricanes=${n[0]}  thunder=${n[1]}  blizzards=${n[2]}  fires=${n[3]}  eruptions=${n[4]}  quakes=${n[5]}  tsunamis=${n[6]}  impacts=${n[7]}\n") ?? ()

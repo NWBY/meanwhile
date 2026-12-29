@@ -234,7 +234,8 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     v.text("people", "Residents", small)
     detail(mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
-    detail(mut v, "jobs", "Jobs", grouped((t.jobs + t.payroll).to_u64()))
+    let stopped = if c.exchange.live() { c.power.states[p.country].stoppage } else { 0i64 }
+    detail(mut v, "jobs", if stopped > 0 { "Active jobs" } else { "Jobs" }, grouped(((t.jobs + t.payroll) * (100 - stopped) / 100).to_u64()))
     gauge(mut v, "mood", "Happiness", t.happiness, false)
     detail(mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
     gauge(mut v, "food", "Food needs met", t.meal, false)
@@ -246,7 +247,13 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     line(mut v, "divider")
     v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
     detail(mut v, "research", "Technology", invention(g.tech))
-    detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports))
+    let k = critical_service(c, p.country)
+    if k < SERVICES {
+        let d = c.exchange.deals[p.country * SERVICES + k]
+        let name = if d.lead < CHARTERS { "${company_name(c.power.firms[d.lead].key)}  ↗" } else { "Seeking supplier" }
+        detail(mut v, "provider", "${service_name(k)}   ·   ${100 - d.shortage}%", name)
+        if d.lead < CHARTERS { v.on_click(.Supplier(d.lead)) }
+    } else { detail(mut v, "trade", "Net grain imports", signed_count(g.imports - g.exports)) }
     if height >= 620.0 {
         detail(mut v, "granary", "Grain reserve", grouped(g.grain.to_u64()))
         gauge(mut v, "unrest", "Unrest", g.unrest, true)

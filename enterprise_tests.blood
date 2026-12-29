@@ -106,3 +106,20 @@ test "earnings and growth roll over two years and never leak into the next chart
     accounting(mut fresh, mut c.exchange, 0, 25, 0, 1, 0)
     assert fresh.previous == 0 && fresh.growth == 0 && fresh.earnings == fresh.profit
 }
+
+test "the value, staffing, profit, growth, influence and supply rankings can disagree" {
+    let c = test_market()
+    c.power.firms[0].value = 4000
+    c.power.firms[1].workers = 70000
+    c.power.firms[2].earnings = 400
+    c.power.firms[1].influence = 45
+    c.power.firms[2].previous = 100
+    c.power.firms[2].born = 2200
+    c.power.firms[2].growth = 17
+    c.power.firms[0].share = 65
+    c.power.firms[0].affected = 160000
+    c.rank_power()
+    let expected = [0u64, 1, 2, 1, 2, 0, 0]
+    for k in 0..expected.len() { assert c.power.ranks[k + 2][0] % CHARTERS == expected[k] }
+    assert c.power.ranks[6].len() == 1 && c.power.ranks[8].len() == 1
+}

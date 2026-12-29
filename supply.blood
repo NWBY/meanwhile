@@ -9,6 +9,7 @@ priv struct Contract {
     backup: u64 = CHARTERS
     share: i64 = 0
     shortage: i64 = 0
+    unmet: i64 = 0
     culprit: u64 = 0
     reserve: i64 = 0
 }
@@ -172,6 +173,7 @@ priv fn allocate(mut c: Society, id: u64, kind: u64) {
     let primary = if a < CHARTERS { c.power.firms[a].key } else { d.culprit }
     let culprit = if b < CHARTERS && primary_loss < rest * (100 - spare) / 100 { c.power.firms[b].key } else { primary }
     c.exchange.deals[i].shortage = shortage
+    c.exchange.deals[i].unmet = c.nations[id].population * shortage / 100
     if shortage >= 25 && d.shortage < 25 {
         c.exchange.deals[i].culprit = culprit
         c.report(id, if kind == GRID { .Blackout } else { .Shortage }, culprit, shortage)

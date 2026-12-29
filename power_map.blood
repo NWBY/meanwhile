@@ -96,7 +96,7 @@ priv fn power_pin(mut frame: Canvas, mut labels: Vec<MapLabel>, w: World, cam: C
 }
 
 priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected: u64,
-    slot: u64, time: f64) -> Vec<MapLabel> {
+    slot: u64, supply_view: bool, time: f64) -> Vec<MapLabel> {
     let labels: Vec<MapLabel> = []
     let cam = Camera.new(orbit, frame.w, frame.h)
     let c = w.civil
@@ -106,6 +106,27 @@ priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected
         let current = home_firm(c, id, slot)
         if current == CHARTERS { return move labels }
         let main = c.power.firms[current].hq
+        if supply_view && c.exchange.live() {
+            let f = c.power.firms[current]
+            let service = c.exchange.sectors[f.sector].service
+            let paths = 0u64
+            for k in 0..STATES {
+                let d = c.exchange.deals[k * SERVICES + service]
+                if d.lead != current && d.backup != current { continue }
+                let pos = cam.place(w.places[k].pos)
+                if pos.z < 0.05 || k == main { continue }
+                let cut = d.shortage >= 25
+                let rgb = if cut { FLARE } else { ICE }
+                if paths < 4 && d.lead == current {
+                    passage(mut frame, w, cam, main, k, rgb, time + k.to_f64(), false)
+                    paths += 1
+                }
+                if cut { frame.light(pos.x, pos.y, 9, FLARE, 0.64) }
+                power_pin(mut frame, mut labels, w, cam, k, rgb, false, cut && labels.len() < 4)
+            }
+            power_pin(mut frame, mut labels, w, cam, main, EMBER, true, true)
+            return move labels
+        }
         for branch in c.power.sites {
             if branch.firm != current || branch.place == main { continue }
             if cam.place(w.places[branch.place].pos).z < 0.05 { continue }
