@@ -10,49 +10,39 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  site:
+    uses: ./.github/workflows/site.yml
   mac:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Blood and Clang
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --location https://raw.githubusercontent.com/anomalyco/blood/5e39bf1df33b6f948a10ad29dc8060682bf0233d/tools/install/install.sh -o "$RUNNER_TEMP/install-blood"
-          sh "$RUNNER_TEMP/install-blood" --version 0.0.26
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          brew install llvm@21
-          echo "BLOOD_CC=$(brew --prefix llvm@21)/bin/clang" >> "$GITHUB_ENV"
-          echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
-      - name: Check, lint and test
-        run: |
-          set -euo pipefail
-          blood pkg fetch
-          git diff --exit-code -- package.blood package.lock
-          blood check main.blood
-          blood lint main.blood
-          blood test --release
-      - name: Build the native app
-        run: |
-          set -euo pipefail
-          mkdir -p build
-          blood build --release -o build/meanwhile
-          blood run meanwhile.bundle.main
-          codesign --force --sign - build/Meanwhile.app
-          codesign --verify --strict build/Meanwhile.app
-      - name: Check performance, recovery and replay
+      - id: native
+        uses: ./.github/actions/build-mac
+      - name: Exercise the release package
+        run: bash .github/scripts/package-mac.sh ad-hoc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Meanwhile-macOS-arm64
+          path: build/release/
+          if-no-files-found: error
+      - name: Check recovery and replay
         run: |
           set -euo pipefail
           app=build/Meanwhile.app/Contents/MacOS/meanwhile
-          "$app" --verify-performance | tee build/frames.txt
           "$app" --study-checkpoints | tee build/archive.txt
           "$app" --study-ages | tee build/ages.txt
           "$app" --study-worlds 0 2 | diff - <(sed -n '2,3p' docs/origins-seeds.csv)
           "$app" --study-worlds 13 1 | diff - <(sed -n '15p' docs/origins-seeds.csv)
           "$app" --study-projects | tee build/projects.txt
           "$app" --simulate 100 | tee build/century.txt
+      - name: Render native UI previews
+        if: steps.native.outputs.metal == 'true'
+        run: |
+          set -euo pipefail
+          app=build/Meanwhile.app/Contents/MacOS/meanwhile
           "$app" --preview-press build/press.png
           "$app" --preview-create build/create.png
           "$app" --preview-origins build/origins.png
@@ -63,7 +53,7 @@ jobs:
           "$app" --preview-rare build/rare.png
           "$app" --preview-minerals-small build/minerals-small.png
           "$app" --preview-ideas-small build/ideas-small.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: meanwhile-checks

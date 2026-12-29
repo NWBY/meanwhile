@@ -1,51 +1,119 @@
-name: Sign and notarise Meanwhile
+name: Release Meanwhile for macOS
 on:
+  push:
+    tags: ['v*.*.*']
+  # Rehearse the signing workflow from main without publishing.
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  release:
-    if: github.ref == 'refs/heads/main'
+  prepare:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      signing: ${{ steps.plan.outputs.signing }}
+      runner: ${{ steps.plan.outputs.runner }}
+    steps:
+      - name: Validate the tag and select the signing path
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING: ${{ vars.MEANWHILE_SIGNING }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+              echo "::error::Use a stable version tag such as v0.1.0"
+              exit 1
+            }
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            SIGNING=developer-id
+          fi
+          case "$SIGNING" in
+            ''|ad-hoc)
+              echo 'signing=ad-hoc' >> "$GITHUB_OUTPUT"
+              echo 'runner=["macos-15"]' >> "$GITHUB_OUTPUT"
+              ;;
+            developer-id)
+              # Never check out an arbitrary tag on the keychain Mac.
+              main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+              [[ "$GITHUB_SHA" == "$main" ]] || {
+                echo "::error::Only the current main commit can use the signing Mac"
+                exit 1
+              }
+              echo 'signing=developer-id' >> "$GITHUB_OUTPUT"
+              echo 'runner=["self-hosted","macOS","ARM64","meanwhile-release"]' >> "$GITHUB_OUTPUT"
+              ;;
+            *) echo "::error::Unknown MEANWHILE_SIGNING setting"; exit 1 ;;
+          esac
+
+  mac:
+    needs: prepare
     environment: release
-    runs-on: [self-hosted, macOS, ARM64, meanwhile-release]
+    runs-on: ${{ fromJSON(needs.prepare.outputs.runner) }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build on the signing Mac
-        run: |
-          set -euo pipefail
-          export SDKROOT="$(xcrun --show-sdk-path)"
-          export BLOOD_CC="$(brew --prefix llvm@21)/bin/clang"
-          blood pkg fetch
-          git diff --exit-code -- package.blood package.lock
-          blood check main.blood
-          blood lint main.blood
-          blood test --release
-          mkdir -p build
-          blood build -o build/meanwhile
-          blood run meanwhile.bundle.main
-          build/meanwhile --verify-performance
-      - name: Developer ID and Apple notarisation
+      - uses: ./.github/actions/build-mac
+        with:
+          signing-mac: ${{ needs.prepare.outputs.signing == 'developer-id' }}
+      - name: Sign, package and smoke-test the downloaded app
         env:
+          SIGNING: ${{ needs.prepare.outputs.signing }}
+          TAG: ${{ needs.prepare.outputs.tag }}
           IDENTITY: ${{ vars.DEVELOPER_ID_APPLICATION }}
           PROFILE: ${{ vars.NOTARY_PROFILE }}
-        run: |
-          set -euo pipefail
-          test -n "$IDENTITY" && test -n "$PROFILE"
-          app=build/Meanwhile.app
-          codesign --force --options runtime --timestamp --sign "$IDENTITY" "$app"
-          codesign --verify --strict --verbose=2 "$app"
-          ditto -c -k --keepParent "$app" build/submission.zip
-          xcrun notarytool submit build/submission.zip --keychain-profile "$PROFILE" --wait --output-format plist > build/notary.plist
-          test "$(plutil -extract status raw build/notary.plist)" = Accepted
-          xcrun stapler staple "$app"
-          xcrun stapler validate "$app"
-          spctl --assess --type execute --verbose=2 "$app"
-          ditto -c -k --keepParent "$app" build/Meanwhile-macOS-arm64.zip
-      - uses: actions/upload-artifact@v4
+        run: bash .github/scripts/package-mac.sh "$SIGNING" "$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Meanwhile-macOS-arm64
-          path: build/Meanwhile-macOS-arm64.zip
+          path: |
+            build/release/Meanwhile-macOS-arm64.zip
+            build/release/Meanwhile-macOS-arm64.zip.sha256
           if-no-files-found: error
+
+  site:
+    needs: prepare
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/site.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      signing: ${{ needs.prepare.outputs.signing }}
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [prepare, mac, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Meanwhile-macOS-arm64
+      - name: Publish the existing tag and verified ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SIGNING: ${{ needs.prepare.outputs.signing }}
+        run: |
+          set -euo pipefail
+          archive=Meanwhile-macOS-arm64.zip
+          sha256sum --check "$archive.sha256"
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [[ "$commit" == "$GITHUB_SHA" ]] || { echo "::error::Tag moved during the build"; exit 1; }
+          if [[ "$SIGNING" == developer-id ]]; then
+            signature="Signed with Developer ID and notarised by Apple."
+          else
+            signature="Ad hoc signed. Apple has not notarised this build and macOS may block it."
+          fi
+          gh release create "$TAG" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Meanwhile $TAG" \
+            --notes "Apple silicon, macOS 15 or later. $signature" --generate-notes

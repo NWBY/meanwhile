@@ -1,0 +1,43 @@
+name: Build the landing page
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        default: ''
+      signing:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.4'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+        env:
+          SITE_BASE: ${{ vars.SITE_BASE }}
+          MEANWHILE_TAG: ${{ inputs.tag }}
+          MEANWHILE_SIGNING: ${{ inputs.signing }}
+          MEANWHILE_DOWNLOAD_URL: ${{ inputs.tag && format('{0}/{1}/releases/download/{2}/Meanwhile-macOS-arm64.zip', github.server_url, github.repository, inputs.tag) || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Meanwhile-site
+          path: site/dist/
+          if-no-files-found: error

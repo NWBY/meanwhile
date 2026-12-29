@@ -8,6 +8,8 @@ Watch a fictional planet while Claude Code and Codex work. Follow a camp from it
 
 ## Open Meanwhile
 
+On Apple silicon with macOS 15 or later, use the Mac ZIP from a [release](CONTRIBUTING.md#release) or [build from source](#build-from-source). Check the release notes for signing status. Verify the ZIP with its companion checksum, then unzip and move **Meanwhile.app** to Applications before connecting agents. macOS may block ad hoc signed downloads.
+
 The standard macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
 
 ### Choose a theme
@@ -335,7 +337,7 @@ codesign --force --sign - "build/Meanwhile.app"
 open "build/Meanwhile.app"
 ```
 
-Local ad-hoc signing is for development. The app has no distribution signature or notarisation. Rebuild the bundle after changing the executable.
+The local build uses an ad hoc signature and has no Apple notarisation. Rebuild the bundle after changing the executable.
 
 ### Run a separate world with Meanwhile Origins
 

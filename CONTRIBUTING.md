@@ -23,7 +23,7 @@ blood check main.blood
 blood lint main.blood
 blood test --release
 mkdir -p build
-blood build -o build/meanwhile
+blood build --release -o build/meanwhile
 build/meanwhile --verify-performance
 build/meanwhile --study-checkpoints
 build/meanwhile --study-projects
@@ -40,9 +40,29 @@ Use disposable agent profiles with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and a se
 
 ## Release
 
-The verification workflow runs on an Apple Silicon macOS runner. The manual release workflow uses a dedicated Mac labelled `meanwhile-release` on the protected `main` branch. Set the GitHub environment `release` to require review. Limit the signing runner to this trusted workflow. Install the pinned compiler and Homebrew LLVM 21 on that Mac. Use a Developer ID Application identity in its keychain and an existing notarytool keychain profile. Set the environment variables `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` in GitHub's environment variables section to the identity and profile names. Keep certificates and credentials off the repository.
+The `Release Meanwhile for macOS` workflow publishes stable tags in the form `vX.Y.Z`. Protect the release tags and restrict who can create or move them. The default path uses a GitHub-hosted Apple silicon Mac and requires no Apple credentials. It produces an **ad hoc signed** app. macOS may block downloaded copies. Set up Developer ID below before tagging if you want Apple notarisation.
 
-The release job submits a signed zip to Apple, checks the result, staples and validates the ticket and produces a downloadable workflow artifact. It does not publish a GitHub release. Ordinary verification uses an ad-hoc signature and sends nothing to Apple.
+1. Check that `main` has passed verification. Keep the version in `package.blood` and the local bundle defaults in `bundle.blood` current.
+2. Tag the intended commit and push the tag to the GitHub remote. For example, for the first release from a clean, up-to-date checkout of `main` run
+
+   ```sh
+   git tag -a v0.1.0 -m "Meanwhile 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. Review the `release` environment request if protection rules require approval. The workflow stamps the tag version and run number into Info.plist before signing. It unpacks the ZIP, checks the signature and version, runs one simulated year and verifies the SHA-256 digest.
+4. Find `Meanwhile-macOS-arm64.zip` and its `.sha256` file on the GitHub Release. Download both into the same directory and run `shasum -a 256 -c Meanwhile-macOS-arm64.zip.sha256`. The separate `Meanwhile-site` Actions artifact contains the static [Astro site](site/README.md) with download links for this tag. Set the repository variable `SITE_BASE` for a subdirectory host. Publishing the website is separate.
+
+Only the final job can write repository contents. It checks that the tag still resolves to the build commit. It will not replace an existing release. If an upload failed partway through, inspect the draft before retrying.
+
+To rehearse packaging locally after the [Mac build](README.md#build-from-source), run `bash .github/scripts/package-mac.sh ad-hoc`. The ZIP and checksum land in `build/release/`. Pull requests and pushes to `main` also receive an ad hoc signed ZIP in the `Meanwhile-macOS-arm64` verification artifact. Native frame timings and previews require Metal. On a hosted runner without a Metal device the workflow reports a warning and still runs compiler checks, the release tests and packaging checks. The signing Mac must support Metal.
+
+### Developer ID and notarisation
+
+- Set the **repository** Actions variable `MEANWHILE_SIGNING` to `developer-id`. A missing setting selects the hosted ad hoc path. An unknown value or a signing failure stops the run.
+- Protect the GitHub environment `release` with required reviewers and allow only `main` and trusted version tags. Restrict the self-hosted runner group to this trusted workflow. Review the tagged commit before approving access to the Mac. For signed releases the tag must point at the current tip of `main`.
+- Provision an Apple silicon Mac labelled `meanwhile-release` with the pinned Blood toolchain, Homebrew LLVM 21, Xcode, a Developer ID Application identity in the runner's keychain and a notarytool keychain profile. Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` in the environment variables to the identity and profile names. Keep private keys and credentials on the signing Mac.
+- Run the workflow manually from `main` to rehearse signing, submission to Apple, stapling and validation. This produces a workflow artifact only. Pushing a version tag publishes the verified result.
 
 ## Platform investigation
 

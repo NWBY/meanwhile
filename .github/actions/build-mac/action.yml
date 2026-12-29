@@ -1,0 +1,60 @@
+name: Build Meanwhile on Apple silicon
+description: Check the locked toolchain, run tests and verify the release bundle.
+inputs:
+  signing-mac:
+    description: Use the dedicated Mac's preinstalled tools and require Metal.
+    default: 'false'
+outputs:
+  metal:
+    description: Whether the runner can render the native UI.
+    value: ${{ steps.graphics.outputs.metal }}
+runs:
+  using: composite
+  steps:
+    - name: Install Blood and Clang
+      if: inputs.signing-mac != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL --retry 3 https://raw.githubusercontent.com/anomalyco/blood/5e39bf1df33b6f948a10ad29dc8060682bf0233d/tools/install/install.sh -o "$RUNNER_TEMP/install-blood"
+        sh "$RUNNER_TEMP/install-blood" --version 0.0.26
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        brew install llvm@21
+    - name: Check, lint, test and bundle
+      shell: bash
+      env:
+        MACOSX_DEPLOYMENT_TARGET: '15.0'
+        MEANWHILE_VARIANT: ''
+      run: |
+        set -euo pipefail
+        test "$(uname -m)" = arm64
+        export BLOOD_CC="$(brew --prefix llvm@21)/bin/clang"
+        export SDKROOT="$(xcrun --show-sdk-path)"
+        blood --version | grep -F 'blood 0.0.26 '
+        blood pkg fetch
+        git diff --exit-code -- package.blood package.lock
+        blood check main.blood
+        blood lint main.blood
+        blood test --release
+        mkdir -p build
+        blood build --release -o build/meanwhile
+        blood run meanwhile.bundle.main
+        codesign --force --sign - build/Meanwhile.app
+        codesign --verify --strict build/Meanwhile.app
+    - name: Check native frame budgets when Metal is available
+      id: graphics
+      shell: bash
+      env:
+        REQUIRE_METAL: ${{ inputs.signing-mac }}
+      run: |
+        set -euo pipefail
+        metal=$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() != nil)')
+        echo "metal=$metal" >> "$GITHUB_OUTPUT"
+        if [[ "$metal" == true ]]; then
+          build/Meanwhile.app/Contents/MacOS/meanwhile --verify-performance | tee build/frames.txt
+        elif [[ "$metal" == false && "$REQUIRE_METAL" == false ]]; then
+          echo "::warning::No Metal device. Skipping frame timings and screenshots on this runner."
+        else
+          echo "::error::Metal is required on the signing Mac."
+          exit 1
+        fi
