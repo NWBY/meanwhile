@@ -1,0 +1,119 @@
+namespace meanwhile
+
+// Districts are stable census units. A sovereign controls a changing set
+// of them. A province can keep a language and faith across many regimes.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Heritage {
+    tongue: u64 = 0
+    custom: u64 = 0
+    faith: u64 = STATES
+    claim: u64 = STATES
+    bond: i64 = 0
+    union: bool = false
+    colony: bool = false
+    revolts: u64 = 0
+}
+
+priv fn faith_name(id: u64) -> str {
+    if id == STATES { return "Ancestral rites" }
+    let roots = ["Dawn", "Tide", "Ember", "Stone", "Moon", "Sun", "River", "Star"]
+    let paths = ["Path", "Circle", "Witness", "Covenant", "Song", "House", "Order", "Assembly",
+        "Vigil", "Spirit", "Book", "Garden", "Flame", "Oracle", "Temple", "Chorus"]
+    "${roots[id % 8]} ${paths[id / 8]}"
+}
+
+priv fn affinity(c: Society, a: u64, b: u64) -> i64 {
+    let x = c.roots[a]
+    let y = c.roots[b]
+    let common = if x.tongue == y.tongue { 2i64 } else { 0i64 }
+    common + (if x.faith != STATES && x.faith == y.faith { 1i64 } else { 0i64 })
+}
+
+priv fn integrate(mut c: Society, id: u64, root: u64, overseas: bool) {
+    if root == id || !c.independent(id) || !c.independent(root) { return }
+    let allied = !overseas
+    for j in 0..STATES {
+        if c.nations[j].ruler != id { continue }
+        c.nations[j].ruler = root
+        c.nations[j].truce = c.month + 120
+        c.roots[j].bond = if allied { 80 } else { 37 }
+        c.roots[j].union = allied
+        c.roots[j].colony = overseas
+        c.roots[j].claim = STATES
+    }
+    c.sovereigns -= 1
+    c.record(if allied { .Union } else { .Colony }, id, root, 0)
+}
+
+priv fn exchange_culture(mut c: Society, years: i64) {
+    for id in 0..STATES {
+        let g = c.nations[id]
+        if g.population == 0 { continue }
+        let heritage = c.roots[id]
+        let source = c.cultures[id].contact
+        let chance = jitter(id.to_i64() + c.seed.to_i64(), year_at(c, c.month) + 7201)
+        if heritage.faith == STATES && g.population > 1200 && chance < 11 * years {
+            heritage.faith = id
+            c.record(.Schism, id, id, 0)
+        } else if source < STATES && c.roots[source].faith < STATES && chance < 3 * years {
+            heritage.faith = c.roots[source].faith
+        } else if heritage.faith != STATES && heritage.faith != id && g.unrest > 35 && chance > 990 {
+            heritage.faith = id
+            c.record(.Schism, id, id, 0)
+        }
+        if g.ruler == id && heritage.tongue != id && chance < 2 * years && g.population > 500 {
+            heritage.tongue = id
+        } else if g.ruler != id && heritage.bond >= 55 && chance < 5 {
+            heritage.tongue = c.roots[g.ruler].tongue
+        }
+        if g.cities > 0 && g.exports > g.population / 10 { heritage.custom = 1 }
+        else if g.policy == 4 && g.unrest > 30 { heritage.custom = 4 }
+        else if heritage.custom == 4 && g.policy == 0 && g.unrest < 8 { heritage.custom = 0 }
+        c.roots[id] = heritage
+    }
+}
+
+priv fn realm_year(mut c: Society, sites: Vec<Place>) {
+    if c.roots.is_empty() || elapsed_months(c, c.month) % 12 != 0 { return }
+    exchange_culture(mut c, 1)
+    for id in 0..STATES {
+        let g = c.nations[id]
+        let root = g.ruler
+        let roll = jitter(id.to_i64() + 106, year_at(c, c.month) + c.seed.to_i64())
+        if root != id {
+            let h = c.roots[id]
+            let approval = c.power.states[root].approval
+            let burden = if h.colony { 3i64 } else if h.union { 0i64 } else { 2i64 }
+            let support = affinity(c, id, root) + approval / 25 - burden - (g.unrest + c.nations[root].unrest) / 13
+            c.roots[id].bond = std.num.clamp(h.bond + support, 0, 100)
+            if c.nations[root].population == 0 || (g.truce <= c.month && (c.roots[id].bond < 12 || (h.colony && roll < 14))) {
+                c.restore(id)
+            }
+            continue
+        }
+        if g.population == 0 || !c.free_army(id) { continue }
+        let peer = g.neighbour
+        if c.free_army(peer) && c.nations[peer].population > 0 {
+            if rivalry(c, id, peer) && roll < 12 && c.roots[peer].claim == STATES {
+                c.roots[peer].claim = id
+                c.record(.Claim, peer, id, 0)
+            }
+            if c.roots[id].claim == peer && !rivalry(c, peer, id) { c.roots[id].claim = STATES }
+        }
+        if roll >= 42 || g.ports == 0 || skill(c, id, 2) < 10 || g.population < 60000 { continue }
+        let to = (id + 1 + roll.to_u64() * 19 + c.month / 12) % STATES
+        if !c.free_army(to) || !c.independent(id) || c.nations[to].population == 0 || c.nations[to].ports == 0 { continue }
+        if sites[id].pos.dot(sites[to].pos) > 0.78 || c.cultures[id].stage < c.cultures[to].stage + 2 { continue }
+        if c.nations[to].population * 4 < g.population && rivalry(c, id, to) { integrate(mut c, to, id, true) }
+    }
+    for i in 0..c.power.links.len() {
+        let r = c.power.links[i]
+        if !r.alliance || r.trust < 67 || !c.free_army(r.a) || !c.free_army(r.b) { continue }
+        let shared = affinity(c, r.a, r.b)
+        if jitter(i.to_i64() + 994, c.month.to_i64()) >= 4 + shared * 8 { continue }
+        let a = c.nations[r.a].population
+        let b = c.nations[r.b].population
+        if a == 0 || b == 0 { continue }
+        if a > b { integrate(mut c, r.b, r.a, false) } else { integrate(mut c, r.a, r.b, false) }
+    }
+}

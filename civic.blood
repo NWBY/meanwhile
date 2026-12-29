@@ -178,7 +178,7 @@ pub fn Society.independent(c: Society, id: u64) -> bool { c.nations[id].ruler ==
 
 pub fn Society.free_army(c: Society, id: u64) -> bool {
     let o = c.power.states[id]
-    c.independent(id) && c.nations[id].invader == STATES && c.nations[id].truce <= c.month &&
+    (c.roots.is_empty() || c.nations[id].population > 0) && c.independent(id) && c.nations[id].invader == STATES && c.nations[id].truce <= c.month &&
         o.order != .Campaign && o.mood != .CivilWar
 }
 
@@ -221,7 +221,7 @@ priv fn grievances(c: Society, id: u64) -> (u64, i64) {
     let n = std.num.max(1, t.people)
     let food = std.num.max(100 - g.ration, (t.price - 110) / 2)
     let war = if g.invader < STATES || o.order == .Campaign { 22i64 + o.budget } else { 0i64 }
-    let occupation = if g.ruler != id { 36i64 } else { 0i64 }
+    let occupation = if g.ruler == id { 0i64 } else if !c.roots.is_empty() && c.roots[id].union { 6i64 } else { 36i64 }
     let issues = [food, 100 - (t.jobs + t.payroll) * 100 / n, 100 - t.housing * 100 / n,
         o.corruption / 2, war, o.lobby / 3 + o.markup / 2, occupation, o.blackout, o.stoppage]
     let issue = 0u64

@@ -118,7 +118,7 @@ priv fn load_volume(path: str, j: Journal, places: Vec<Place>, month: u64) -> Op
     let snap = unpack_edition(raw.view_of()) ?? return .None
     let early = ancient(snap.civil)
     if (j.version == ORIGINS) != !snap.civil.cultures.is_empty() { return .None }
-    if j.version == ORIGINS && (snap.civil.schools.len() != STATES * FIELDS || snap.civil.leads.len() != FIELDS || snap.civil.people.len() != STATES || snap.civil.cultures.len() != STATES || snap.civil.first_settled.len() != places.len()) { return .None }
+    if j.version == ORIGINS && (snap.civil.roots.len() != STATES || snap.civil.schools.len() != STATES * FIELDS || snap.civil.leads.len() != FIELDS || snap.civil.people.len() != STATES || snap.civil.cultures.len() != STATES || snap.civil.first_settled.len() != places.len()) { return .None }
     if snap.digest != prefix_hash(j, month) || snap.civil.month != month || snap.civil.seed != j.seed ||
         snap.civil.towns.len() != places.len() || snap.civil.nations.len() != STATES ||
         snap.civil.power.states.len() != (if early { 0 } else { STATES }) ||

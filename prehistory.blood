@@ -108,6 +108,7 @@ priv fn early_step(mut c: Society, places: Vec<Place>) {
         if c.ruins > 0 && (c.month + id * 7) % 29 == 0 { settle_region(mut c, places, id) }
         early_conflict(mut c, id)
     }
+    exchange_culture(mut c, span)
     c.sovereigns = 0
     for id in 0..STATES {
         if c.nations[id].population > 0 && c.nations[id].ruler == id { c.sovereigns += 1 }

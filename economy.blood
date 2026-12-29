@@ -342,6 +342,11 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     if !c.power.states.is_empty() {
         for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }
         power_month(mut c)
+        realm_year(mut c, places)
+        if !c.roots.is_empty() {
+            c.sovereigns = 0
+            for id in 0..STATES { if c.independent(id) && c.nations[id].population > 0 { c.sovereigns += 1 } }
+        }
         record_history(mut c, first)
     }
 }

@@ -14,6 +14,10 @@ pub fn story_tag(kind: News) -> str {
         .Lode => "RESOURCES"
         .Exhaustion => "RESOURCES"
         .Pioneer => "DISCOVERIES"
+        .Union => "POLITICS"
+        .Colony => "POLITICS"
+        .Schism => "CULTURE"
+        .Claim => "BORDERS"
         .Guild | .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
@@ -36,6 +40,10 @@ pub fn headline(w: World, h: Story) -> str {
         .Lode => "${mineral(h.other)} discovered in $place"
         .Exhaustion => "${mineral(h.other)} runs out in $place"
         .Pioneer => "${technique(h.other, h.amount.to_u64())} in $place"
+        .Union => "${w.civil.country(h.at)} joins ${w.civil.country(h.other)}"
+        .Colony => "${w.civil.country(h.other)} colonises ${w.civil.country(h.at)}"
+        .Schism => "A new faith emerges in $place"
+        .Claim => "Disputed border in ${w.civil.country(h.at)}"
         .Guild => "${company_name(h.other)} opens in $place"
         .Industry => "$place mechanises production"
         .Discovery => "${breakthrough(h.amount.to_u64())} in $place"
@@ -77,6 +85,10 @@ priv fn byline(w: World, h: Story) -> str {
         .Lode => "Surveyors estimate $amount lots in the deposit"
         .Exhaustion => "The last of $amount lots has been mined"
         .Pioneer => "Local researchers advance ${discipline(h.other)}"
+        .Union => "Trading partners agree to a political union"
+        .Colony => "A fleet establishes an overseas dependency"
+        .Schism => "Followers of the ${faith_name(h.other)} tradition gather"
+        .Claim => "${w.civil.country(h.other)} lays claim to the district"
         .Guild => "Local merchants establish a trading house"
         .Industry => if h.amount == 1 { "Water-powered mills drive workshops" } else { "Steam engines power the first factories" }
         .Discovery => "The ${age_name(h.amount.to_u64())} begins here"
@@ -105,7 +117,7 @@ priv fn byline(w: World, h: Story) -> str {
         .Conflict => "Grain trade with ${w.civil.country(h.other)} stops"
         .Ceasefire => "Trade can resume with ${w.civil.country(h.other)}"
         .Annexation => if coarse_at(w.civil, h.when_month) { "The stronger neighbour seized control" } else { "Unrest reached $amount%" }
-        .Freedom => "Unrest recedes after occupation"
+        .Freedom => "Local government resumes control"
         .Election => if h.amount == 0 { "Exporters win a majority" } else { "Voters respond to food shortages" }
     }
 }
@@ -129,6 +141,7 @@ pub fn front_page(c: Society) -> u64 {
             .Famine | .Epidemic => 14i64
             .Lode | .Exhaustion => 14i64
             .Pioneer => 15i64
+            .Union | .Colony | .Schism | .Claim => 17i64
             .Guild => 16i64
             .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
@@ -156,14 +169,14 @@ priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64
     while i > start {
         i -= 1
         let story = w.civil.news[i]
-        if power && !(story.topic is .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election) { continue }
+        if power && !(story.topic is .Union | .Claim | .Colony | .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election) { continue }
         if firm is .Some(key) {
             if story.topic == .Power && story.event.business() && (story.other / SECTORS == key / SECTORS || (story.event == .Acquired && story.amount.to_u64() / SECTORS == key / SECTORS)) { items.push(i) }
             continue
         }
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
-            let regional = story.at == country && story.topic is .Pioneer | .Lode | .Exhaustion | .Famine | .Epidemic | .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
+            let regional = story.at == country && story.topic is .Union | .Colony | .Schism | .Claim | .Pioneer | .Lode | .Exhaustion | .Famine | .Epidemic | .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             let relevant = if story.topic == .Power {
                 w.places[story.at].country == country || (story.event.foreign() && story.other == country) ||
                     (story.event is .Expansion | .Withdrawal && w.places[story.amount.to_u64()].country == country)

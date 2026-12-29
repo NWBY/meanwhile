@@ -1,6 +1,12 @@
 namespace meanwhile
 pub fn Society.restore(mut c: Society, id: u64) {
     let owner = c.nations[id].ruler
+    if !c.roots.is_empty() {
+        c.roots[id].union = false
+        c.roots[id].colony = false
+        c.roots[id].bond = 0
+        c.roots[id].revolts += 1
+    }
     c.nations[id].ruler = id
     c.nations[id].truce = c.month + 120
     c.sovereigns += 1
@@ -79,7 +85,8 @@ priv fn resolve_campaign(mut c: Society, id: u64) {
     let overlord = for k in 0..STATES {
         if k != id && c.nations[k].ruler == id { break true }
     } else { false }
-    if c.independent(enemy) && !overlord && offence > resistance && c.power.states[enemy].mood != .CivilWar {
+    if (c.roots.is_empty() || c.nations[id].population > 0) && c.independent(enemy) && !overlord && offence > resistance && c.power.states[enemy].mood != .CivilWar {
+        if !c.roots.is_empty() { c.roots[id].bond = 40; c.roots[id].claim = STATES }
         c.nations[id].ruler = enemy
         c.sovereigns -= 1
         c.power.states[id].dissent = 30
@@ -125,6 +132,10 @@ priv fn relations(mut c: Society, i: u64) {
         let posing = (x.target == b && x.order != .Home) || (y.target == a && y.order != .Home)
         let shock = if hostile { 15i64 } else if posing || r.embargo > c.month { 7i64 }
             else if x.corruption + y.corruption >= 100 { 3i64 } else { 0i64 }
+        if !c.roots.is_empty() {
+            if c.roots[a].claim == b || c.roots[b].claim == a { shock += 4 }
+            else if !hostile && r.embargo <= c.month && affinity(c, a, b) > 0 { shock -= 1 }
+        }
         r.revise(if diplomat { 2 } else { 0 }, shock)
         let die = jitter(i.to_i64() + 2304, c.month.to_i64())
         let from = if x.bold() + jitter(i.to_i64(), c.month.to_i64()) % 55 > y.bold() + 27 { a } else { b }
@@ -186,6 +197,6 @@ pub fn power_month(mut c: Society) {
     }
     for id in 0..STATES {
         resolve_campaign(mut c, id)
-        if !c.independent(id) && c.nations[id].truce <= c.month && c.nations[id].unrest < 16 { c.restore(id) }
+        if c.roots.is_empty() && !c.independent(id) && c.nations[id].truce <= c.month && c.nations[id].unrest < 16 { c.restore(id) }
     }
 }

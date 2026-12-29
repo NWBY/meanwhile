@@ -57,3 +57,14 @@ test "cross-discipline requirements and maritime specialisation" {
         for n in 1..19u64 { assert !technique(f, n).is_empty() }
     }
 }
+
+test "unions incorporate every district without chains and secession keeps a language" {
+    let c = opening(0, 0).replay(mission_sites(), 0)
+    integrate(mut c, 8, 16, true)
+    assert c.roots[8].colony && c.sovereigns == 15
+    integrate(mut c, 16, 0, false)
+    assert c.nations[8].ruler == 0 && c.roots[8].union && !c.roots[8].colony
+    c.restore(8)
+    assert c.independent(8) && c.roots[8].tongue == 8 && c.sovereigns == 15
+    assert c.balanced(mission_sites())
+}
