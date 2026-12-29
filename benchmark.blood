@@ -149,6 +149,21 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
         }
         timing(if zoomed { "Hurricane at 18x" } else { "Hurricane tracker" }, mut follow)
     }
+    // A vertical drag changes latitude and rebuilds the inverse projection.
+    // Time both the lookup and the full detailed frame at maximum zoom.
+    s.panel = 0
+    s.selected = s.world.home
+    s.orbit.focus(s.world.places[s.selected])
+    s.orbit.zoom = 18.0
+    let drag: Vec<u64> = []
+    for i in 0..130u64 {
+        let t = std.sys.Clock.now()
+        let step = if i % 60 < 30 { 0.001f64 } else { -0.001f64 }
+        s.orbit.pan(step, step)
+        paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
+        if i >= 10 { drag.push((std.sys.Clock.now() - t) / 1000) }
+    }
+    timing("Coastal drag at 18x", mut drag)
     s.orbit = Orbit {}
     s.world.phase = 0.0
     s.selected = s.world.home

@@ -94,6 +94,7 @@ Use a separate absolute directory for a second world. For example, launch `MEANW
 ## Explore the world
 
 - Drag or use the arrow keys to turn the globe. Scroll or use **+** and **−** to zoom. **Orbit** returns to the rotating world view.
+- Look for [beaches, shallows and cloud edges at 18×](docs/zoom.png). On the [night side](docs/night.png), settlement lights respond to population and power cuts. The street patterns illustrate local activity. They do not represent individual buildings or roads in the simulation.
 - Switch to **Atlas** to see place names and flights. Click a marker to inspect a place, or click a label to move closer. Capitals appear first, followed by other cities at 1.65× and towns at 3.4×. Click land between markers to select a nearby settlement in that country.
 - Toggle **Borders** for a political map. Uppercase map labels name countries at their capitals. In **Atlas**, choose **Countries** to browse the directory, then **All places** to see every settlement in the selected country.
 - Search by the beginning of a country, city or town name. Try `Faran`, `Fenelton` or `Greyhaven`. **Explore** jumps to a place in another country.
@@ -378,6 +379,8 @@ build/meanwhile --preview-records build/records.png
 build/meanwhile --preview-demo build/agents.png
 build/meanwhile --preview-compact build/compact.png
 build/meanwhile --preview-hidden build/quiet.png
+build/meanwhile --preview-zoom build/zoom.png
+build/meanwhile --preview-night build/night.png
 build/meanwhile --preview-borders build/atlas.png
 build/meanwhile --preview-harbour build/greyhaven.png
 build/meanwhile --preview-chronicle build/chronicle.png
@@ -420,7 +423,7 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | Files | Responsibility |
 | --- | --- |
 | `world.blood`, `terrain.blood` | Spherical terrain, borders, place names and population |
-| `orbit.blood`, `traffic.blood` | Projection, lighting, picking, labels, flights and agent links |
+| `orbit.blood`, `relief.blood`, `traffic.blood` | Projection, terrain detail, lighting, picking, labels, flights and agent links |
 | `observatory.blood`, `latitude.blood` | World overview, population chart, navigation and agent activity |
 | `atlas.blood` | Globe input, directory and inspection panel |
 | `ages.blood`, `prehistory.blood`, `discoveries.blood` | Calendar changes, settlement, regional knowledge and its spread |

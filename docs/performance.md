@@ -2,6 +2,21 @@
 
 Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally signed release build. The tables show release runs on a shared machine. Repeated measurements below show how timings varied. Offscreen timing includes image upload, layout and presentation. Physical display refresh, input latency, intentional frame pacing and window resizing are outside the measurement.
 
+## Close-up globe
+
+On the M2 above, the release build passed `--verify-performance`. The new coastal drag follows Greyhaven at 18× in Atlas, changes both latitude and longitude every frame and reverses every 30 frames. This includes rebuilding the camera projection. The 18× hurricane test keeps its camera still and advances the storm. Each row covers 120 offscreen frames after warm-up.
+
+| Native view | Median | p95 | Slowest |
+| --- | ---: | ---: | ---: |
+| Orbit with simulation | 8.71 ms | 9.30 ms | 9.82 ms |
+| Atlas pan at 4.2× with simulation | 11.59 ms | 14.05 ms | 24.18 ms |
+| Coastal drag at 18× | 12.73 ms | 14.04 ms | 15.23 ms |
+| Hurricane at 18× | 14.83 ms | 15.01 ms | 15.25 ms |
+
+The planet retains elevation alongside the atlas colour. A 256 × 256 field uses 256 KiB for local relief, slope and light patterns. Both come from the seed at world creation. A close-up samples four neighbouring atlas cells and uses the field to resolve the shoreline, cloud edges and street lighting. The projection only interpolates alternate columns when even a fine detail sample spans two screen pixels. Blood's task pool splits the visible rows across cores, then the main thread paints weather systems and labels.
+
+In a separate 808 × 644 renderer-only comparison at 18×, a horizontal pan went from 6.10 to 7.19 ms median. A pan that also changed latitude went from 11.15 to 9.11 ms. Stationary refresh went from 0.64 to 0.87 ms. These pairs cover 70 frames each on the same seeded coast and exclude native window work. The extra sampling costs CPU on stationary and longitude-only frames. Parallel projection reduces the cost of changes in tilt.
+
 ## Origins experiment
 
 ### Discoveries across 100 worlds

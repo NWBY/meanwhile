@@ -44,6 +44,8 @@ jobs:
           set -euo pipefail
           app=build/Meanwhile.app/Contents/MacOS/meanwhile
           "$app" --preview-press build/press.png
+          "$app" --preview-zoom build/zoom.png
+          "$app" --preview-night build/night.png
           "$app" --preview-create build/create.png
           "$app" --preview-origins build/origins.png
           "$app" --preview-origins-small build/meanwhile-small.png --theme Meanwhile
