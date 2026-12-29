@@ -42,7 +42,7 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.version != 3 || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.version != 3 || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -239,7 +239,7 @@ test "journal replays contributions at their original month and excludes future 
     past.survey(sites, 72)
     assert past.population == now.population && past.traded == now.traded
     assert past.news.len() == now.news.len() && past.balanced(sites)
-    let upgrade = Journal { through: 6, weather_from: 4 }
+    let upgrade = Journal { through: 6, weather_from: 4, power_from: 4 }
     let before = upgrade.replay(sites, 3)
     let legacy = Society.settle(sites)
     for _ in 0..3u64 { legacy.advance(sites) }

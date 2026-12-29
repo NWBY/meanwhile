@@ -1,7 +1,7 @@
 namespace meanwhile
 
 pub fn Incident.business(e: Incident) -> bool {
-    e is .Founded | .Expansion | .Bankrupt | .Takeover | .Lobby | .PriceRise | .Breakthrough
+    e is .Founded | .Withdrawal | .Expansion | .Bankrupt | .Takeover | .Lobby | .PriceRise | .Breakthrough
 }
 
 pub fn Incident.foreign(e: Incident) -> bool {
@@ -9,7 +9,7 @@ pub fn Incident.foreign(e: Incident) -> bool {
 }
 
 pub fn Incident.cabinet(e: Incident) -> bool {
-    e is .Ballot | .Victory | .Resign | .Death | .Heir | .Dictator | .Coup | .Revolt | .Scandal | .Emergency | .Arms
+    e is .Ballot | .Successor | .Victory | .Resign | .Death | .Heir | .Dictator | .Coup | .Revolt | .Scandal | .Emergency | .Arms
 }
 
 pub fn section(h: Story) -> str {
@@ -35,7 +35,7 @@ pub fn power_head(w: World, h: Story) -> str {
         .Revolt => "Revolution in $nation"
         .Coup => "Army seizes power in $nation"
         .Ballot => "${person(k)} wins another term"
-        .Victory => "${person(k)} takes office"
+        .Successor | .Victory => "${person(k)} takes office"
         .Resign => "${person(h.amount.to_u64())} resigns"
         .Death => "${person(k)} dies at ${h.amount}"
         .Heir => "${person(k)} inherits the throne"
@@ -51,6 +51,7 @@ pub fn power_head(w: World, h: Story) -> str {
         .Blockade => "$nation imposes a blockade"
         .Arms => "$nation raises military spending"
         .Founded => "${company_name(k)} opens"
+        .Withdrawal => "${company_name(k)} pulls out"
         .Expansion => "${company_name(k)} expands"
         .Bankrupt => "${company_name(k)} folds"
         .Takeover => "$nation nationalises a firm"
@@ -64,7 +65,7 @@ pub fn power_note(w: World, h: Story) -> str {
     let nation = country_name(w.places[h.at].country)
     let k = h.other
     match h.event {
-        .Protest => "${demand_name(k)} bring residents out"
+        .Protest => "Residents rally over ${std.text.ascii_lower_str(demand_name(k))}"
         .March => "From ${w.place_name(k)} over ${std.text.ascii_lower_str(demand_name(h.amount.to_u64()))}"
         .Walkout => "Factories slow over ${std.text.ascii_lower_str(demand_name(k))}"
         .Riot => "Approval falls to ${h.amount}%"
@@ -73,7 +74,7 @@ pub fn power_note(w: World, h: Story) -> str {
         .CivilWar => "Fighting disrupts farms and employers"
         .Coup | .Revolt => "${person(k)} takes power"
         .Ballot => "$nation   ·   ${h.amount}% approval"
-        .Victory => "$nation   ·   Replaces ${person(h.amount.to_u64())}"
+        .Successor | .Victory => "$nation   ·   Replaces ${person(h.amount.to_u64())}"
         .Resign => "${person(k)} takes over in $nation"
         .Death => "End of an era in $nation"
         .Heir => "$nation   ·   House of ${family(k)}"
@@ -89,6 +90,7 @@ pub fn power_note(w: World, h: Story) -> str {
         .Blockade => "Grain route to ${country_name(k)} closed"
         .Arms => "Defence rises to ${h.amount}% of the budget"
         .Founded => "Headquartered in ${w.place_name(h.at)}"
+        .Withdrawal => "Losses close the ${w.place_name(h.at)} branch"
         .Expansion => "New branch in ${w.place_name(h.at)}"
         .Bankrupt => "${grouped(h.amount.to_u64())} jobs lost"
         .Takeover => "${company_name(k)} enters state hands"

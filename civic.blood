@@ -7,11 +7,11 @@ pub enum Incident {
     Protest, March, Walkout, Riot, Settlement, Emergency, CivilWar, Revolt, Coup,
     Ballot, Victory, Resign, Death, Heir, Dictator, Scandal, Spy,
     PactEnds, Alliance, Sanctions, Parade, Exercise, Mobilise, Blockade, Arms,
-    Founded, Expansion, Bankrupt, Takeover, Lobby, PriceRise, Breakthrough
+    Founded, Expansion, Bankrupt, Takeover, Lobby, PriceRise, Breakthrough, Withdrawal, Successor
 }
 
 pub fn Society.report(mut c: Society, at: u64, event: Incident, other: u64, amount: i64) {
-    let minor = event is .Ballot | .Settlement | .Parade | .Lobby | .March | .Expansion | .Arms
+    let minor = event is .Ballot | .Settlement | .Parade | .Lobby | .March | .Expansion | .Withdrawal | .Arms
     c.news.push(Story { topic: .Power, when_month: c.month, at, event, other, amount, featured: !minor })
 }
 
@@ -51,6 +51,8 @@ pub struct Office {
     lobby: i64 = 0
     markup: i64 = 0
     yield_change: i64 = 0
+    trade: i64 = 0
+    medicine: i64 = 0
     port_bonus: i64 = 0
     pressure: i64 = 0
 }
@@ -300,7 +302,7 @@ priv fn succession(mut c: Society, id: u64) {
     let age = o.years(c.month)
     if age >= 92 || (age > 61 && jitter(o.leader.to_i64(), c.month.to_i64()) < (age.to_i64() - 61) / 4) {
         c.report(id, .Death, o.leader, age.to_i64())
-        c.new_leader(id, if monarch { .Heir } else { .Victory })
+        c.new_leader(id, if monarch { .Heir } else { .Successor })
     } else if !monarch && !o.despot && o.mood != .CivilWar {
         if o.approval < 21 && o.bold() < 40 && o.since + 8 < c.month {
             c.new_leader(id, .Resign)
@@ -309,7 +311,7 @@ priv fn succession(mut c: Society, id: u64) {
             if vote < 50 {
                 if o.agenda() == 4 && o.bold() > 65 && o.readiness >= 55 {
                     c.power.states[id].despot = true
-                    c.power.states[id].corruption += 12
+                    c.power.states[id].corruption = std.num.min(100, o.corruption + 12)
                     c.report(id, .Dictator, o.leader, o.approval)
                 } else { c.new_leader(id, .Victory) }
             } else {
@@ -355,5 +357,38 @@ pub fn incident_index(kind: Incident) -> u64 {
         .Lobby => 29
         .PriceRise => 30
         .Breakthrough => 31
+        .Withdrawal => 32
+        .Successor => 33
     }
+}
+
+// Periodic checks for headless runs. Check both ledgers independently so
+// the census cannot hide a dangling job after a branch has closed.
+pub fn Affairs.consistent(a: Affairs, towns: Vec<Community>) -> bool {
+    if a.states.len() != STATES || a.firms.len() != CHARTERS { return false }
+    let pairs = Vec.filled<bool>(STATES * STATES, false)
+    for link in a.links {
+        if link.a >= STATES || link.b >= STATES || link.a == link.b { return false }
+        if link.trust < -100 || link.trust > 100 || (link.alliance && !link.pact) { return false }
+        let key = std.num.min(link.a, link.b) * STATES + std.num.max(link.a, link.b)
+        if pairs[key] { return false }
+        pairs[key] = true
+    }
+    let branches = Vec.filled<i64>(CHARTERS, 0)
+    let jobs = Vec.filled<i64>(CHARTERS, 0)
+    let payroll = Vec.filled<i64>(towns.len(), 0)
+    for site in a.sites {
+        if site.firm >= CHARTERS || site.place >= towns.len() || site.jobs < 0 { return false }
+        if !a.firms[site.firm].active { return false }
+        branches[site.firm] += 1
+        jobs[site.firm] += site.jobs
+        payroll[site.place] += site.jobs
+    }
+    for slot in 0..CHARTERS {
+        let f = a.firms[slot]
+        if f.active && (branches[slot] == 0 || branches[slot] != f.markets) { return false }
+        if jobs[slot] != f.workers { return false }
+    }
+    for id in 0..towns.len() { if payroll[id] != towns[id].payroll { return false } }
+    true
 }

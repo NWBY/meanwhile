@@ -193,5 +193,6 @@ pub fn Society.balanced(c: Society, places: Vec<Place>) -> bool {
         if c.nations[g.ruler].ruler != g.ruler { return false }
         trade += g.imports - g.exports
     }
+    if !c.power.states.is_empty() && !c.power.consistent(c.towns) { return false }
     total == c.population && initial + c.births - c.deaths == total && urban == c.cities && lost == c.ruins && trade == 0
 }

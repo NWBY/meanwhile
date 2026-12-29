@@ -1,0 +1,144 @@
+namespace meanwhile
+
+priv fn two_countries() -> Society {
+    let c = Society {}
+    for id in 0..2u64 {
+        c.nations.push(Government { destination: id, ruler: id, neighbour: 1 - id,
+            policy: 0, population: 100000, grain: if id == 0 { 500000 } else { 0 } })
+        c.power.states.push(Office { leader: 107 + id, age: 44, since: 0,
+            election: 48, city: id, port: id, troops: 5000 })
+        c.towns.push(Community { people: 100000, housing: 115000, jobs: 90000,
+            farmland: 80000, high: 100000, last_mark: 100000, city: true })
+    }
+    c.power.links.push(Accord { a: 0, b: 1, trust: 24 })
+    move c
+}
+
+test "trade strengthens only its own route and inactivity dissolves a pact" {
+    let c = two_countries()
+    let other = Accord { a: 2, b: 1, trust: 0 }
+    for step in 0..18u64 {
+        c.month = step * 3
+        c.power.links[0].shipments = 3
+        c.power.links[0].revise(0, 0)
+        other.revise(0, 0)
+    }
+    assert c.power.links[0].trust > 36 && other.trust == 0
+    c.power.links[0].pact = true
+    for _ in 0..48u64 { c.power.links[0].revise(0, 0) }
+    assert c.power.links[0].trust == 0
+    c.power.links[0].revise(0, 33)
+    c.month = 60
+    relations(mut c, 0)
+    assert !c.power.links[0].pact && c.power.links[0].trust < 0
+}
+
+test "a blockade stops food trade and even a former ally can invade" {
+    let c = two_countries()
+    c.power.links[0].trust = 100
+    c.power.links[0].pact = true
+    c.power.links[0].alliance = true
+    c.power.states[0].order = .Blockade
+    c.power.states[0].target = 1
+    c.power.states[0].until = 4
+    c.power.states[0].despot = true
+    c.month = 3
+    markets(mut c)
+    assert c.traded == 0 && c.nations[1].unrest >= 26
+    attempt_campaign(mut c, 0, 1, 0)
+    assert c.nations[1].invader == 0 && c.power.links[0].trust < 0
+    assert !c.power.links[0].pact && !c.power.links[0].alliance
+    assert c.news[c.news.len() - 1].topic == .Conflict
+}
+
+test "a mobilised neighbouring army respects a truce and an embargo has an expiry" {
+    let c = two_countries()
+    c.nations[1].truce = 12
+    c.nations[1].unrest = 90
+    c.power.states[0].despot = true
+    deploy(mut c, 0, 1, .Mobilise, 4)
+    c.month = 3
+    attempt_campaign(mut c, 0, 1, 0)
+    assert c.nations[1].invader == STATES
+    c.power.links[0].embargo = 4
+    markets(mut c)
+    assert c.traded == 0
+    c.month = 4
+    markets(mut c)
+    assert c.traded > 0 && c.nations[1].imports == c.nations[0].exports
+}
+
+test "civil resistance escalates under a hardliner and ends when the government falls" {
+    let c = two_countries()
+    let key = 10u64
+    loop {
+        c.power.states[0].leader = key
+        if c.power.states[0].agenda() == 4 && c.power.states[0].bold() > 70 { break }
+        key += 1
+    }
+    c.nations[0].unrest = 97
+    c.nations[0].ration = 40
+    c.power.states[0].readiness = 86
+    for step in 1..=13u64 {
+        c.month = step
+        civic_month(mut c, 0)
+        if step == 1 { assert c.power.states[0].mood == .Protest }
+        if step == 3 { assert c.power.states[0].mood == .March }
+        if step == 5 { assert c.power.states[0].mood == .Riot }
+        if step == 9 { assert c.power.states[0].mood == .CivilWar }
+    }
+    assert c.power.states[0].leader != key && c.power.states[0].mood == .Quiet
+    assert c.news[c.news.len() - 1].event == .Coup
+    assert c.nations[0].unrest < 50
+}
+
+test "a monarch's successor keeps a family name and earlier stories keep their subject" {
+    let c = two_countries()
+    c.nations[0].policy = 2
+    c.power.states[0].age = 92
+    c.month = 1
+    let old = c.power.states[0].leader
+    succession(mut c, 0)
+    let heir = c.power.states[0].leader
+    assert c.news[0].event == .Death && c.news[0].other == old
+    assert c.news[1].event == .Heir && c.news[1].other == heir
+    assert old != heir && family(heir) == family(old)
+    c.month += 1
+    c.new_leader(0, .Revolt)
+    assert c.news[1].other == heir && c.power.states[0].leader != heir
+}
+
+test "withdrawing a loss-making branch releases only its jobs and preserves base employment" {
+    let c = two_countries()
+    let places: Vec<Place> = [Place { pos: point_at(0), cell: 0, country: 0, people: 100000, coastal: true },
+        Place { pos: point_at(1), cell: 1, country: 1, people: 100000, coastal: true }]
+    c.power.firms.push(Firm { key: 1, hq: 0, born: 0, sector: 1, markets: 2 })
+    c.power.sites.push(Branch { place: 0, firm: 0 })
+    c.power.sites.push(Branch { place: 1, firm: 0 })
+    staff(mut c, places)
+    assert c.power.firms[0].workers == 6500 && c.towns[1].payroll == 1900
+    c.nations[1].ration = 30
+    for quarter in 1..=3u64 {
+        c.month = quarter * 3
+        review_branches(mut c, places)
+    }
+    assert c.power.firms[0].markets == 1 && c.towns[1].payroll == 0
+    assert c.towns[0].payroll == 4600 && c.towns[1].jobs == 90000
+    liquidation(mut c, 0)
+    assert c.power.sites.is_empty() && c.towns[0].payroll == 0 && c.towns[0].jobs == 90000
+    assert c.news[0].event == .Withdrawal && c.news[1].event == .Bankrupt
+}
+
+test "Power history appends new stories once and follows a firm after it changes sector" {
+    let w = World { tiles: [] }
+    w.places.push(Place { pos: point_at(0), cell: 0, people: 1000, country: 0, coastal: true })
+    w.civil.report(0, .Founded, 11, 0)
+    let past = news_since(w, true, 0, true, .Some(11), 0)
+    w.civil.report(0, .Breakthrough, 16, 11)
+    w.civil.report(0, .Founded, 21, 0)
+    let added = news_since(w, true, 0, true, .Some(16), 1)
+    added.append_move(move past)
+    assert added.len() == 2 && added[0] == 1 && added[1] == 0
+    let all = news_since(w, true, 0, true, .Some(16), 0)
+    assert all.len() == added.len() && all[0] == added[0] && all[1] == added[1]
+}

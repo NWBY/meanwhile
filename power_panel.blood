@@ -68,6 +68,7 @@ priv fn inspect_power(mut s: Desk, page: u64, index: u64, centre: bool) {
     let id = index % STATES
     let slot = home_firm(w.civil, id, if page == COMPANIES { index } else { s.company })
     s.company = slot
+    s.neighbours_at = 0
     s.panel = page
     s.selected = if page == COMPANIES && slot < CHARTERS { w.civil.power.firms[slot].hq } else { id }
     s.hidden = false
@@ -145,17 +146,22 @@ priv fn nation_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) 
         detail(mut v, "budget", "Military", "${grouped(o.troops.to_u64())} troops   ·   ${o.budget}% budget")
     }
     line(mut v, "div")
-    v.row("trust-head", ui.Box { align: .Center }) { mut v =>
-        v.text("title", "NEIGHBOURS", micro)
+    let count = 0u64
+    for r in c.power.links { if r.a == id || r.b == id { count += 1 } }
+    let offset = if s.neighbours_at < count { s.neighbours_at } else { 0u64 }
+    v.row("trust-head", ui.Box { align: .Center, style: v.style(hover_surface()) }) { mut v =>
+        let title = if count > 2 { "NEIGHBOURS   ${offset / 2 + 1}/${(count + 1) / 2}   ›" } else { "NEIGHBOURS" }
+        v.text("title", title, micro)
         v.space()
         v.text("score", "TRUST", micro)
     }
+    if count > 2 { v.on_click(.Peers(if offset + 2 >= count { 0 } else { offset + 2 })) }
     let shown = 0u64
     for r in c.power.links {
         if r.a != id && r.b != id { continue }
-        peer_row(mut v, r, id, c.month)
+        if shown >= offset { peer_row(mut v, r, id, c.month) }
         shown += 1
-        if shown == 2 { break }
+        if shown == offset + 2 { break }
     }
 }
 

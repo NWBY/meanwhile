@@ -233,6 +233,7 @@ priv fn census(mut c: Society, places: Vec<Place>) {
         let n = c.towns[i].people
         let old = c.towns[i].change
         let loss = (100 - c.towns[i].meal) * 6
+        if !c.power.states.is_empty() { loss -= c.power.states[j].medicine }
         let born = if c.towns[i].housing > n { (n * (86 + c.towns[i].happiness) + 50000) / 100000 } else { n * 66 / 100000 }
         let died = std.num.min(n, (n * (92 + loss) + 50000) / 100000)
         let people = n + born - died
@@ -301,7 +302,10 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     resettle(mut c, places)
     census(mut c, places)
     council(mut c)
-    if !c.power.states.is_empty() { power_month(mut c) }
+    if !c.power.states.is_empty() {
+        for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }
+        power_month(mut c)
+    }
 }
 
 pub fn Government.icebound(g: Government) -> bool { g.ports > 0 && g.frozen >= g.ports }

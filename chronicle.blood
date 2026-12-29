@@ -103,31 +103,33 @@ pub fn front_page(c: Society) -> u64 {
 }
 
 pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
+    news_since(w, local, id, false, .None, 0)
+}
+
+// While a reader stays on the same edition, filter only newly appended
+// stories. Seeking to a different month always rebuilds the selection.
+priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64>, start: u64) -> Vec<u64> {
     let items: Vec<u64> = []
     let i = w.civil.news.len()
     let country = w.places[id].country
-    while i > 0 {
+    while i > start {
         i -= 1
         let story = w.civil.news[i]
+        if power && !(story.topic is .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election) { continue }
+        if firm is .Some(key) {
+            if story.topic == .Power && story.event.business() && story.other / 10 == key / 10 { items.push(i) }
+            continue
+        }
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
             let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             let relevant = if story.topic == .Power {
                 w.places[story.at].country == country || (story.event.foreign() && story.other == country) ||
-                    (story.event == .Expansion && w.places[story.amount.to_u64()].country == country)
+                    (story.event is .Expansion | .Withdrawal && w.places[story.amount.to_u64()].country == country)
             } else { story.other == country && story.topic is .Treaty | .Conflict | .Ceasefire | .Annexation | .Freedom }
             if !direct && !regional && !relevant && story.topic != .Census { continue }
         } else if !story.featured || story.topic is .Growth | .Decline { continue }
         items.push(i)
-    }
-    move items
-}
-
-pub fn political_clips(w: World, selected: u64) -> Vec<u64> {
-    let items: Vec<u64> = []
-    for ix in clippings(w, true, selected) {
-        let story = w.civil.news[ix]
-        if story.topic is .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election { items.push(ix) }
     }
     move items
 }
@@ -144,11 +146,12 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     let text = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, -0.25))
     let muted = v.style(lettering(MIST, 13.0, 0.0))
     let row = v.style(hover_surface())
-    page_title(mut v, "Chronicle")
+    if s.firm_history is .Some(key) { page_title(mut v, company_name(key)) }
+    else { page_title(mut v, "Chronicle") }
     v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         control(mut v, "all", "World", .Panel(1), s.panel == 1)
         control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2 && !s.power_history)
-        if !w.civil.power.states.is_empty() { control(mut v, "power", "Power", .PowerHistory, s.power_history) }
+        if !w.civil.power.states.is_empty() { control(mut v, "power", "Power", .PowerHistory, s.power_history && s.firm_history.is_none()) }
     }
     let month = s.scrub ?? w.civil.month
     let date = calendar(month)
@@ -158,6 +161,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     let limit = std.num.max(1u64, ((height - 286.0) / 95.0).to_u64())
     let start = if s.page_at < items.len() { s.page_at } else { 0u64 }
     let end = std.num.min(items.len(), start + limit)
+    if items.is_empty() { v.text("no-records", "No matching stories at this date.", muted) }
     for i in start..end {
         let event = w.civil.news[items[i]]
         v.col_ix(items[i], ui.Box { style: row, h: .Fixed(82.0), gap: 6.0, justify: .Center }) { mut v =>

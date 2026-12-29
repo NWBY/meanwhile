@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Cities, Towns, Hide, Escape, PowerHistory, Inspect { page: u64, slot: u64 },
+    Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
@@ -13,6 +13,8 @@ priv struct Desk {
     panel: u64 = WORLD
     company: u64 = CHARTERS
     power_history: bool = false
+    firm_history: Option<u64> = .None
+    neighbours_at: u64 = 0
     hidden: bool = false
     hidden_since: u64 = 0
     sovereigns_only: bool = false
@@ -73,6 +75,7 @@ priv fn show_page(mut s: Desk, page: u64) {
     if s.panel != page { s.scrub = .None }
     s.panel = page
     s.power_history = false
+    s.firm_history = .None
     if page != 0 { s.find("") }
     s.page_at = 0
     s.clips.clear()
@@ -235,10 +238,20 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             if s.panel != page { show_page(mut s, page) }
             inspect_power(mut s, page, slot, true)
         }
+        .Peers(start) => s.neighbours_at = start
         .PowerHistory => {
-            show_page(mut s, 2)
+            let filter: Option<u64> = .None
+            if s.panel == COMPANIES && !s.world.civil.power.states.is_empty() {
+                let id = s.world.places[s.selected].country
+                let slot = home_firm(s.world.civil, id, s.company)
+                if slot < CHARTERS { filter = .Some(s.world.civil.power.firms[slot].key) }
+            }
+            s.scrub = .None
+            s.panel = 2
+            s.page_at = 0
             s.power_history = true
-            s.clips = political_clips(s.world, s.selected)
+            s.firm_history = filter
+            s.clips = news_since(s.world, true, s.selected, true, filter, 0)
         }
         .Panel(page) => {
             s.harbour = false
@@ -503,6 +516,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         s.history_error = report.failed
         s.save_error = s.save_error || report.chart_error
         s.live_month = report.live_month
+        let previous = report.previous
         s.world.civil.adopt(move report)
         s.lead = front_page(s.world.civil)
         if s.panel == 0 && (s.listing == "Cities" || s.listing == "Towns" || s.sovereigns_only) {
@@ -519,7 +533,9 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             if offset < s.results.len() { s.offset = offset }
         }
         if s.panel == 1 || s.panel == 2 {
-            s.clips = if s.power_history { political_clips(s.world, s.selected) } else { clippings(s.world, s.panel == 2, s.selected) }
+            let incoming = news_since(s.world, s.panel == 2, s.selected, s.power_history, s.firm_history, previous)
+            if previous > 0 { incoming.append_move(std.mem.replace(mut s.clips, [])) }
+            s.clips = move incoming
             if s.page_at >= s.clips.len() { s.page_at = 0 }
         }
         if s.tour && !s.reviewing && !s.paused {
@@ -873,7 +889,8 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     assert s.company == slot && s.selected == s.world.civil.power.firms[slot].hq
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("power-head").child("history") }, draw, on)
-    assert s.power_history && s.panel == 2 && !s.clips.is_empty()
+    assert s.power_history && s.panel == 2 && !s.clips.is_empty() && s.firm_history.is_some()
+    assert s.world.civil.news[s.clips[0]].event == .Founded
 }
 
 test "compact observatory keeps navigation, six voyages and connection review in bounds" {

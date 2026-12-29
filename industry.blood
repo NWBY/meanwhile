@@ -26,6 +26,7 @@ pub struct Branch {
     place: u64
     firm: u64
     jobs: i64 = 0
+    debt: u64 = 0
 }
 
 // A name can be reconstructed decades after the company folded.
@@ -173,7 +174,7 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let hq = f.hq
     let cycle = jitter(key.to_i64(), (c.month / 9).to_i64()) % 21 - 9
     let scale = std.num.min(15, f.workers / 12000)
-    let trade = if g.exports + g.imports > 0 { 4i64 } else { 0i64 }
+    let trade = if o.trade > 0 { 4i64 } else { 0i64 }
     let distress = if blocked { 11i64 } else { 0i64 }
     let shortfall = (100 - g.ration) / 5
     let loss = c.towns[hq].disruption / 4 + hardship + distress + shortfall
@@ -200,7 +201,11 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
         c.report(hq, .PriceRise, key, pressure)
     }
     if f.sector <= 1 { c.power.states[id].markup = f.price }
-    if f.sector == 1 { c.power.states[id].port_bonus = std.num.min(12, f.ports * 2) }
+    if f.sector == 0 && !blocked { c.power.states[id].yield_change += std.num.min(5, f.markets) }
+    if f.sector == 1 { c.power.states[id].port_bonus += std.num.min(12, f.ports * 2) }
+    if f.sector == 3 || f.sector == 6 { c.power.states[id].port_bonus += 3 }
+    if f.sector == 5 { c.power.states[id].medicine = 4 }
+    if f.sector >= 7 && f.profit > 0 && c.month % 4 == 0 { c.nations[id].science += 1 }
     if f.influence >= 47 && !f.state_owned && (slot + c.month) % 24 == 0 {
         c.power.states[id].lobby = f.influence
         c.power.states[id].corruption = std.num.min(100, scandal + 9)
@@ -224,12 +229,46 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     if (c.month + slot) % 16 == 0 { expand_firm(mut c, slot) }
 }
 
+// Review foreign sites each quarter. A branch can weather two weak
+// quarters. A third releases the site and its workers to local competitors.
+priv fn review_branches(mut c: Society, places: Vec<Place>) {
+    if c.month % 3 != 0 { return }
+    let n = c.power.sites.len()
+    while n > 0 {
+        n -= 1
+        let branch = c.power.sites[n]
+        let slot = branch.firm
+        let firm = c.power.firms[slot]
+        let city = branch.place
+        if city == firm.hq { continue }
+        let district = places[city].country
+        let host = c.nations[district]
+        let cycle = jitter((slot * SETTLEMENTS + city).to_i64(), (c.month / 6).to_i64())
+        let loss = host.invader < STATES || branch.jobs < 75 || host.ration < 80 ||
+            c.power.states[district].mood == .CivilWar || cycle < 122
+        let debt = if loss { branch.debt + 1 } else { 0u64 }
+        c.power.sites[n].debt = debt
+        if !loss { continue }
+        let key = firm.key
+        let hq = firm.hq
+        c.power.firms[slot].cash -= 4
+        if debt < 3 { continue }
+        c.towns[city].payroll -= branch.jobs
+        c.power.firms[slot].workers -= branch.jobs
+        c.power.firms[slot].markets -= 1
+        let _ = c.power.sites.swap_remove(n) ?? continue
+        c.report(city, .Withdrawal, key, hq.to_i64())
+    }
+}
+
 pub fn industry_month(mut c: Society, places: Vec<Place>) {
+    review_branches(mut c, places)
     for o in mut c.power.states {
         let labour = if o.mood == .CivilWar { 32i64 } else if o.mood == .Walkout { 17i64 }
             else if o.mood == .Riot { 9i64 } else { 0i64 }
         let grant = if o.relief > 0 { 14i64 } else if o.agenda() == 0 { 4i64 } else { 0i64 }
         o.yield_change = grant - labour - o.budget / 3
+        o.medicine = 0
         o.markup = 0
         o.port_bonus = 0
         o.lobby = std.num.max(0, o.lobby - 2)
