@@ -170,6 +170,12 @@ priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
     if oldest < STATES { detail(mut v, "age", "Sovereign since ${1842 + c.nations[oldest].free_since / 12}", c.country(oldest)) }
 }
 
+priv fn press_tab(mut v: ui.View<Action>, key: str, label: str, tab: u64, selected: u64) {
+    let style = v.style(ui.Style { pad: ui.Insets.xy(3.0, 6.0), radius: 5.0,
+        hover_bg: .Some(tint(0x193336)), ..typeset(if tab == selected { ICE } else { MIST }, 12.0, ui.FACE_MEDIUM, 0.0) })
+    v.button_styled(key, label, style, .Edition(tab))
+}
+
 priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let c = s.world.civil
     let mint = v.style(micro(ICE))
@@ -181,11 +187,11 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         link(mut v, "back", "Chronicle", .Panel(1), false)
     }
     v.row("tabs", ui.Box { gap: 5.0 }) { mut v =>
-        link(mut v, "brief", "Briefing", .Edition(0), s.section == 0)
-        link(mut v, "now", "News", .Edition(1), s.section == 1)
-        link(mut v, "feed", "Following", .Edition(2), s.section == 2)
-        link(mut v, "best", "Records", .Edition(3), s.section == 3)
-        link(mut v, "families", "Houses", .Edition(4), s.section == 4)
+        press_tab(mut v, "brief", "Briefing", 0, s.section)
+        press_tab(mut v, "now", "News", 1, s.section)
+        press_tab(mut v, "feed", "Following", 2, s.section)
+        press_tab(mut v, "best", "Records", 3, s.section)
+        press_tab(mut v, "families", "Houses", 4, s.section)
     }
     line(mut v, "top")
     if s.section == 3 { records_panel(s, mut v); return }

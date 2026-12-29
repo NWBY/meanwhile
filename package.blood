@@ -2,9 +2,33 @@ Package {
     name: "meanwhile"
     version: "0.1.0"
     entry: "meanwhile.main"
+    ffi: Ffi {
+        symbols: [
+            "NSStatusBar",
+            "NSApplication",
+            "NSString",
+            "sharedApplication",
+            "systemStatusBar",
+            "statusItemWithLength:",
+            "button",
+            "stringWithUTF8String:",
+            "setTitle:",
+            "setToolTip:",
+            "setTarget:",
+            "setAction:",
+            "removeStatusItem:",
+            "windows",
+            "count",
+            "objectAtIndex:",
+            "canBecomeMainWindow",
+            "isMiniaturized",
+            "isVisible"
+        ]
+    }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "image", source: .Blood }
+        Dep { name: "objc", source: .Blood, allow_ffi: true }
         Dep { name: "noise", source: .Blood }
     ]
     toolchain: "0.0.26"

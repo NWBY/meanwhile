@@ -255,6 +255,7 @@ priv fn map_tools(s: Desk, mut v: ui.View<Action>, width: f32) {
         divider(mut v, "layers")
         link(mut v, "borders", "Borders", .Borders, s.orbit.political)
         link(mut v, "tour", if s.tour { "End tour" } else { "Tour" }, .Tour, s.tour)
+        link(mut v, "eco", "Eco", .Energy, s.eco)
         link(mut v, "focus", "Hide UI", .Hide, false)
     }
 }

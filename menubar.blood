@@ -1,0 +1,83 @@
+namespace meanwhile
+
+// Called on the window thread only. AppKit owns the application and its
+// windows. The status item has one explicit retain until the window closes.
+priv extern service Cocoa {
+    @objc_class("NSStatusBar") fn bar_class() -> objc.ObjcClass
+    @objc_class("NSApplication") fn app_class() -> objc.ObjcClass
+    @objc_class("NSString") fn string_class() -> objc.ObjcClass
+    @objc("sharedApplication") fn app(cls: objc.ObjcClass) -> objc.Id<objc.AnyObj>
+    @objc("systemStatusBar") fn bar(cls: objc.ObjcClass) -> objc.Id<objc.AnyObj>
+    @objc("statusItemWithLength:") fn item(bar: objc.Id<objc.AnyObj>, length: f64) -> objc.Id<objc.AnyObj>
+    @objc("button") fn button(item: objc.Id<objc.AnyObj>) -> objc.Id<objc.AnyObj>
+    @objc("stringWithUTF8String:") fn string(cls: objc.ObjcClass, text: std.ffi.CStr) -> objc.Id<objc.NsString>
+    @objc("setTitle:") fn title(item: objc.Id<objc.AnyObj>, text: objc.Id<objc.NsString>)
+    @objc("setToolTip:") fn tip(item: objc.Id<objc.AnyObj>, text: objc.Id<objc.NsString>)
+    @objc("setTarget:") fn target(item: objc.Id<objc.AnyObj>, app: objc.Id<objc.AnyObj>)
+    @objc("setAction:") fn action(item: objc.Id<objc.AnyObj>, selector: objc.ObjcSel)
+    @objc("removeStatusItem:") fn remove(bar: objc.Id<objc.AnyObj>, item: objc.Id<objc.AnyObj>)
+    @objc("windows") fn windows(app: objc.Id<objc.AnyObj>) -> objc.Id<objc.AnyObj>
+    @objc("count") fn count(list: objc.Id<objc.AnyObj>) -> u64
+    @objc("objectAtIndex:") fn at(list: objc.Id<objc.AnyObj>, n: u64) -> objc.Id<objc.AnyObj>
+    @objc("canBecomeMainWindow") fn main(window: objc.Id<objc.AnyObj>) -> bool
+    @objc("isMiniaturized") fn minimised(window: objc.Id<objc.AnyObj>) -> bool
+    @objc("isVisible") fn visible(window: objc.Id<objc.AnyObj>) -> bool
+}
+
+priv fn install_status() -> objc.Retained<objc.AnyObj> needs { Cocoa, objc.Runtime, objc.AutoreleasePool, objc.ObjcArc, objc.TryRuntime } {
+        objc.with_autorelease_pool() {
+            let bar = Cocoa.bar(Cocoa.bar_class())
+            let item = Cocoa.item(bar, -1.0)
+            let button = Cocoa.button(item)
+            let name = Cocoa.string(Cocoa.string_class(), std.ffi.cstr_static("◉"))
+            let hint = Cocoa.string(Cocoa.string_class(), std.ffi.cstr_static("Show Meanwhile"))
+            Cocoa.title(button, name)
+            Cocoa.tip(button, hint)
+            let app = Cocoa.app(Cocoa.app_class())
+            let windows = Cocoa.windows(app)
+            let bound = false
+            for i in 0..Cocoa.count(windows) {
+                let window = Cocoa.at(windows, i)
+                if !bound && Cocoa.main(window) {
+                    Cocoa.target(button, window)
+                    Cocoa.action(button, objc.Runtime.sel_register(std.ffi.cstr_static("makeKeyAndOrderFront:")))
+                    bound = true
+                }
+                objc.end_autoreleased(move window)
+            }
+            objc.end_autoreleased(move windows)
+            objc.end_autoreleased(move app)
+            let held = objc.retain(item)
+            objc.end_autoreleased(move name)
+            objc.end_autoreleased(move hint)
+            objc.end_autoreleased(move button)
+            objc.end_autoreleased(move item)
+            objc.end_autoreleased(move bar)
+            move held
+        }
+}
+
+priv fn close_status(move item: objc.Retained<objc.AnyObj>) needs { Cocoa, objc.Runtime, objc.AutoreleasePool, objc.ObjcArc, objc.TryRuntime } {
+        objc.with_autorelease_pool() {
+            let bar = Cocoa.bar(Cocoa.bar_class())
+            objc.with_id(item) { x => Cocoa.remove(bar, x) }
+            objc.end_autoreleased(move bar)
+        }
+        objc.release(move item)
+}
+
+priv fn sleeping_window() -> bool needs { Cocoa, objc.Runtime, objc.AutoreleasePool, objc.ObjcArc, objc.TryRuntime } {
+        objc.with_autorelease_pool() {
+            let app = Cocoa.app(Cocoa.app_class())
+            let windows = Cocoa.windows(app)
+            let hidden = false
+            for i in 0..Cocoa.count(windows) {
+                let w = Cocoa.at(windows, i)
+                if Cocoa.main(w) && (Cocoa.minimised(w) || !Cocoa.visible(w)) { hidden = true }
+                objc.end_autoreleased(move w)
+            }
+            objc.end_autoreleased(move windows)
+            objc.end_autoreleased(move app)
+            hidden
+        }
+}

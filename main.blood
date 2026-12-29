@@ -28,7 +28,7 @@ pub fn main() -> u8 {
         if args.len() == 2 && (args[0] == "connect" || args[0] == "disconnect") {
             if Provider.parse(args[1]) is .Some(p) { return setup(p, args[0] == "connect") }
         }
-        provide { ui.WindowHost, std.tasks.PoolTasks } {
+        provide { ui.WindowHost, std.tasks.PoolTasks, Cocoa, objc.Runtime, objc.ArcRuntime, objc.DarwinArc, objc.DarwinAutoreleasePool, objc.TryRuntime } {
             if args.len() == 2 && (args[0] == "--preview-hurricanes" || args[0] == "--preview-fronts") {
                 return if weather_study(args[1], args[0] == "--preview-hurricanes") { 0 } else { 1 }
             }
