@@ -1,0 +1,132 @@
+namespace meanwhile
+
+// A country's cities live under one government. The first settlement
+// hosts its civic records, even when different chats share a country.
+@derive(Copy, std.Json, bind.Pack)
+pub struct CityCouncil {
+    seat: u64 = 0
+    dictator: u64 = 0
+    arsenal: bool = false
+    target: u64 = STATES
+    deadline: u64 = 0
+    cooldown: u64 = 0
+}
+
+priv const TAKEOVER: u64 = 34
+priv const TRANSITION: u64 = 35
+priv const ARMED: u64 = 36
+priv const STANDOFF: u64 = 37
+priv const RETREAT: u64 = 38
+priv const NUCLEAR: u64 = 39
+priv const HIT: u64 = 40
+priv const DISARMED: u64 = 41
+
+priv fn city_notice(mut c: Society, id: u64, at: u64, kind: u64, result: i64) {
+    let seat = c.councils[id].seat
+    if seat == 0 { return }
+    project_story(mut c, seat - 1, at, kind, result)
+}
+
+priv fn city_defence(c: Society, id: u64) -> str {
+    if !c.councils.is_empty() {
+        let council = c.councils[id]
+        if council.target < STATES { return "Nuclear alert · ${c.country(council.target)}" }
+        if council.arsenal && crisis(c, id) == "At peace" {
+            return "Nuclear power · ${c.power.states[id].approval}% approval"
+        }
+    }
+    crisis(c, id)
+}
+
+// Negotiations, a change of ruler or a broken grid interrupt an ultimatum.
+priv fn stand_down(mut c: Society, id: u64) {
+    if c.councils.is_empty() || c.councils[id].target == STATES { return }
+    let other = c.councils[id].target
+    c.councils[id].target = STATES
+    c.councils[id].cooldown = c.month + 24
+    city_notice(mut c, id, other, RETREAT, 0)
+}
+
+priv fn nuclear_losses(mut c: Society, from: u64, to: u64) {
+    // The monthly census is closed. Amend the same population and change
+    // ledgers without counting this as a storm in the weather archive.
+    let lost = c.towns[to].people / 6
+    c.deaths += lost
+    c.population -= lost
+    c.nations[to].population -= lost
+    c.towns[to].people -= lost
+    c.towns[to].change -= lost
+    c.towns[to].housing -= c.towns[to].housing / 3
+    c.towns[to].jobs -= c.towns[to].jobs / 3
+    c.towns[to].disruption = 90
+    c.nations[to].unrest = std.num.min(100, c.nations[to].unrest + 45)
+    c.nations[from].unrest = std.num.min(100, c.nations[from].unrest + 25)
+    c.power.states[from].approval = std.num.max(0, c.power.states[from].approval - 32)
+    c.power.states[to].readiness /= 2
+    c.councils[from].arsenal = false
+    c.councils[from].target = STATES
+    c.councils[from].cooldown = c.month + 120
+    city_notice(mut c, from, to, NUCLEAR, lost)
+    city_notice(mut c, to, to, HIT, lost)
+}
+
+priv fn city_politics(mut c: Society, id: u64) {
+    let state = c.councils[id]
+    let o = c.power.states[id].clone()
+    let independent = c.independent(id) && c.nations[id].population > 0
+    let autocrat = independent && o.despot
+    let dictator = if autocrat { o.leader + 1 } else { 0u64 }
+    if dictator != state.dictator {
+        c.councils[id].dictator = dictator
+        city_notice(mut c, id, id, if autocrat { TAKEOVER } else { TRANSITION }, o.leader.to_i64())
+    }
+    let eligible = independent && c.nations[id].tech >= 5 && (if c.cultures.is_empty() {
+        year_at(c, c.month) >= 1945
+    } else { local_age(c, id) >= 8 })
+    if !eligible {
+        stand_down(mut c, id)
+        if state.arsenal {
+            c.councils[id].arsenal = false
+            city_notice(mut c, id, id, DISARMED, 0)
+        }
+        return
+    }
+    let enemy = if o.order == .Campaign { o.target } else { c.nations[id].invader }
+    let grid = o.blackout < 20 && o.stoppage < 40
+    if !state.arsenal {
+        if !grid || c.month < state.cooldown || o.readiness < 40 { return }
+        let p = c.projects[state.seat - 1]
+        let research = p.missions - p.business - p.relief
+        let pressure = autocrat || enemy < STATES || (o.agenda() == 4 && o.pressure >= 25)
+        if pressure && (c.nations[id].tech >= 6 || research >= 3) {
+            c.councils[id].arsenal = true
+            city_notice(mut c, id, id, ARMED, 0)
+        }
+        return
+    }
+    let danger = autocrat && grid && o.mood != .CivilWar && enemy < STATES &&
+        c.towns[enemy].people >= 6 && c.independent(enemy)
+    if state.target == STATES {
+        if danger && c.month >= state.cooldown {
+            c.councils[id].target = enemy
+            c.councils[id].deadline = c.month + 3
+            city_notice(mut c, id, enemy, STANDOFF, 0)
+        }
+        return
+    }
+    if !danger || enemy != state.target || dictator != state.dictator {
+        stand_down(mut c, id)
+        return
+    }
+    if c.month < state.deadline { return }
+    let risk = o.bold() + c.nations[id].unrest + (100 - o.approval) / 2
+    if risk >= 100 { nuclear_losses(mut c, id, enemy) }
+    else { stand_down(mut c, id) }
+}
+
+priv fn city_month(mut c: Society) {
+    if c.councils.is_empty() { return }
+    for id in 0..STATES {
+        if c.councils[id].seat > 0 { city_politics(mut c, id) }
+    }
+}

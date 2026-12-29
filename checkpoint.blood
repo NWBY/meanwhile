@@ -11,7 +11,7 @@ priv struct Snapshot { digest: u64, civil: Society }
 
 // bind.Pack is positional. Bump this when any packed fields or enum
 // variants change order or meaning. Unknown versions are rebuilt by replay.
-priv const VOLUME_FORMAT: u8 = 6
+priv const VOLUME_FORMAT: u8 = 7
 priv const VOLUME_LIMIT: u64 = 256 * 1024 * 1024
 
 // Equal indices describe one story. Grouping similar values lets gzip

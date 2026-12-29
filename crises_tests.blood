@@ -1,0 +1,52 @@
+namespace meanwhile
+
+test "city politics follows an actual coup, respects the era and grid, and allows peace or a nuclear strike" {
+    let sites = mission_sites()
+    let c = Society.found(sites)
+    let _ = c.city_turn(sites, Dispatch { month: 0, origin: 12, ticket: 12 })
+    let _ = c.city_turn(sites, Dispatch { month: 0, origin: 13, ticket: 13 })
+    let id = 12u64
+    let enemy = 13u64
+    c.new_leader(id, .Coup)
+    c.nations[id].tech = 6
+    c.power.states[id].readiness = 70
+    city_month(mut c)
+    assert c.power.states[id].despot && c.councils[id].dictator > 0 && !c.councils[id].arsenal
+    c.month = MODERN
+    c.power.states[id].blackout = 30
+    city_month(mut c)
+    assert !c.councils[id].arsenal
+    c.power.states[id].blackout = 0
+    city_month(mut c)
+    assert c.councils[id].arsenal && c.councils[id].target == STATES
+    c.nations[enemy].invader = id
+    c.power.states[id].order = .Campaign
+    c.power.states[id].target = enemy
+    c.power.states[enemy].battle_end = c.month + 12
+    city_month(mut c)
+    assert c.councils[id].target == enemy
+    let before = c.population
+    let peaceful = c.clone()
+    peaceful.new_leader(id, .Revolt)
+    peaceful.month += 3
+    city_month(mut peaceful)
+    assert peaceful.population == before && peaceful.councils[id].target == STATES
+    assert !peaceful.power.states[id].despot && peaceful.councils[id].dictator == 0
+    c.nations[id].unrest = 90
+    c.power.states[id].approval = 10
+    c.month += 2
+    city_month(mut c)
+    assert c.population == before
+    let loss = c.towns[enemy].people / 6
+    let homes = c.towns[enemy].housing
+    c.month += 1
+    city_month(mut c)
+    assert c.population == before - loss && c.towns[enemy].housing < homes && c.balanced(sites)
+    assert !c.councils[id].arsenal && c.councils[id].target == STATES
+    let reports = c.projects[0].reports
+    assert reports[reports.len() - 1].kind == NUCLEAR && reports[reports.len() - 1].result == loss
+    let news = c.projects[1].reports
+    assert news[news.len() - 1].kind == HIT
+    c.advance(sites)
+    assert c.balanced(sites)
+}

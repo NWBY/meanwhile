@@ -58,12 +58,18 @@ pub fn Society.city_turn(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assi
         if c.seats.is_empty() { c.seats = Vec.filled<u64>(sites.len(), 0) }
         let seat = city_site(mut c, sites, d.origin)
         let home = sites[seat].country
+        if c.councils.is_empty() { c.councils = Vec.filled<CityCouncil>(STATES, CityCouncil {}) }
+        if c.councils[home].seat == 0 { c.councils[home].seat = index + 1 }
         if c.seats[seat] == 0 { c.seats[seat] = index + 1 }
         c.projects.push(Project { key: d.origin, born: c.month, seat, home })
         project_story(mut c, index, seat, if industrialised(c, home) { CITY_CHARTER } else { 26u64 }, 0)
     }
     let at = c.projects[index].site()
     let task = c.dispatch(sites, d)
+    if task.kind == TALKS {
+        stand_down(mut c, c.projects[index].home)
+        stand_down(mut c, sites[task.at].country)
+    }
     // Every turn supports the local economy even when aid goes overseas.
     if c.towns[at].people > 0 {
         c.towns[at].savings += 30

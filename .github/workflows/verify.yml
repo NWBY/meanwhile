@@ -36,7 +36,7 @@ jobs:
           "$app" --study-ages | tee build/ages.txt
           "$app" --study-worlds 0 2 | diff - <(sed -n '2,3p' docs/origins-seeds.csv)
           "$app" --study-worlds 13 1 | diff - <(sed -n '15p' docs/origins-seeds.csv)
-          "$app" --study-projects | tee build/projects.txt
+          "$app" --study-cities | tee build/cities.txt
           "$app" --simulate 100 | tee build/century.txt
       - name: Render native UI previews
         if: steps.native.outputs.metal == 'true'

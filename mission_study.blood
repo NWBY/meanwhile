@@ -54,6 +54,10 @@ pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.s
     let ms = (std.sys.Clock.now() - start) / 1000000
     if !again.balanced(w.places) || c.news.len() != again.news.len() || c.population != again.population ||
         c.traded != again.traded || c.projects.len() != again.projects.len() { return 1 }
+    let coups = 0u64
+    let alerts = 0u64
+    let strikes = 0u64
+    let retreats = 0u64
     let roles = Vec.filled<u64>(4, 0)
     for i in 0..c.projects.len() {
         let p = c.projects[i]
@@ -62,6 +66,10 @@ pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.s
         if p.reports.len() != again.projects[i].reports.len() { return 1 }
         for j in 0..p.reports.len() {
             let report = p.reports[j]
+            if report.kind == TAKEOVER { coups += 1 }
+            if report.kind == STANDOFF { alerts += 1 }
+            if report.kind == NUCLEAR { strikes += 1 }
+            if report.kind == RETREAT { retreats += 1 }
             let other = again.projects[i].reports[j]
             if report.story != other.story || report.kind != other.kind || report.result != other.result { return 1 }
             let idx = report.story
@@ -79,6 +87,7 @@ pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.s
     let .Some(first) = load_volume(path, loaded, w.places, PERIOD) else { return 1 }
     let earlier = continue_from(loaded, w.places, move first, PERIOD, true)
     if std.json.encode(earlier) != boundary { return 1 }
+    std.sys.Stdio.write_out("Politics  dictatorships=$coups alerts=$alerts stand_downs=$retreats strikes=$strikes\n") ?? ()
     std.sys.Stdio.write_out("Cities  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} replay_ms=$ms\n") ?? ()
     for k in 0..FORMED { std.sys.Stdio.write_out("${mission_name(k)}  ${counts[k]}\n") ?? () }
     timing("Assign and apply mission", mut dispatch)

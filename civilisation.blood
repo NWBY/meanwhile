@@ -104,6 +104,7 @@ pub struct Society {
     patrons: Vec<u64> = []
     connections: Vec<Connection> = []
     projects: Vec<Project> = []
+    councils: Vec<CityCouncil> = []
     seats: Vec<u64> = []  // One-based city index by settlement, allocated on first arrival.
     exchange: Exchange = Exchange {}
     power: Affairs = Affairs {}

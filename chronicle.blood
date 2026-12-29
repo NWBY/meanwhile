@@ -166,7 +166,10 @@ pub fn front_page(c: Society) -> u64 {
             .BankRun | .Slump | .Rebound | .Tariffs => 14i64
             .Erosion | .Retreat | .CleanPower => 14i64
             .Guild => 16i64
-            .Mission => 18i64
+            .Mission => {
+                let k = c.projects[h.other].reports[h.amount.to_u64()].kind
+                if k == NUCLEAR || k == HIT { 30i64 } else if k == STANDOFF { 25i64 } else { 18i64 }
+            }
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
             .Charter | .Disaster | .Road => 8i64

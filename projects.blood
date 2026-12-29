@@ -122,7 +122,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         let o = c.power.states[ruler]
         detail(theme, mut v, "ruler", if o.despot { "Dictator" } else { o.title(c.nations[ruler].policy) }, "${person(o.leader)}  ↗")
         v.on_click(.Inspect { page: LEADERS, slot: ruler })
-        detail(theme, mut v, "politics", "Politics", "${crisis(c, p.home)}  ↗")
+        detail(theme, mut v, "politics", "Politics", "${city_defence(c, p.home)}  ↗")
         v.on_click(.Inspect { page: POWER, slot: p.home })
     } else {
         detail(theme, mut v, "era", "Local age", age_name(local_age(c, p.home)))

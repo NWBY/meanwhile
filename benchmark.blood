@@ -201,7 +201,7 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
                 s.project = (Event { provider: .Codex, session: 1, turn: 1, signal: .Launch }).identity()
                 s.selected = s.project % STATES
                 s.orbit.focus(s.world.places[s.selected])
-                s.orbit.zoom = 1.05
+                s.orbit.zoom = 1.55
             } else if mode == 6 {
                 let utility = for rank in s.world.civil.power.ranks[7] {
                     let slot = rank % CHARTERS
