@@ -131,8 +131,8 @@ pub fn Society.adopt(mut shown: Society, move report: Edition) {
     shown = move report.civil
 }
 
-priv fn publish(places: Vec<Place>, outbox: std.sync.Channel<Edition>, move edition: Edition, start: u64) needs { std.sys.Clock } {
-    edition.civil.prepare_display(places)
+priv fn publish(mut cache: CloudCache, places: Vec<Place>, outbox: std.sync.Channel<Edition>, move edition: Edition, start: u64) needs { std.sys.Clock } {
+    edition.civil.prepare_cached(places, mut cache)
     if edition.previous == 0 { edition.civil.news.reserve(4096) }
     edition.pack_us = (std.sys.Clock.now() - start) / 1000
     let _ = outbox.send(move edition)
@@ -148,8 +148,9 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let away = j.away(wall_ms())
     let c = j.replay(places, j.through)
     let failed = invalid || !write_history(mut j, path)
+    let cache = CloudCache {}
     let initial = std.sys.Clock.now()
-    publish(places, outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
+    publish(mut cache, places, outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
     let past = false
     let charts_failed = false
     loop {
@@ -158,7 +159,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if job.seek is .Some(month) {
             past = true
             let edition = j.replay(places, std.num.min(month, j.through))
-            publish(places, outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through }, start)
+            publish(mut cache, places, outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through }, start)
             continue
         }
         let previous = if job.live || job.months > 12 { 0u64 } else { c.news.len() }
@@ -182,7 +183,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             let snapshot = c.clone()
             snapshot.news = archive.slice(previous, archive.len())
             c.news = move archive
-            publish(places, outbox, Edition { civil: move snapshot, previous, failed, chart_error: charts_failed, paused: j.paused, partial: j.partial, live_month: j.through,
+            publish(mut cache, places, outbox, Edition { civil: move snapshot, previous, failed, chart_error: charts_failed, paused: j.paused, partial: j.partial, live_month: j.through,
                 compute_us: (ready - start) / 1000, save_us: (saved - ready) / 1000 }, saved)
         }
     }

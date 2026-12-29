@@ -46,64 +46,113 @@ pub fn World.wind_shift(w: World, time: f64) -> f64 {
     ((w.civil.month % 128).to_f64() + w.phase) * 16.0
 }
 
-// A rotating patch on the sphere, with a clear eye, convective eyewall
-// and rainbands. The camera projects each patch through the local tangent
-// basis, including foreshortening and horizon occlusion.
-pub fn cyclone_patch() -> Vec<u8> {
-    let patch = Vec.filled<u8>(256 * 256, 0)
-    let n = noise.Noise { seed: 170 }
-    for y in 0..256u64 {
-        for x in 0..256u64 {
-            let dx = (x.to_f64() - 127.5) / 127.5
-            let dy = (y.to_f64() - 127.5) / 127.5
-            let r = std.f64.sqrt(dx * dx + dy * dy)
-            if r >= 1.0 { continue }
-            let spin = std.f64.atan2(dy, dx) + r * 5.2
-            let a = dx.to_f32()
-            let b = dy.to_f32()
-            let texture = n.fractal3(a * 8.0, b * 8.0, 1.4, noise.Fractal { basis: .Simplex, octaves: 5, gain: 0.58 }).value.to_f64()
-            let wisps = std.f64.cos(spin * 4.0 + texture * 1.4) * 0.29 + std.f64.sin(spin * 9.0 + r * 13.0) * 0.105
-            let bands = std.num.clamp(0.94 - r * 0.91 + wisps + texture * 0.73, 0.0, 1.0)
-            let core = std.num.clamp(1.38 - r * 2.7 + texture * 0.4, 0.0, 1.0)
-            let eye = std.num.clamp((r - 0.063 + texture * 0.019) * 32.0, 0.0, 1.0)
-            let edge = std.num.clamp((1.0 - r) * 4.0, 0.0, 1.0)
-            patch[y * 256 + x] = (std.num.max(bands, core) * eye * edge * 255.0).to_u8()
-        }
+// Project the weather in a local tangent plane. The axis follows the
+// prevailing wind, while cloud motion reverses across the equator.
+@derive(Copy)
+priv struct Tangent { along: GlobePoint, across: GlobePoint }
+
+priv fn tangent(eye: GlobePoint, bearing: f64) -> Tangent {
+    let (s, c) = std.f64.sin_cos(std.f64.atan2(eye.x, eye.z))
+    let h = std.f64.sqrt(std.num.max(0.0, 1.0 - eye.y * eye.y))
+    let (a, b) = std.f64.sin_cos(bearing)
+    Tangent {
+        along: GlobePoint { x: c * b - s * eye.y * a, y: h * a, z: -s * b - c * eye.y * a },
+        across: GlobePoint { x: -c * a - s * eye.y * b, y: h * b, z: s * a - c * eye.y * b }
     }
-    move patch
 }
 
-priv fn vortex(mut frame: Canvas, cam: Camera, patch: Vec<u8>, eye: GlobePoint, radius: f64, time: f64) {
+priv fn cloud_layer(mut frame: Canvas, cam: Camera, bank: CloudBank, storm: System,
+    eye: GlobePoint, radius: f64, phase: f64, time: f64) {
+    if bank.width == 0 { return }
+    let form = bank.form
+    let cyclone = storm.kind == .Hurricane
+    let plume = storm.kind is .Fire | .Eruption
+    let snow = storm.kind == .Blizzard
+    let life = storm.age.to_f64() + phase
+    let decay = if cyclone { std.num.max(0.0, life - storm.length.to_f64()) } else { 0.0f64 }
     let pin = cam.place(eye)
-    if pin.z < -radius { return }
-    let size = (radius * cam.radius).to_i64() + 2
+    let shear = form.shear * (1.0 + 1.7 * decay)
+    let span = (if plume { 1.85 } else if cyclone { 1.0 + shear * 0.44 } else { 1.12 }) * radius
+    if pin.z < -span { return }
+    let size = (span * cam.radius).to_i64() + 2
     let left = std.num.max(0, pin.x - size)
     let top = std.num.max(0, pin.y - size)
     let right = std.num.min(frame.w, pin.x + size + 1)
     let bottom = std.num.min(frame.h, pin.y + size + 1)
     if right <= left || bottom <= top { return }
-    let side = if eye.y < 0.0 { -1.0f64 } else { 1.0f64 }
-    let lon = std.f64.atan2(eye.x, eye.z)
-    let (s, c) = std.f64.sin_cos(lon)
-    let east = GlobePoint { x: c, y: 0.0, z: -s }
-    let north = GlobePoint { x: -s * eye.y, y: std.f64.sqrt(std.num.max(0.0, 1.0 - eye.y * eye.y)), z: -c * eye.y }
-    let (turn, roll) = std.f64.sin_cos(time * 0.24)
-    let sunlight = std.num.clamp(0.28 + eye.dot(solar(time)) * 1.15, 0.0, 1.0)
-    let light = blend(0x859abe, 0xffffff, sunlight)
-    let shadow = blend(0x253c63, 0x7398b5, sunlight)
+
+    let side = if cyclone && eye.y < 0.0 { -1.0f64 } else { 1.0f64 }
+    let basis = tangent(eye, form.bearing)
+    let rotation = life * form.speed
+    let (s, c) = std.f64.sin_cos(rotation)
+    let sunlight = clamp01(0.26 + eye.dot(solar(time)) * 1.14)
+    let shadow = if plume { blend(0x1c2231, 0x312e34, sunlight) } else { blend(0x192b49, 0x456889, sunlight) }
+    let light = if plume { blend(0x6c6471, 0xc5b6a6, sunlight) }
+        else if snow { blend(0x8da6c8, 0xf0faff, sunlight) } else { blend(0x758aaf, 0xffffff, sunlight) }
+    let aspect = if cyclone { form.aspect + (1.0 - form.aspect) * 0.37 * clamp01(life * 0.6) - decay * 0.21 } else { form.aspect }
+    let gain = (if plume { 0.97 } else if snow { 0.84 } else { 1.0 }) * (1.0 - 0.95 * decay)
+    let half = (bank.width - 1).to_f64() * 0.5
+    let stretch = 1.0 / (aspect * radius)
+    let scale = 1.0 / radius
+    let cut = std.f64.sqrt(1.0 - span * span)
+    let shift = if plume { 0.67 } else if cyclone { 0.0 } else { (life / storm.length.to_f64() - 0.5) * 0.19 }
+    let curl = 0.55 * std.f64.sin(rotation * 1.27)
+    let squall = std.f64.sin(time * 0.31 + form.bearing) * 0.10
     for y in top..bottom {
         for x in left..right {
-            let .Some(p) = cam.surface(x.to_f64(), y.to_f64()) else { continue }
-            if p.dot(eye) < 1.0 - radius * radius * 0.51 { continue }
-            let u = p.dot(east) * 127.5 / radius
-            let v = p.dot(north) * 127.5 * side / radius
-            let xx = (128.0 + u * roll + v * turn).to_i64()
-            let yy = (128.0 - v * roll + u * turn).to_i64()
-            if xx < 0 || xx >= 256 || yy < 0 || yy >= 256 { continue }
-            let alpha = patch[(yy * 256 + xx).to_u64()].to_f64() / 255.0
-            if alpha == 0.0 { continue }
-            let rgb = blend(shadow, light, alpha * 1.3)
-            frame.wash(x, y, rgb, std.num.min(0.98, alpha * 1.28))
+            let .Some(p) = cam.surface(x.to_f64() + 0.5, y.to_f64() + 0.5) else { continue }
+            if p.dot(eye) < cut { continue }
+            let u = p.dot(basis.along) * scale - shift
+            let v = p.dot(basis.across) * stretch * side
+            if cyclone {
+                // Shear displaces the outer canopy without moving the eye.
+                let rr = u * u + v * v
+                u -= std.num.min(0.69, rr) * shear * 0.63
+                let d = u * u + v * v
+                if d > 1.0 { continue }
+                // The eye is clear of the lower cloud deck. Shade the
+                // inner wall so the opening remains visible over bright sea.
+                if d < form.eye * form.eye * 1.58 {
+                    let shade = clamp01(1.58 - d / (form.eye * form.eye))
+                    frame.wash(x, y, blend(0x091427, 0x194467, sunlight), shade * 0.87 * (1.0 - decay))
+                }
+                // Differential rotation winds the rainbands more tightly
+                // about the fast core. Rational rotation preserves radius.
+                let k = (0.08 + 0.21 * life + 0.37 * curl) * d - decay * (1.0 - d) * 0.81
+                let inv = 1.0 / (1.0 + k * k)
+                let cs = (1.0 - k * k) * inv
+                let sn = 2.0 * k * inv
+                let a = cs * c + sn * s
+                let b = cs * s - sn * c
+                let xx = u * a + v * b
+                v = v * a - u * b
+                u = xx
+            } else {
+                v += squall * (if plume { u + 0.67 } else { u })
+                if u * u + v * v >= 1.0 { continue }
+            }
+            let fx = (1.0 + u) * half
+            let fy = (1.0 - v) * half
+            let i = fx.to_u64()
+            let j = fy.to_u64()
+            if i + 1 >= bank.width || j + 1 >= bank.width { continue }
+            let pos = j * bank.width + i
+            let a = bank.pixels[pos]
+            let b = bank.pixels[pos + 1]
+            let d = bank.pixels[pos + bank.width]
+            let e = bank.pixels[pos + bank.width + 1]
+            let tx = fx - i.to_f64()
+            let ty = fy - j.to_f64()
+            let north = a.density.to_f64() * (1.0 - tx) + b.density.to_f64() * tx
+            let south = d.density.to_f64() * (1.0 - tx) + e.density.to_f64() * tx
+            let alpha = (north + (south - north) * ty) / 255.0
+            if alpha < 0.008 { continue }
+            let top_lit = a.light.to_f64() * (1.0 - tx) + b.light.to_f64() * tx
+            let low_lit = d.light.to_f64() * (1.0 - tx) + e.light.to_f64() * tx
+            let tone = (top_lit + (low_lit - top_lit) * ty) / 255.0
+            let edge = (south - north) / 255.0
+            let rgb = blend(shadow, light, tone * 1.08 + edge * 0.46)
+            frame.wash(x, y, rgb, alpha * gain)
         }
     }
 }
@@ -135,7 +184,7 @@ priv fn lightning(mut frame: Canvas, pin: Pin, size: i64, time: f64, seed: u64) 
     }
 }
 
-pub fn weather_art(mut frame: Canvas, cam: Camera, patch: Vec<u8>, w: World, time: f64) {
+pub fn weather_art(mut frame: Canvas, cam: Camera, w: World, time: f64) {
     let phase = w.phase
     for ix in w.civil.sky.flames {
         let point = cam.place(point_at(air_centre(ix)))
@@ -154,17 +203,15 @@ pub fn weather_art(mut frame: Canvas, cam: Camera, patch: Vec<u8>, w: World, tim
             frame.light(x, y, 3, 0xffcc4b, 0.6 + 0.3 * std.f64.sin(time * 10.0 + i.to_f64()))
         }
     }
-    for storm in w.civil.sky.systems {
+    for index in 0..w.civil.sky.banks.len() {
+        let storm = w.civil.sky.systems[index]
+        let bank = w.civil.sky.banks[index]
         let eye = storm.eye(w.places, phase)
         let p = cam.place(eye)
-        if p.z < -0.19 { continue }
-        let r = footprint(storm.kind)
-        let size = std.num.clamp((r * cam.radius).to_i64(), 8, 96)
+        let r = storm.extent(bank.form, phase)
+        let size = std.num.clamp((r * cam.radius).to_i64(), 8, 128)
         let pulse = (time * 0.42).rem_euclid(1.0)
-        if storm.kind == .Hurricane {
-            let decay = if storm.age == storm.length { 1.0 - phase * 0.74 } else { 1.0 }
-            vortex(mut frame, cam, patch, eye, (0.112 + storm.strength.to_f64() / 3300.0) * decay, time)
-        }
+        cloud_layer(mut frame, cam, bank, storm, eye, r, phase, time)
         if p.z <= 0.02 || p.x < -size || p.x > frame.w + size || p.y < -size || p.y > frame.h + size { continue }
         match storm.kind {
             .Hurricane | .Thunder => lightning(mut frame, p, size, time, storm.born + storm.target)

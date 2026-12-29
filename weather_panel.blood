@@ -29,7 +29,8 @@ priv fn weather_hit(w: World, cam: Camera, x: f64, y: f64) -> Option<u64> {
         let pin = cam.place(storm.eye(w.places, w.phase))
         let dx = x - pin.x.to_f64()
         let dy = y - pin.y.to_f64()
-        let size = if storm.kind == .Hurricane { std.num.min(46.0, cam.radius * 0.09) } else { 9.0 }
+        let r = storm.extent(storm.form(), w.phase)
+        let size = if storm.kind == .Hurricane { std.num.clamp(cam.radius * r * 0.42, 9.0, 54.0) } else { 9.0 }
         if pin.z > 0.0 && dx * dx + dy * dy < size * size { return .Some(i) }
     }
     .None
@@ -132,12 +133,17 @@ pub fn forecast(mut frame: Canvas, w: World, o: Orbit) {
         let p = cam.place(eye)
         if storm.kind == .Hurricane {
             let n = std.num.min(240i64, (cam.radius * 0.32).to_i64())
+            let form = storm.form()
+            let stop = std.num.max(3.0, cam.radius * storm.extent(form, w.phase) * (form.eye + 0.015))
             for j in 0..n {
                 if j % 16 > 9 { continue }
                 let t = j.to_f64() / n.to_f64()
                 let eta = w.phase + t * (storm.length.to_f64() - storm.age.to_f64() - w.phase)
                 let dot = cam.place(storm.eye(w.places, eta))
                 if dot.z < 0.03 { continue }
+                let dx = (dot.x - p.x).to_f64()
+                let dy = (dot.y - p.y).to_f64()
+                if dx * dx + dy * dy < stop * stop { continue }
                 frame.wash(dot.x, dot.y + 1, 0x101822, 0.84)
                 frame.wash(dot.x, dot.y - 1, 0x101822, 0.72)
                 frame.ink(dot.x, dot.y, 0xffad42)

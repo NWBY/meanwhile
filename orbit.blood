@@ -115,7 +115,6 @@ pub struct Ray {
 /// Changing longitude only offsets texture addresses. Rebuild this lookup when
 /// the viewport, zoom or latitude changes, keeping the idle orbit inexpensive.
 pub struct Sky {
-    patch: Vec<u8>
     background: Canvas
     rays: Vec<Ray> = []
     longitude: f64 = 100.0
@@ -129,7 +128,7 @@ pub struct Sky {
     radius: f64 = 0.0
 }
 
-pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1), patch: cyclone_patch() } }
+pub fn Sky.empty() -> Sky { Sky { background: Canvas.sized(1, 1) } }
 
 priv fn Sky.prepare(mut sky: Sky, map: Canvas, cam: Camera, tilt: f64) {
     if sky.radius == cam.radius && sky.tilt == tilt &&
@@ -347,5 +346,5 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         sky.background.data[i + 2] = (rgb & 255).to_u8()
     }
     map.data.copy_from_slice(0, sky.background.data.view_of(), 0, map.data.len())
-    if atmosphere { weather_art(mut map, cam, sky.patch, w, time) }
+    if atmosphere { weather_art(mut map, cam, w, time) }
 }

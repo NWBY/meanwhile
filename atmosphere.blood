@@ -87,6 +87,7 @@ pub fn System.eye(s: System, sites: Vec<Place>, phase: f64) -> GlobePoint {
 
 pub struct Atmosphere {
     veil: Vec<Veil> = []
+    banks: Vec<CloudBank> = []
     field: Vec<Air> = []
     systems: Vec<System> = []
     anomaly: i64 = 0

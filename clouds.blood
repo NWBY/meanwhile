@@ -1,0 +1,285 @@
+namespace meanwhile
+
+// Derive a repeatable set of visual traits from a storm's birth record.
+// The archive has no graphical state, and age never changes the key.
+pub fn System.seed(s: System) -> u32 {
+    (noise.Noise { seed: 479 }).hash(s.born.to_i32(), s.origin.to_i32(),
+        s.target.to_i32(), hazard_slot(s.kind).to_i32())
+}
+
+pub fn trait_value(seed: u32, index: i64) -> f64 {
+    jitter(seed.to_i64(), index).to_f64() / 999.0
+}
+
+pub struct StormForm {
+    seed: u32
+    radius: f64
+    aspect: f64
+    bearing: f64
+    shear: f64
+    speed: f64
+    eye: f64
+    bands: i64
+    pitch: f64
+    core: f64
+    dry: f64
+}
+
+pub fn System.form(s: System) -> StormForm {
+    let key = s.seed()
+    let size = trait_value(key, 1)
+    let force = std.num.clamp(s.strength.to_f64() / (if s.kind == .Hurricane { 225.0 } else { 100.0 }), 0.0, 1.0)
+    // Extent of visible clouds or debris. The simulation's damage radius
+    // remains a separate, smaller quantity for weather systems.
+    let scale = 0.54 + size * 0.76 + force * 0.18
+    let radius = match s.kind {
+        .Hurricane => 0.099 + size * 0.162 + force * force * 0.049
+        .Thunder => 0.127 * scale
+        .Blizzard => 0.121 * scale
+        .Fire => 0.067 * scale
+        .Eruption => 0.137 * scale
+        _ => footprint(s.kind) * scale
+    }
+    let squash = trait_value(key, 2)
+    let aspect = match s.kind {
+        .Hurricane => 0.62 + 0.37 * squash
+        .Blizzard => 0.27 + 0.47 * squash
+        .Thunder => 0.31 + 0.63 * squash
+        .Fire | .Eruption => 0.25 + 0.28 * squash
+        _ => 0.63 + 0.36 * squash
+    }
+    let east = air_index(s.origin) / WX < 21 || air_index(s.origin) / WX >= 43
+    let flow = if east { 0.0f64 } else { PI }
+    let axis = if s.kind == .Hurricane { trait_value(key, 3) * 2.0 * PI }
+        else { flow + (trait_value(key, 3) - 0.5) * (if s.kind is .Fire | .Eruption { 0.96 } else { 2.45 }) }
+    StormForm { seed: key, radius, aspect, bearing: axis,
+        shear: 0.05 + trait_value(key, 4) * 0.39,
+        speed: 0.64 + force * 0.62 + trait_value(key, 5) * 0.88,
+        eye: 0.029 + trait_value(key, 6) * 0.049,
+        bands: 2 + jitter(key.to_i64(), 7) % 4,
+        pitch: 1.65 + trait_value(key, 8) * 3.7,
+        core: 0.162 + trait_value(key, 9) * 0.2,
+        dry: 0.14 + trait_value(key, 10) * 0.86 }
+}
+
+pub fn System.extent(s: System, form: StormForm, phase: f64) -> f64 {
+    let life = (s.age.to_f64() + phase) / s.length.to_f64()
+    if s.kind == .Hurricane {
+        let growth = std.num.min(1.0, life * (1.7 + form.shear))
+        let decay = std.num.max(0.0, life - 1.0) * s.length.to_f64()
+        return form.radius * (0.87 + 0.13 * growth - 0.25 * decay)
+    }
+    form.radius * (0.80 + 0.20 * std.f64.sin(PI * life))
+}
+
+priv fn clamp01(x: f64) -> f64 { std.num.clamp(x, 0.0, 1.0) }
+
+@derive(Copy)
+pub struct Vapour { density: u8 = 0, light: u8 = 0 }
+
+pub struct CloudBank {
+    source: System
+    form: StormForm
+    width: u64
+    pixels: Vec<Vapour>
+}
+
+// The fine turbulence is reusable. Each event samples different regions
+// and scales of it, then bends the field around its own circulation.
+pub struct CloudCache {
+    turbulence: Vec<f32> = []
+    banks: Vec<CloudBank> = []
+}
+
+priv fn turbulence() -> Vec<f32> {
+    let tile: Vec<f32> = []
+    tile.reserve(256 * 256)
+    let sum = 0.0f64
+    let squares = 0.0f64
+    for j in 0..256u64 {
+        for i in 0..256u64 {
+            let sample = noise.periodic_fbm2(i.to_f32() / 16.0, j.to_f32() / 16.0, 16, 16, 5, 0.61, 1739)
+            sum += sample.to_f64()
+            squares += sample.to_f64() * sample.to_f64()
+            tile.push(sample)
+        }
+    }
+    let mean = sum / 65536.0
+    let gain = 0.23 / std.f64.sqrt(std.num.max(0.00001, squares / 65536.0 - mean * mean))
+    for v in mut tile { v = ((v.to_f64() - mean) * gain).to_f32() }
+    move tile
+}
+
+priv fn eddy(tile: Vec<f32>, x: f64, y: f64, key: u32) -> f64 {
+    let fx = x + 512.0 + (key & 255).to_f64()
+    let fy = y + 512.0 + ((key >> 8) & 255).to_f64()
+    let i = fx.to_u64()
+    let j = fy.to_u64()
+    let u = fx - i.to_f64()
+    let v = fy - j.to_f64()
+    let a = (j % 256) * 256
+    let b = ((j + 1) % 256) * 256
+    let l = i % 256
+    let r = (i + 1) % 256
+    let p = tile[a + l].to_f64() * (1.0 - u) + tile[a + r].to_f64() * u
+    let q = tile[b + l].to_f64() * (1.0 - u) + tile[b + r].to_f64() * u
+    p + (q - p) * v
+}
+
+// Sample cloud towers and filaments in separate coordinate systems. A
+// broken dry sector cuts across the spiral without cutting into the eye.
+priv fn hurricane_cloud(f: StormForm, tile: Vec<f32>, x: f64, y: f64, r: f64) -> Vapour {
+    let column = eddy(tile, x * 51.0, y * 51.0, f.seed)
+    let swirl = f.pitch * r * (1.38 - 0.57 * r) + column * 0.13
+    let (s, c) = std.f64.sin_cos(swirl)
+    let u = x * c - y * s
+    let v = x * s + y * c
+    let warp = eddy(tile, u * 60.0, v * 60.0, f.seed >> 11)
+    let ice = eddy(tile, u * 237.0, v * 237.0, f.seed >> 16)
+    let tower = eddy(tile, x * 284.0, y * 284.0, f.seed >> 5)
+    let angle = std.f64.atan2(y, x) + swirl + warp * 0.43
+    let bands = f.bands.to_f64()
+    let ridge = std.f64.cos(angle * bands + r * 1.5)
+    let streak = std.f64.cos(angle * (bands * 2.0 + 1.0) + 7.2 * r)
+    let gap = clamp01(0.28 + (x - y * 0.66) * 1.47 + column * 0.62)
+    let mist = 0.91 + 0.57 * ridge + 0.17 * streak - r * 1.00
+    let fringe = clamp01(mist + 0.81 * warp + 0.56 * ice + 0.20 * tower - gap * f.dry)
+    let wall = clamp01(1.0 - std.f64.abs(r - f.eye - 0.042) * 11.0)
+    let shield = clamp01(1.80 - r / f.core + 0.43 * column + 0.38 * warp + 0.46 * tower)
+    let hole = clamp01((r - f.eye + 0.017 * column + 0.010 * tower) * 83.0)
+    let cover = std.num.max(shield, fringe)
+    let taper = clamp01((1.0 - r) * 5.4) * clamp01(1.92 - 1.74 * r + column * 0.19)
+    let density = clamp01(cover + 0.48 * wall) * hole * taper
+    let light = clamp01(0.28 + density * 0.51 + 0.16 * wall + 0.39 * tower + 0.21 * ice + column * 0.24)
+    Vapour { density: (density * 255.0).to_u8(), light: (light * 255.0).to_u8() }
+}
+
+// Squall lines, snow fronts and wind-borne plumes share a cloud renderer,
+// but have different cross sections and different preferred directions.
+priv fn front_cloud(kind: Hazard, f: StormForm, tile: Vec<f32>, x: f64, y: f64, r: f64) -> Vapour {
+    let bend = (x * x - 0.18) * f.shear * 1.6
+    let grain = eddy(tile, x * 125.0, y * 92.0, f.seed)
+    let slope = y - bend + grain * 0.31
+    let drift = eddy(tile, x * 39.0, slope * 53.0, f.seed >> 12)
+    let weight = match kind {
+        .Thunder => {
+            let chain = std.f64.cos(x * (f.bands.to_f64() * 3.5) + drift)
+            1.62 - 1.08 * std.f64.abs(slope) - 0.72 * r + 0.39 * chain + 0.62 * drift + grain
+        }
+        .Blizzard => {
+            let streak = std.f64.cos(slope * (8.0 + f.pitch) - x * 2.8)
+            1.01 - 0.53 * r + 0.27 * streak + 0.33 * drift + 0.69 * grain
+        }
+        _ => {
+            let width = 0.41 + (x + 0.45) * (0.36 + f.shear)
+            let spread = 1.1 - std.f64.abs(slope) / std.num.max(0.10, width)
+            (spread + 0.51 * drift + grain * 0.69) * clamp01((x + 0.77) * 10.0) * (1.05 - x * 0.40)
+        }
+    }
+    let density = clamp01(weight) * clamp01((1.0 - r) * 3.5)
+    let light = clamp01(0.17 + density * 0.59 + 0.52 * grain + 0.14 * drift)
+    Vapour { density: (density * 255.0).to_u8(), light: (light * 255.0).to_u8() }
+}
+
+priv fn cloud_bank(event: System, tile: Vec<f32>) -> CloudBank {
+    let form = event.form()
+    let width = match event.kind {
+        .Hurricane => 224u64
+        .Thunder | .Blizzard => 112u64
+        .Fire | .Eruption => 88u64
+        _ => 0u64
+    }
+    let pixels = Vec.filled<Vapour>(width * width, Vapour {})
+    for j in 0..width {
+        let y = 1.0 - (2 * j + 1).to_f64() / width.to_f64()
+        for i in 0..width {
+            let x = (2 * i + 1).to_f64() / width.to_f64() - 1.0
+            let rr = x * x + y * y
+            if rr >= 1.0 { continue }
+            let r = std.f64.sqrt(rr)
+            pixels[j * width + i] = if event.kind == .Hurricane { hurricane_cloud(form, tile, x, y, r) }
+                else { front_cloud(event.kind, form, tile, x, y, r) }
+        }
+    }
+    CloudBank { source: event, form, width, pixels: move pixels }
+}
+
+// Only the publisher retains a cache. It is bounded by the current systems,
+// never grows with the archive and is skipped entirely on headless replay.
+pub fn Atmosphere.prepare_clouds(mut a: Atmosphere, mut cache: CloudCache) {
+    if cache.turbulence.is_empty() && !a.systems.is_empty() { cache.turbulence = turbulence() }
+    a.banks.clear()
+    for event in a.systems {
+        let prior = for i in 0..cache.banks.len() {
+            let s = cache.banks[i].source
+            if s.born == event.born && s.kind == event.kind && s.origin == event.origin &&
+                s.target == event.target && s.strength == event.strength { break i }
+        } else { cache.banks.len() }
+        if prior < cache.banks.len() {
+            let existing = cache.banks.swap_remove(prior) ?? cloud_bank(event, cache.turbulence)
+            a.banks.push(move existing)
+        } else { a.banks.push(cloud_bank(event, cache.turbulence)) }
+    }
+    cache.banks = a.banks.clone()
+}
+
+test "storms of equal intensity have different outlines and repeatable identities" {
+    for kind in [Hazard.Hurricane, Hazard.Thunder, Hazard.Blizzard, Hazard.Fire, Hazard.Eruption,
+        Hazard.Quake, Hazard.Tsunami, Hazard.Impact] {
+        let s = System { kind, origin: 390, target: 83, strength: 95, born: 1, length: 4 }
+        let form = s.form()
+        let later = System { age: 2, ..s }
+        assert later.seed() == form.seed && later.form().radius == form.radius
+        let small = form.radius
+        let large = form.radius
+        let varied = false
+        for n in 2..32u64 {
+            let other = (System { born: n, ..s }).form()
+            small = std.num.min(small, other.radius)
+            large = std.num.max(large, other.radius)
+            if other.bands != form.bands && other.eye != form.eye &&
+                other.bearing != form.bearing && other.aspect != form.aspect { varied = true }
+        }
+        assert varied && large > small * 1.5
+    }
+}
+
+test "a hurricane grows, crosses month boundaries continuously and fades after landfall" {
+    let birth = System { kind: .Hurricane, origin: 20, target: 4, strength: 170, born: 0, length: 4 }
+    let middle = System { age: 1, ..birth }
+    let coast = System { age: 4, ..birth }
+    let f = birth.form()
+    assert birth.extent(f, 0.0) < birth.extent(f, 1.0)
+    assert birth.extent(f, 1.0) == middle.extent(f, 0.0)
+    assert coast.extent(f, 0.0) == f.radius && coast.extent(f, 1.0) < f.radius
+}
+
+test "published clouds track the active list and rebuild pixel for pixel after a seek" {
+    let a = Atmosphere {}
+    let cache = CloudCache {}
+    let s = System { kind: .Hurricane, origin: 10, target: 22, strength: 150, born: 1, length: 4 }
+    a.systems.push(System { kind: .Thunder, ..s })
+    a.systems.push(s)
+    a.prepare_clouds(mut cache)
+    let original = a.banks[1].pixels.clone()
+    assert a.banks.len() == 2 && a.banks[0].form.seed != a.banks[1].form.seed
+    let half = a.banks[1].width / 2
+    assert original[half * a.banks[1].width + half].density == 0
+    a.systems.clear()
+    a.systems.push(System { age: 1, ..s })
+    a.prepare_clouds(mut cache)
+    assert a.banks.len() == 1 && a.banks[0].form.seed == s.seed()
+    assert cache.banks.len() == 1
+    a.systems.clear()
+    a.prepare_clouds(mut cache)
+    assert a.banks.is_empty() && cache.banks.is_empty()
+    a.systems.push(s)
+    a.prepare_clouds(mut cache)
+    let dense = 0u64
+    for i in 0..original.len() {
+        let sample = a.banks[0].pixels[i]
+        assert sample.density == original[i].density && sample.light == original[i].light
+        if sample.density > 180 { dense += 1 }
+    }
+    assert dense > original.len() / 30
+}

@@ -17,7 +17,13 @@ pub fn band_index(cell: u64) -> u64 {
 }
 
 pub fn Society.prepare_display(mut c: Society, places: Vec<Place>) {
+    let cache = CloudCache {}
+    c.prepare_cached(places, mut cache)
+}
+
+pub fn Society.prepare_cached(mut c: Society, places: Vec<Place>, mut cache: CloudCache) {
     c.sky.bake()
+    c.sky.prepare_clouds(mut cache)
     c.bands = Vec.filled<Band>(BANDS, Band {})
     c.change = 0
     for i in 0..places.len() {
