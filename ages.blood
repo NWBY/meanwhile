@@ -139,6 +139,7 @@ priv fn first_camps(mut c: Society, sites: Vec<Place>) {
     c.ruins = sites.len()
     c.news.clear()
     c.first_settled = Vec.filled<u64>(sites.len(), 0)
+    c.people = Vec.filled<Population>(STATES, Population {})
     c.cultures = Vec.filled<Culture>(STATES, Culture {})
     for g in mut c.nations { g.population = 0; g.grain = 0; g.cities = 0; g.ports = 0 }
     for i in 0..sites.len() {
@@ -179,6 +180,8 @@ priv fn settle_region(mut c: Society, sites: Vec<Place>, from: u64) {
         inherited: from, contact: from, knowledge: c.cultures[from].knowledge / 2 }
     c.nations[to].free_since = c.month
     c.nations[to].ruler = to
+    c.people[to].balance += n
+    c.people[from].balance -= n
     c.moved += n
     c.record(.Migration, from, to, n)
 }

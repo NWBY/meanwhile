@@ -1,0 +1,23 @@
+namespace meanwhile
+
+test "urban populations age and hunger changes mortality" {
+    let c = opening(0, 0).replay(mission_sites(), 0)
+    c.nations[0].tech = 6
+    c.cultures[0].stage = 8
+    for _ in 0..50u64 {
+        c.people[0].urban = 90
+        demography(mut c, 1)
+    }
+    assert c.people[0].elders > c.people[8].elders && c.people[0].fertility < c.people[8].fertility
+    let rate = c.people[0].mortality
+    c.towns[0].meal = 15
+    demography(mut c, 1)
+    assert c.people[0].famine && c.people[0].mortality > rate
+}
+
+test "deserted cities drop their previous urban share" {
+    let c = opening(0, 0).replay(mission_sites(), 0)
+    c.people[1].urban = 95
+    demography(mut c, 1)
+    assert c.people[1].urban == 0
+}

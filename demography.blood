@@ -1,0 +1,50 @@
+namespace meanwhile
+
+// Shares and annual flows per thousand. Regions retain an age structure
+// even when a census step covers several generations.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Population {
+    young: i64 = 376
+    elders: i64 = 37
+    life: i64 = 32
+    fertility: i64 = 40
+    mortality: i64 = 31
+    urban: i64 = 0
+    famine: bool = false
+    ill: i64 = 0
+    migration: i64 = 0
+    balance: i64 = 0
+}
+
+priv fn demography(mut c: Society, years: i64) {
+    for id in 0..STATES {
+        let g = c.nations[id]
+        if g.population == 0 { c.people[id].urban = 0; continue }
+        let p = c.people[id]
+        let stage = c.cultures[id].stage
+        let access = if c.power.states.is_empty() { 0i64 } else { c.power.states[id].medicine }
+        let food = if ancient(c) { std.num.min(100, c.towns[id].meal + g.grain * 100 / g.population) } else { g.ration }
+        let famine = food < 62
+        let epidemic = g.population >= 1500 && p.ill == 0 &&
+            jitter(c.seed.to_i64() + id.to_i64(), year_at(c, c.month) + 4221) < std.num.min(170, years * (2 + p.urban / 25))
+        if epidemic { p.ill = 2 }
+        let crisis = (100 - food) / 2 + (if g.invader < STATES { 9i64 } else { 0 }) +
+            (if p.ill > 0 { std.num.max(3, 17 - access) } else { 0 })
+        p.life = std.num.clamp(31 + stage.to_i64() * 3 + g.tech * 3 + access / 2 - crisis / 2, 20, 91)
+        let adults = 1000 - p.young - p.elders
+        p.fertility = std.num.clamp((79 - 9 * g.tech - p.urban / 6) * adults / 1000 - crisis / 4, 6, 45)
+        p.mortality = std.num.clamp(980 / p.life + p.elders / 50 - g.tech + crisis, 6, 120)
+        // Let cohorts age gradually. Migrants are predominantly working age.
+        let moving = std.num.clamp(p.balance * 1000 / g.population, -60, 60)
+        p.young = std.num.clamp(p.young + (p.fertility * 12 - p.young) * std.num.min(years, 16) / 16 - moving / 3, 90, 460)
+        p.elders = std.num.clamp(p.elders + (std.num.max(28, (p.life - 29) * 5) - p.elders) * std.num.min(25, years) / 25 - moving / 5, 18, 335)
+        p.migration = p.balance
+        p.balance = 0
+        p.urban = 0
+        if famine && !p.famine { c.record(.Famine, id, 0, food) }
+        if epidemic { c.record(.Epidemic, id, 0, g.population) }
+        p.famine = famine
+        p.ill = std.num.max(0, p.ill - years)
+        c.people[id] = p
+    }
+}

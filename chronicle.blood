@@ -9,6 +9,8 @@ pub fn signed_count(n: i64) -> str {
 pub fn story_tag(kind: News) -> str {
     match kind {
         .Discovery | .LostArt => "KNOWLEDGE"
+        .Famine => "FOOD"
+        .Epidemic => "HEALTH"
         .Guild | .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
@@ -26,6 +28,8 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Famine => "Famine in ${w.civil.country(h.at)}"
+        .Epidemic => "Epidemic in ${w.civil.country(h.at)}"
         .Guild => "${company_name(h.other)} opens in $place"
         .Industry => "$place mechanises production"
         .Discovery => "${breakthrough(h.amount.to_u64())} in $place"
@@ -62,6 +66,8 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Famine => "Food covers only $amount% of local needs"
+        .Epidemic => "Illness cuts the workforce and raises mortality"
         .Guild => "Local merchants establish a trading house"
         .Industry => if h.amount == 1 { "Water-powered mills drive workshops" } else { "Steam engines power the first factories" }
         .Discovery => "The ${age_name(h.amount.to_u64())} begins here"
@@ -111,6 +117,7 @@ pub fn front_page(c: Society) -> u64 {
                 else if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
                 else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
             .Discovery | .LostArt | .Industry => 21i64
+            .Famine | .Epidemic => 14i64
             .Guild => 16i64
             .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
@@ -145,7 +152,7 @@ priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64
         }
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
-            let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
+            let regional = story.at == country && story.topic is .Famine | .Epidemic | .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             let relevant = if story.topic == .Power {
                 w.places[story.at].country == country || (story.event.foreign() && story.other == country) ||
                     (story.event is .Expansion | .Withdrawal && w.places[story.amount.to_u64()].country == country)
