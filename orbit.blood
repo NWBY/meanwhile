@@ -89,6 +89,7 @@ pub fn World.pick(w: World, c: Camera, x: f64, y: f64, zoom: f64) -> Option<u64>
     if hit.is_some() || country == 0 { return hit }
     let score = -2.0f64
     for i in w.countries[country.to_u64() - 1].places {
+        if ancient(w.civil) && w.civil.towns[i].people == 0 { continue }
         let d = w.places[i].pos.dot(point)
         if d > score { hit = .Some(i); score = d }
     }
@@ -98,7 +99,7 @@ pub fn World.pick(w: World, c: Camera, x: f64, y: f64, zoom: f64) -> Option<u64>
 pub fn World.visible(w: World, i: u64, zoom: f64) -> bool {
     if w.civil.towns.is_empty() { return marker_visible(i, w.home, zoom) }
     let t = w.civil.towns[i]
-    if t.people == 0 { return zoom >= 3.4 }
+    if t.people == 0 { return !ancient(w.civil) && zoom >= 3.4 }
     i == w.home || i < STATES || t.station > 0 || (t.city && zoom >= 1.65) || zoom >= 3.4
 }
 
@@ -278,6 +279,7 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     sky.longitude = o.lon
     sky.political = o.political
     sky.layer = layer
+    let early = ancient(w.civil)
     if live && w.civil.month != sky.month {
         sky.month = w.civil.month
         sky.brightness.clear()
@@ -290,7 +292,7 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             // Stable load shedding. As supply recovers, neighbourhoods
             // come back online in the reverse order in which they went dark.
             let dark = cut > 0 && jitter(id.to_i64(), 1312) < cut * 10
-            sky.brightness.push(if dark { 0 } else { std.num.min(512, size).to_u32() })
+            sky.brightness.push(if dark { 0 } else if early { std.num.min(60, town.people / 180).to_u32() } else { std.num.min(512, size).to_u32() })
         }
     }
     // With a stationary camera, wind and sunlight move very slowly. Refresh
@@ -327,7 +329,8 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         let tile = if t < 0.5 { a } else { b }
         tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
         if live && o.political && tile.nation > 0 {
-            tile.nation = (w.civil.nations[tile.nation.to_u64() - 1].ruler + 1).to_u8()
+            let state = w.civil.nations[tile.nation.to_u64() - 1]
+            tile.nation = if early && state.population == 0 { 0 } else { (state.ruler + 1).to_u8() }
         }
         if sunlight < 0.167 && (a.lights > 0 || b.lights > 0) {
             let lights = a.lights.to_f64() * (1.0 - t) + b.lights.to_f64() * t
