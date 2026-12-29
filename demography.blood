@@ -28,9 +28,10 @@ priv fn demography(mut c: Society, years: i64) {
         let epidemic = g.population >= 1500 && p.ill == 0 &&
             jitter(c.seed.to_i64() + id.to_i64(), year_at(c, c.month) + 4221) < std.num.min(170, years * (2 + p.urban / 25))
         if epidemic { p.ill = 2 }
+        let care = skill(c, id, 5).to_i64() / 3
         let crisis = (100 - food) / 2 + (if g.invader < STATES { 9i64 } else { 0 }) +
             (if p.ill > 0 { std.num.max(3, 17 - access) } else { 0 })
-        p.life = std.num.clamp(31 + stage.to_i64() * 3 + g.tech * 3 + access / 2 - crisis / 2, 20, 91)
+        p.life = std.num.clamp(31 + stage.to_i64() * 3 + g.tech * 3 + care + access / 2 - crisis / 2, 20, 91)
         let adults = 1000 - p.young - p.elders
         p.fertility = std.num.clamp((79 - 9 * g.tech - p.urban / 6) * adults / 1000 - crisis / 4, 6, 45)
         p.mortality = std.num.clamp(980 / p.life + p.elders / 50 - g.tech + crisis, 6, 120)

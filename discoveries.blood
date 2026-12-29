@@ -35,6 +35,7 @@ priv fn local_technology(mut c: Society, id: u64) {
 priv fn forget(mut c: Society, id: u64) {
     let k = c.cultures[id]
     if k.stage == 0 { return }
+    lose_techniques(mut c, id)
     let lost = local_age(c, id)
     if k.ai { k.ai = false; k.computing = 0 }
     else if k.space { k.space = false; k.propulsion = 0 }
@@ -74,7 +75,7 @@ priv fn launch_ready(c: Society, id: u64) -> bool {
     let g = c.nations[id]
     let materials = available(c, id, IRON) && (available(c, id, OIL) || available(c, id, COAL) || g.frontier >= 2)
     let engines = supplied(c, id, 14) || (supplied(c, id, 11) && g.roads >= 30)
-    materials && engines && g.roads >= 12 && impediment(c, id, EQUIPMENT) < 25 && c.power.states[id].blackout < 20
+    skill(c, id, 11) >= 17 && skill(c, id, 2) >= 14 && materials && engines && g.roads >= 12 && impediment(c, id, EQUIPMENT) < 25 && c.power.states[id].blackout < 20
 }
 
 priv fn compute_ready(c: Society, id: u64) -> bool {
@@ -82,7 +83,7 @@ priv fn compute_ready(c: Society, id: u64) -> bool {
     let g = c.nations[id]
     let laboratories = g.policy == 3 || c.towns[id].station > 0 || g.science > 6 || g.cities >= 4
     let energy = k.drive == 1 || supplied(c, id, 13) || supplied(c, id, 26)
-    energy && laboratories && (available(c, id, EARTHS) || available(c, id, BLOODINIUM)) && supplied(c, id, 7) && impediment(c, id, NETWORK) < 15 && c.power.states[id].blackout < 20
+    skill(c, id, 9) >= 17 && skill(c, id, 10) >= 16 && energy && laboratories && (available(c, id, EARTHS) || available(c, id, BLOODINIUM)) && supplied(c, id, 7) && impediment(c, id, NETWORK) < 15 && c.power.states[id].blackout < 20
 }
 
 // Spaceflight and machine learning share computing but have independent
@@ -163,6 +164,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
             teacher = source
         }
     }
+    study_fields(mut c, id, gain, teacher)
     c.cultures[id].diaspora = STATES
     c.cultures[id].intelligence = STATES
     if stage == 8 {
@@ -171,7 +173,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     }
     let cost = learning_cost(c, id, stage)
     c.cultures[id].knowledge = std.num.min(cost, k.knowledge + gain)
-    if c.cultures[id].knowledge < cost { return }
+    if c.cultures[id].knowledge < cost || !foundation(c, id, stage) { return }
     let ore = available(c, id, IRON)
     let surplus = if early { g.grain > g.population / 4 } else { g.ration >= 80 }
     if stage == 0 && (t.people < 75 || g.drought > 0 || t.meal < 75) { return }
@@ -181,7 +183,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     if stage == 5 {
         if !surplus || !ore || g.roads < 6 || g.population < 15000 { return }
         let drive = primary_drive(c, id, sites)
-        if drive == 0 { return }
+        if drive == 0 || (drive == 1 && skill(c, id, 3) < 11) || (drive == 2 && skill(c, id, 4) < 10) { return }
         c.cultures[id].drive = drive
         if k.first_industry == 0 { c.cultures[id].first_industry = c.month }
         c.record(.Industry, id, teacher, drive.to_i64())

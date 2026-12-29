@@ -60,6 +60,9 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
         if !c.power.states.is_empty() {
             crop = crop * (100 + c.power.states[j].yield_change) / 100
         }
+        if !c.schools.is_empty() {
+            crop = crop * (96 + skill(c, j, 0).to_i64() + skill(c, j, 3).to_i64() / 2) / 100
+        }
         c.towns[i].output = crop
         c.nations[j].harvest += crop
     }

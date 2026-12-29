@@ -1,0 +1,110 @@
+namespace meanwhile
+
+// Each discipline has its own progress and borrows from another branch.
+// The catalogue is immutable. Saves only need level and partial work.
+priv const FIELDS: u64 = 12
+
+@derive(Copy, std.Json, bind.Pack)
+pub struct Discipline { level: u64 = 0, progress: i64 = 0 }
+
+priv fn discipline(f: u64) -> str {
+    ["Agriculture", "Metallurgy", "Navigation", "Hydraulics", "Energy", "Medicine", "Construction", "Communication", "Finance", "Mathematics", "Electronics", "Mechanics"][f].clone()
+}
+
+priv fn technique(f: u64, level: u64) -> str {
+    if level == 0 { return "Unexplored" }
+    match f {
+        0 => ["Gathering", "Seed beds", "Herding", "Terraces", "Ploughs", "Crop rotation", "Orchards", "Seed drills", "Greenhouses", "Fertilisers", "Threshers", "Tractors", "Cold chains", "Soil chemistry", "Precision farming", "Vertical farms", "Closed farms", "Orbital gardens"][level - 1].clone()
+        1 => ["Stone axes", "Kilns", "Copper working", "Tin alloys", "Bloomeries", "Forging", "Crucibles", "Blast furnaces", "Casting", "Coke smelting", "Steelmaking", "Alloys", "Electrolysis", "Stainless steel", "Titanium", "Superalloys", "Ceramics", "Smart metals"][level - 1].clone()
+        2 => ["Rafts", "Canoes", "Oars", "Square sails", "Keels", "Celestial fixes", "Lateen sails", "Compasses", "Charts", "Sextants", "Chronometers", "Steamships", "Submarines", "Radar", "Sonar", "Inertial guidance", "Satellite navigation", "Space navigation"][level - 1].clone()
+        3 => ["Wells", "Cisterns", "Ditches", "Canals", "Aqueducts", "Sluices", "Water wheels", "Locks", "Siphons", "Pumps", "Turbines", "Reservoirs", "Hydroelectricity", "Water treatment", "Reverse osmosis", "Desalination", "Water reuse", "Closed loops"][level - 1].clone()
+        4 => ["Hearths", "Charcoal", "Oil lamps", "Bellows", "Winding gears", "Windmills", "Mill races", "Coal pits", "Condensers", "Boilers", "Steam engines", "Combustion", "Dynamos", "Transformers", "Solar cells", "Grid batteries", "Fusion magnets", "Plasma power"][level - 1].clone()
+        5 => ["Splints", "Herbalism", "Midwifery", "Bandages", "Anatomy", "Sanitation", "Infirmaries", "Hospitals", "Microscopy", "Epidemiology", "Anaesthesia", "Antisepsis", "Radiography", "Antibiotics", "Intensive care", "Medical imaging", "Prosthetics", "Regeneration"][level - 1].clone()
+        6 => ["Shelters", "Mud brick", "Masonry", "Arches", "Mortar", "Roads", "Bridges", "Vaults", "Hoists", "Surveying", "Railways", "Concrete", "Elevators", "Steel towers", "Prefabrication", "Earthquake damping", "Smart grids", "Orbital habitats"][level - 1].clone()
+        7 => ["Oral history", "Symbols", "Counting", "Writing", "Alphabets", "Paper", "Manuscripts", "Movable type", "Printing press", "Postal routes", "Telegraphy", "Telephony", "Radio", "Television", "Packet networks", "Fibre optics", "Satellites", "Deep space links"][level - 1].clone()
+        8 => ["Barter", "Tallies", "Weights", "Ledgers", "Coinage", "Credit", "Bills of exchange", "Banking", "Double entry", "Insurance", "Capital markets", "Central banks", "Clearing houses", "Consumer credit", "Electronic payment", "Risk models", "Digital currency", "Automated markets"][level - 1].clone()
+        9 => ["Number sense", "Measures", "Geometry", "Arithmetic", "Fractions", "Algebra", "Trigonometry", "Logarithms", "Probability", "Calculus", "Statistics", "Logic", "Algorithms", "Information theory", "Optimisation", "Numerical analysis", "Learning theory", "Machine inference"][level - 1].clone()
+        10 => ["Beads", "Glass", "Lenses", "Insulators", "Magnets", "Optics", "Static charge", "Conductors", "Capacitors", "Batteries", "Induction", "Circuits", "Relays", "Transistors", "Integrated circuits", "Processors", "Accelerators", "Photonics"][level - 1].clone()
+        _ => ["Levers", "Wheels", "Axles", "Pulleys", "Gears", "Cams", "Clocks", "Lathes", "Bearings", "Pistons", "Machine tools", "Motors", "Aeronautics", "Jet engines", "Rocket engines", "Flight computers", "Launch vehicles", "Reusable rockets"][level - 1].clone()
+    }
+}
+
+priv fn skill(c: Society, id: u64, f: u64) -> u64 {
+    if c.schools.is_empty() { return 0 }
+    c.schools[id * FIELDS + f].level
+}
+
+priv fn speciality(c: Society, id: u64, f: u64) -> i64 {
+    let boost = if f == 0 || f == 3 { c.basins[id].water / 2 }
+        else if f == 2 && c.nations[id].ports > 0 { 80i64 }
+        else if f == 1 && raw(c, id, IRON).reserve > 0 { 44i64 }
+        else if f == 4 && raw(c, id, COAL).reserve > 0 { 32i64 }
+        else if f == 8 && c.basins[id].exports > 0 { 41i64 }
+        else if f == 5 && c.people[id].ill > 0 { 38i64 }
+        else if f == 10 && available(c, id, BLOODINIUM) { 104i64 }
+        else { 0i64 }
+    54 + deposit(c, id, 2440 + f.to_i64()) % 74 + boost
+}
+
+priv fn field_cost(level: u64) -> i64 {
+    [85i64, 125, 197, 275, 380, 490, 550, 710, 830, 680, 595, 365, 410, 490, 575, 655, 825, 1060][level]
+}
+
+priv fn study_fields(mut c: Society, id: u64, effort: i64, teacher: u64) {
+    let stage = c.cultures[id].stage
+    let ceiling = std.num.min(18u64, 3 + 2 * stage)
+    let links = [3u64, 4, 9, 6, 11, 7, 1, 6, 7, 7, 9, 1]
+    let before = Vec.filled<u64>(FIELDS, 0)
+    for f in 0..FIELDS { before[f] = skill(c, id, f) }
+    for f in 0..FIELDS {
+        let field = c.schools[id * FIELDS + f]
+        let n = field.level
+        if n >= ceiling || n > before[links[f]] + 2 { continue }
+        if (f == 2 && n >= 16 || f == 7 && n >= 16 || (f == 0 || f == 6 || f == 11) && n == 17) && !c.cultures[id].space { continue }
+        if f == 9 && n == 17 && !c.cultures[id].ai { continue }
+        if f == 4 && n >= 16 && c.nations[id].frontier < 2 { continue }
+        if n >= 12 && ((f == 11 && before[4] < 11) || (f == 10 && before[1] < 10)) { continue }
+        let taught = teacher < STATES && skill(c, teacher, f) > n
+        let work = effort * (speciality(c, id, f) + (if taught { 45i64 } else { 0 }))
+        field.progress += std.num.max(1, work / 100)
+        if field.progress >= field_cost(n) {
+            field.progress -= field_cost(n)
+            field.level += 1
+            c.cultures[id].techniques += 1
+            if field.level == 18 || (field.level > 5 && field.level % 4 == 0 && field.level > c.leads[f]) {
+                c.record(.Pioneer, id, f, field.level.to_i64())
+            }
+            c.leads[f] = std.num.max(c.leads[f], field.level)
+        }
+        c.schools[id * FIELDS + f] = field
+    }
+}
+
+// Milestones summarise the local portfolio. Coastal and inland societies
+// can finance printing and mechanisation through different routes.
+priv fn foundation(c: Society, id: u64, stage: u64) -> bool {
+    match stage {
+        0 => skill(c, id, 0) >= 2
+        1 => skill(c, id, 1) >= 4
+        2 => skill(c, id, 1) >= 5 && skill(c, id, 4) >= 4
+        3 => skill(c, id, 3) >= 7 && skill(c, id, 11) >= 5
+        4 => skill(c, id, 7) >= 9 && (skill(c, id, 2) >= 8 || skill(c, id, 8) >= 7)
+        5 => skill(c, id, 11) >= 11 && skill(c, id, 1) >= 9 && (skill(c, id, 3) >= 11 || skill(c, id, 4) >= 10)
+        6 => skill(c, id, 4) >= 13 && skill(c, id, 10) >= 11
+        _ => skill(c, id, 9) >= 13 && skill(c, id, 10) >= 15
+    }
+}
+
+priv fn lose_techniques(mut c: Society, id: u64) {
+    // The most advanced workshops are vulnerable to loss of specialists.
+    let highest = id * FIELDS
+    for f in 1..FIELDS {
+        let i = id * FIELDS + f
+        if c.schools[i].level > c.schools[highest].level { highest = i }
+    }
+    if c.schools[highest].level > 0 {
+        c.schools[highest].level -= 1
+        c.schools[highest].progress = 0
+        c.cultures[id].techniques -= 1
+    }
+}

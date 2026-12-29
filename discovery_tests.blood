@@ -5,6 +5,7 @@ test "local industry follows resources across calendar dates" {
     let c = opening(0, 0).replay(sites, 0)
     c.month = 8
     let id = 0u64
+    taught_through(mut c, id, 11)
     c.cultures[id].stage = 5
     c.cultures[id].knowledge = learning_cost(c, id, 5)
     c.nations[id].roads = 10
@@ -37,6 +38,7 @@ test "local industry follows resources across calendar dates" {
     old.exchange = Exchange.open()
     old.begin_power(sites)
     old.nations[8].roads = 0
+    taught_through(mut old, 8, 11)
     old.cultures[8].stage = 5
     old.cultures[8].knowledge = 99999
     old.nations[8].population = 20000
@@ -49,6 +51,7 @@ test "machine learning and spaceflight are independent and can be lost" {
     let sites = mission_sites()
     let c = opening(0, 0).replay(sites, 0)
     c.month = 5
+    taught_through(mut c, 0, 17)
     c.cultures[0].stage = 8
     c.cultures[0].drive = 1
     c.towns[0].station = 1

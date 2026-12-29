@@ -103,6 +103,7 @@ priv fn origin_at(index: u64, seed: u64) -> bool { (index + seed) % 8 == 0 }
 // economic activity, urban lights, or population until people arrive.
 @derive(Copy, std.Json, bind.Pack)
 pub struct Culture {
+    techniques: u64 = 0
     stage: u64 = 0
     knowledge: i64 = 0
     founded: u64 = 0
@@ -139,6 +140,8 @@ priv fn first_camps(mut c: Society, sites: Vec<Place>) {
     c.ruins = sites.len()
     c.news.clear()
     c.first_settled = Vec.filled<u64>(sites.len(), 0)
+    c.schools = Vec.filled<Discipline>(STATES * FIELDS, Discipline {})
+    c.leads = Vec.filled<u64>(FIELDS, 0)
     geology(mut c, sites)
     c.people = Vec.filled<Population>(STATES, Population {})
     c.cultures = Vec.filled<Culture>(STATES, Culture {})
@@ -179,6 +182,11 @@ priv fn settle_region(mut c: Society, sites: Vec<Place>, from: u64) {
     let stage = c.cultures[from].stage
     c.cultures[to] = Culture { stage: if stage > 1 { stage - 1 } else { 0 }, founded: c.month,
         inherited: from, contact: from, knowledge: c.cultures[from].knowledge / 2 }
+    for f in 0..FIELDS {
+        let level = skill(c, from, f) * 3 / 4
+        c.schools[to * FIELDS + f] = Discipline { level }
+        c.cultures[to].techniques += level
+    }
     c.nations[to].free_since = c.month
     c.nations[to].ruler = to
     c.people[to].balance += n

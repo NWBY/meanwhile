@@ -38,3 +38,22 @@ test "scarce deposits stay unique and a link cannot invent metal" {
     assert raw(c, 0, IRON).supplier == 1 && raw(c, 1, IRON).stock == 1
     assert resources_balance(c)
 }
+
+priv fn taught_through(mut c: Society, id: u64, level: u64) {
+    for f in 0..FIELDS { c.schools[id * FIELDS + f].level = level }
+    c.cultures[id].techniques = level * FIELDS
+}
+
+test "cross-discipline requirements and maritime specialisation" {
+    let c = opening(0, 0).replay(mission_sites(), 0)
+    let inland = speciality(c, 0, 2)
+    c.nations[0].ports = 0
+    assert inland > speciality(c, 0, 2)
+    taught_through(mut c, 0, 11)
+    assert foundation(c, 0, 5)
+    c.schools[11].level = 8
+    assert !foundation(c, 0, 5)
+    for f in 0..FIELDS {
+        for n in 1..19u64 { assert !technique(f, n).is_empty() }
+    }
+}
