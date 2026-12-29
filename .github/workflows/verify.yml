@@ -56,6 +56,8 @@ jobs:
           "$app" --preview-press build/press.png
           "$app" --preview-create build/create.png
           "$app" --preview-origins build/origins.png
+          "$app" --preview-origins-small build/meanwhile-small.png --theme Meanwhile
+          "$app" --preview-create build/create-meanwhile.png --theme Meanwhile
           "$app" --preview-mixed-small build/mixed-small.png
           "$app" --preview-research build/research.png
           "$app" --preview-rare build/rare.png

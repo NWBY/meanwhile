@@ -6,7 +6,12 @@ Watch a fictional planet while Claude Code and Codex work. Follow a camp from it
 
 ## Try Meanwhile Origins
 
-This branch uses the crimson, near-black and warm white palette of [Blood](https://blood-lang.org/). Its native controls use system display and monospaced faces. Globe terrain, clouds and weather keep their own colours. Some screenshots lower in this guide show the earlier theme.
+Choose a theme when you create a world or use the two buttons below the globe. Press **T** while watching to switch. The app remembers your choice in `theme-v1` in that world’s directory. You can change themes while paused or reviewing the archive.
+
+- [**Blood**](docs/origins.png) is the default on this branch. It uses the [Blood](https://blood-lang.org/) palette, crimson highlights and monospaced numbers.
+- [**Meanwhile**](docs/meanwhile.png) restores the original navy background, mint highlights, rounded controls and proportional type.
+
+Both themes share the same simulation. Terrain, weather and rare minerals keep their own colours.
 
 Open **Meanwhile Origins.app** from `build`. The experimental executable `meanwhile-origins` defaults to `~/.meanwhile-origins` for its journal, lock, inbox and socket. It can run alongside the normal app. An explicit `MEANWHILE_HOME` takes precedence. Leave that variable unset to keep the default directories separate. The experiment does not change agent settings on launch. **Connections** edits the same provider settings as the original app if you choose to apply a change.
 
@@ -130,10 +135,10 @@ Choose **Power** and pick a country on the globe, or follow a row in the ranking
 
 ![An invasion of Valan by Merenne, with supply coverage and trust in neighbouring countries.](docs/power.png)
 
-- **Nations** ranks flashpoints first. Look for red convoys during invasions and blockades, amber formations during drills and parades, and crowds at protests. Mint lines show the selected country's trade agreements. Click a neighbour to see the other side of a dispute. Click the neighbour heading to page through additional relationships.
+- **Nations** ranks flashpoints first. Look for red convoys during invasions and blockades, amber formations during drills and parades, and crowds at protests. Lines in the theme accent colour show the selected country's trade agreements. Click a neighbour to see the other side of a dispute. Click the neighbour heading to page through additional relationships.
 - **[Leaders](docs/leaders.png)** shows names, ages, terms, approval, corruption, temperament and priorities. Select a leader with low approval. Watch whether concessions, an early vote or a military response follows. Monarchs pass their family name to an heir. A leader facing defeat can suspend elections.
-- **[Companies](docs/companies.png)** opens with the most valuable firms. Click the ranking heading **↻** to cycle through value, staff, profit, political influence, annual sales growth, global market share and unmet demand. The mint marker is the headquarters. Amber markers show branch offices. A second firm in the same country appears below the accounts.
-- **Supply** on a company profile shows its customers around the globe. Amber marks the headquarters. Mint marks client districts with less than a quarter of demand unmet. Coral marks larger shortages. Click a customer to see local conditions. Choose **Accounts** to return to the financial report. A supplier link in **Nations** or **Economy** opens the company behind the worst current shortage, or the local power supplier when services are healthy.
+- **[Companies](docs/companies.png)** opens with the most valuable firms. Click the ranking heading **↻** to cycle through value, staff, profit, political influence, annual sales growth, global market share and unmet demand. The marker in the theme accent colour shows the headquarters. Amber markers show branch offices. A second firm in the same country appears below the accounts.
+- **Supply** on a company profile shows its customers around the globe. Amber marks the headquarters. The theme accent marks client districts with less than a quarter of demand unmet. Coral marks larger shortages. Click a customer to see local conditions. Choose **Accounts** to return to the financial report. A supplier link in **Nations** or **Economy** opens the company behind the worst current shortage, or the local power supplier when services are healthy.
 - **History** opens the country's political and business coverage in the Chronicle. From a company it follows that registration through changes of industry. Use **Power** in the Chronicle to switch back to the local political record. A story opens the current profile for the edition you are viewing. Seek to the month of the story to see conditions at the time.
 
 [See the compact Power view.](docs/power-small.png)
@@ -226,7 +231,7 @@ In Origins, a project starts at an inhabited hearth and can gather food, trade s
 
 In monthly play each new project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
 
-In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Crimson marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. The theme accent marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
 
 Missions build reputation. After five qualifying runs, the host community gets a named viaduct, academy or hospital. It can keep adding jobs, research or housing while funds last. The project earns national recognition at 70 reputation. Shared work in a district can produce an alliance or rivalry. These relationships can affect local investment, employment and trust between neighbouring governments. A startup founded by a project retains its link through industry changes. A project receives a historic entry if its firm reaches half of its market at an annual review.
 
@@ -346,7 +351,8 @@ Local ad-hoc signing is for development. The app has no distribution signature o
 build/meanwhile --postcard build/harbour.png
 build/meanwhile --preview build/planet.png
 build/meanwhile --preview-create build/create.png
-build/meanwhile --preview-origins build/origins.png
+build/meanwhile --preview-origins build/origins.png --theme Blood
+build/meanwhile --preview-origins build/meanwhile.png --theme Meanwhile
 build/meanwhile --preview-origins-small build/origins-small.png
 build/meanwhile --preview-ages build/ages.png
 build/meanwhile --preview-mixed build/mixed.png
@@ -381,7 +387,7 @@ build/meanwhile --preview-fronts build/fronts.png
 build/meanwhile --preview-recovery build/recovery.png
 ```
 
-The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. The hurricane sheet captures the first six hurricanes at the same age, zoom and local solar time in a fresh simulation. The second sheet catches thunderstorms during lightning flashes. None of these commands install hooks.
+Preview commands accept `--theme Blood` or `--theme Meanwhile` after the output path. They default to Blood and leave your saved choice alone. The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. The hurricane sheet captures the first six hurricanes at the same age, zoom and local solar time in a fresh simulation. The second sheet catches thunderstorms during lightning flashes. None of these commands install hooks.
 
 ## Performance and simulation checks
 
