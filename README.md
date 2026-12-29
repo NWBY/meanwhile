@@ -6,7 +6,7 @@ A fictional planet to watch on your second monitor while Claude Code and Codex w
 
 ## Try the Observatory interface
 
-This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v3 journal. The planet takes a few seconds to generate at launch.
+This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v4 journal. The planet takes a few seconds to generate at launch.
 
 **World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
 
@@ -48,14 +48,34 @@ The atmosphere updates once per simulated month on a 128 × 64 grid. The rendere
 
 Choose **Power** and pick a country on the globe, or follow a row in the rankings. Switch subjects to see the same country from different angles. The arrows page through the full lists.
 
-![The Nations view shows the separatist uprising in Irenne and trust in its neighbours.](docs/power.png)
+![An invasion of Valan by Merenne, with supply coverage and trust in neighbouring countries.](docs/power.png)
 
 - **Nations** ranks flashpoints first. Look for red convoys during invasions and blockades, amber formations during drills and parades, and crowds at protests. Mint lines show the selected country's trade agreements. Click a neighbour to see the other side of a dispute. Click the neighbour heading to page through additional relationships.
 - **[Leaders](docs/leaders.png)** shows names, ages, terms, approval, corruption, temperament and priorities. Select a leader with low approval. Watch whether concessions, an early vote or a military response follows. Monarchs pass their family name to an heir. A leader facing defeat can suspend elections.
-- **[Companies](docs/companies.png)** ranks employers by workforce. The mint marker is the headquarters, amber markers are branches and lines link the business across borders. Click a second firm in the same country to compare them. Profit and cash are in abstract operating credits.
+- **[Companies](docs/companies.png)** opens with the most valuable firms. Click the ranking heading **↻** to cycle through value, staff, profit, political influence, annual sales growth, global market share and unmet demand. The mint marker is the headquarters. Amber markers show branch offices. A second firm in the same country appears below the accounts.
+- **Supply** on a company profile shows its customers around the globe. Amber marks the headquarters. Mint marks client districts with less than a quarter of demand unmet. Coral marks larger shortages. Click a customer to see local conditions. Choose **Accounts** to return to the financial report. A supplier link in **Nations** or **Economy** opens the company behind the worst current shortage, or the local power supplier when services are healthy.
 - **History** opens the country's political and business coverage in the Chronicle. From a company it follows that registration through changes of industry. Use **Power** in the Chronicle to switch back to the local political record. A story opens the current profile for the edition you are viewing. Seek to the month of the story to see conditions at the time.
 
 [See the compact Power view.](docs/power-small.png)
+
+## Follow a company across centuries
+
+A fresh world with no agent interventions produced this history. The same run can be inspected with `build/observatory --simulate 258`.
+
+| January | Most valuable firm | Employees | Active industries |
+| --- | --- | ---: | ---: |
+| 1900 | Velov Bank | 175,537 | 14 |
+| 1925 | Sol Electric | 253,394 | 14 |
+| 1950 | Maran Foods | 432,273 | 15 |
+| 2000 | Sol Payments | 44,279 | 17 |
+| 2025 | Varan Cloud | 10,113 | 19 |
+| 2050 | Vector Robotics | 124,659 | 20 |
+
+**Serik Aviation** opened in Merenne in 1923. It switched to solar power in 1977. By April 2063, Serik Solar held contracts for 74% of global electricity demand. A cyberattack that month halted its operations until July. It was the primary supplier for 109 districts and the backup for three. Grid shortfalls reached at least 25% in all 112 that April. By July, no district remained above that threshold. The total electricity deficit was equivalent to the demand of 2.60 billion people. A district can have partial service, so that figure measures missing supply.
+
+![Serik Solar offline in April 2063. Coral squares mark major shortages among the company's customers.](docs/outage.png)
+
+The preview finds the first attack on a grid provider that interrupts demand equivalent to more than half the population. It runs the ordinary simulation from 1842 in memory. No incident, firm or outcome is inserted. The starting geography and events are deterministic. Agent-funded research or importing a different history can change the result.
 
 ## Watch civilisation evolve
 
@@ -78,15 +98,23 @@ Food prices, housing and job shortages, corruption, inequality, occupation and w
 
 Military budgets draw labour from farms. Readiness, troop strength, technology, allies and unrest influence a year-long campaign. Blockades and sanctions stop bilateral grain shipments. Occupation changes control of a whole district. The 128 original districts keep their names and census records. Forces, households and employment are modelled in aggregate. Animated formations show strategic orders.
 
-Each district can support two firms. Agriculture, shipping and mining come first. Research opens specialist industries from rail to pharmaceuticals, aviation, chips and space. Companies employ residents at their headquarters and branches, invest in towns and research, and can influence policy through lobbying. A firm can raise prices during shortages, face nationalisation or fail. Three consecutive weak quarters close a foreign branch. Each location then has room for other operators.
+### Companies and their customers
+
+Each district can host two company headquarters. The first opens at settlement and research unlocks the second. The 29 industries have different labour needs, minimum technologies, earliest dates and demand curves. Firms weigh local resources, trade access, skills, competition and prospects against the capital and customers they would lose by switching. Established industries can survive for centuries. Three weak quarters close a foreign office. Governments can nationalise or privatise a firm. Rivals can buy contracts from a bankrupt company.
+
+Accounts use abstract credits. Estimated value combines assets, earnings, sales, growth, industry margins and operating capacity. Orra estimates the worth of a business without simulating a stock exchange. Sales and earnings cover the trailing twelve months, or the available history for a new business. Growth compares two complete years. Ownership, employment and contracts can change independently.
+
+Districts procure food, freight, materials, credit, electricity, medicine, data and equipment. Annual tenders are staggered across months. A firm can become the primary or backup supplier abroad without opening an office there. Investment, capacity, trade relations, incumbency and reliability influence bids. Local provision, reserve capacity and a second supplier can soften a failure. A shock encourages investment in reserves and can cost the supplier future business.
+
+A strike, damaged headquarters, war, operational failure or simulated cyberattack can interrupt service. The direct effects reach customers that month. Businesses see the previous month's input shortages, so a power failure can eventually slow a distant customer of a data provider. Credit shortages deplete savings, logistics failures restrict grain shipments and medicine shortages increase mortality. Lost work, prices and outages affect happiness and political pressure. On the night side of the planet, a repeatable subset of settlements goes dark in proportion to the district's electricity deficit. The simulation models service contracts at district scale. It does not calculate individual power lines or trace individual households.
 
 ![Greyhaven's economy and the surrounding road network.](docs/economy.png)
 
 ### Saves and offline time
 
-The app writes a versioned journal to `~/.meanwhile/orra-v3.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather and Power begin and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+The app writes a versioned journal to `~/.meanwhile/orra-v4.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather, Power and the current company model begin and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
 
-When no v3 file exists, the app reads `orra-v2.json` first and falls back to `orra-v1.json` if v2 is absent. It leaves the old files intact. The earlier months replay under their original rules. Leaders and firms enter at the upgrade date. Progress in an older build after this point stays separate.
+When no v4 file exists, the app tries `orra-v3.json`, `orra-v2.json` and `orra-v1.json` in that order. It leaves the old files intact. Earlier months replay under their original rules. An existing v3 employer keeps its founding date, industry, sites and cash. The new contract and financial records start at the upgrade boundary. Progress in an older build after this point stays separate.
 
 While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
 
@@ -190,6 +218,7 @@ build/observatory --preview-power build/power.png
 build/observatory --preview-power-small build/power-small.png
 build/observatory --preview-leaders build/leaders.png
 build/observatory --preview-companies build/companies.png
+build/observatory --preview-outage build/outage.png
 build/observatory --preview-weather build/weather.png
 build/observatory --preview-hurricanes build/hurricanes.png
 build/observatory --preview-fronts build/fronts.png
@@ -207,7 +236,7 @@ build/observatory --simulate 100
 build/observatory --benchmark
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports political, business and weather events, settlement strikes and completed repairs. It checks the population equation every month. At least every decade it reconciles trade, national totals and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -221,7 +250,8 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `atlas.blood` | Globe input, directory and inspection panel |
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
 | `civic.blood`, `diplomacy.blood` | Leaders, public pressure, treaties, armed forces and campaigns |
-| `industry.blood` | Companies, employment, lobbying and foreign branches |
+| `industry.blood`, `enterprise.blood` | Company strategy, investment, valuation, jobs, lobbying and branches |
+| `supply.blood` | Service tenders, production, disruption, reserves and recovery |
 | `power_panel.blood`, `power_map.blood`, `bulletin.blood` | Rankings, profiles, political map activity and headlines |
 | `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |

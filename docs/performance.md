@@ -1,12 +1,13 @@
 # Performance checks
 
-Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally signed release build. These are single runs on a shared machine. Offscreen timing includes image upload, layout and presentation. Physical display refresh, input latency, intentional frame pacing and window resizing are outside the measurement.
+Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally signed release build. The tables show the final verification run on a shared machine. Additional runs below illustrate variability. Offscreen timing includes image upload, layout and presentation. Physical display refresh, input latency, intentional frame pacing and window resizing are outside the measurement.
 
 ## Reproduce the run
 
 ```sh
 app="build/Meanwhile Observatory.app/Contents/MacOS/meanwhile"
 "$app" --simulate 100
+"$app" --simulate 258
 "$app" --simulate 1000
 "$app" --benchmark
 ```
@@ -19,29 +20,30 @@ The simulation, journal, cloud textures and Power rankings run on the worker. Th
 
 | Offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| World rotating | 14.42 ms | 14.98 ms | 20.74 ms | 19.68 ms | 23.00 ms |
-| Atlas panning at 4.2× | 11.75 ms | 11.82 ms | 17.69 ms | 18.90 ms | 24.84 ms |
-| Stationary atlas at 4.2× | 4.18 ms | 4.60 ms | 15.48 ms | 15.65 ms | 17.23 ms |
-| Power · Nations | 5.22 ms | 6.44 ms | 14.19 ms | 14.78 ms | 17.98 ms |
-| Power · Leaders | 5.59 ms | 6.52 ms | 14.60 ms | 15.12 ms | 18.76 ms |
-| Power · Companies | 4.68 ms | 4.90 ms | 14.79 ms | 14.76 ms | 17.62 ms |
+| World rotating | 9.52 ms | 10.42 ms | 10.38 ms | 11.05 ms | 12.36 ms |
+| Atlas panning at 4.2× | 8.46 ms | 8.67 ms | 8.89 ms | 9.40 ms | 15.15 ms |
+| Stationary atlas at 4.2× | 2.61 ms | 2.67 ms | 6.79 ms | 5.47 ms | 8.49 ms |
+| Power · Nations | 3.43 ms | 3.32 ms | 4.75 ms | 5.21 ms | 6.73 ms |
+| Power · Leaders | 3.51 ms | 3.11 ms | 6.11 ms | 5.20 ms | 6.56 ms |
+| Power · Companies | 3.04 ms | 3.41 ms | 4.01 ms | 4.15 ms | 4.48 ms |
+| Power · Supply | 3.23 ms | 3.36 ms | 3.75 ms | 4.08 ms | 4.40 ms |
 
-Each Power pass focuses on the top-ranked subject at the start of the pass. The camera stays still while the world, subject data and overlays animate. The three Power views stayed within 16.67 ms at p95 under stress. Some individual frames and the rotating and panning p95 exceeded that budget. A stationary camera spreads background updates over ten frames. Changing the camera requires a full repaint.
+The Power views focus on the highest-ranked subject at the start of each pass. Supply follows the leading electricity provider by contracted share. A stationary camera spreads background updates over ten frames. The supply overlay shows customer sites and samples at most four paths per frame. Investment decisions, supplier bids, accounts and ranking sorts run outside the window thread.
 
-The original weather build's rotating median under stress varied from 10.19 ms at the start of development to 14.31 ms on a control run shortly before signing the new build. The latter run measured 19.22 ms at p95. Scene changes and background load make small differences between builds hard to attribute. The new and original simulations also reach different states by the time the stress test starts.
+In an earlier measurement during development, Companies and Supply reached 4.44 ms and 4.83 ms at p95 under stress. Rotating orbit reached 23.55 ms and Nations reached 19.11 ms, exceeding the 16.67 ms frame budget for 60 Hz. A baseline of the previous release measured 22.77 ms for orbit and 15.68 ms for Companies. Scene changes and background load make the difference between runs difficult to attribute. These timings cannot guarantee a steady frame rate.
 
 ## Worker and adoption
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Worker simulation step | 780 | 1,129 µs | 1,515 µs | 1,881 µs | 3,447 µs |
-| Atomic journal write | 780 | 295 µs | 467 µs | 577 µs | 7,475 µs |
-| Worker snapshot, rankings, census and weather | 780 | 1,097 µs | 5,762 µs | 6,571 µs | 9,670 µs |
-| Window snapshot adoption | 779 | 12 µs | 25 µs | 31 µs | 56 µs |
+| Worker simulation step | 910 | 1,098 µs | 1,165 µs | 1,187 µs | 2,699 µs |
+| Atomic journal write | 910 | 232 µs | 328 µs | 416 µs | 7,342 µs |
+| Worker snapshot, rankings, census and weather | 910 | 955 µs | 5,290 µs | 5,520 µs | 5,700 µs |
+| Window snapshot adoption | 907 | 10 µs | 26 µs | 30 µs | 34 µs |
 
-The final report arrived after the last timed frame. Window adoption includes the snapshot swap, Chronicle append and lead-story selection. Opening a long Chronicle or seeking to a different date incurs additional work. An open Chronicle filters new stories incrementally on normal advances. Replay skips the intermediate cloud textures and rankings.
+Three completed reports arrived after the final timed frame. Adoption includes the snapshot swap, Chronicle append and lead-story selection. An open Chronicle filters new stories incrementally on normal advances. Explicit time travel reconstructs the requested edition on the worker and skips intermediate textures and rankings.
 
-World generation took 2.57 seconds. The worker caught up on 100 years in 1.20 seconds. Before Power, the control run's median simulation step was 993 µs and a century of catch-up took 1.05 seconds. Computing the harvest policy for each settlement individually initially cost 1.53 ms per simulated month in a headless run. Applying it once per country brought the median close to one millisecond with firms enabled.
+World generation took 2.23 seconds. Reconstructing a century on the worker took 1.14 seconds. The prior release measured 1.18 ms per worker step at the median, and 11 µs to adopt the result. The additional Supply benchmark brings the sample count from 780 to 910.
 
 ## Following a hurricane
 
@@ -49,50 +51,58 @@ The benchmark follows Hurricane Alba with the forecast track, Weather panel and 
 
 | View | Median | p95 | Maximum |
 | --- | ---: | ---: | ---: |
-| Forecast tracker | 6.72 ms | 16.21 ms | 18.61 ms |
-| Hurricane at 18× | 14.67 ms | 23.25 ms | 27.92 ms |
+| Forecast tracker | 4.96 ms | 5.31 ms | 5.38 ms |
+| Hurricane at 18× | 13.15 ms | 13.64 ms | 13.88 ms |
 
 ## Long-run checks
 
-The CLI verifies the population equation every month. At least once per decade it reconciles country populations, cities, trade, employee counts, branches and town payrolls. It also checks that each bilateral relationship is unique, trust is bounded and every defence pact has an active trade agreement.
+The CLI verifies the population equation every month. At least once per decade it reconciles country populations, cities, trade, employee counts, branches and town payrolls. It checks that each bilateral relationship is unique, trust is bounded and every defence pact has an active trade agreement. It also checks the active supplier and sector of each contract, aggregate contracted volume against demand, sector counts, rolling sales and trailing profit.
 
 | Headless run | Total | Month median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 100 years | 1.309 s | 1,087 µs | 1,250 µs | 1,288 µs | 1,744 µs |
-| 1,000 years | 14.053 s | 1,148 µs | 1,265 µs | 1,569 µs | 17,300 µs |
+| 100 years | 1.142 s | 948 µs | 1,025 µs | 1,049 µs | 1,313 µs |
+| 258 years | 3.066 s | 1,000 µs | 1,041 µs | 1,065 µs | 1,689 µs |
+| 1,000 years | 12.102 s | 987 µs | 1,050 µs | 1,483 µs | 8,043 µs |
 
-Both runs begin in January 1842 and exclude world generation from the timer. In January 1942 the world had 3,793,182,762 residents and 124 sovereign countries. The millennium produced 1,001,008 Chronicle entries and 4,880,253,722 residents. Longer seeks reconstruct earlier events from the journal while the window displays the last completed edition.
+All runs begin in January 1842. The timer excludes generation. In January 1942 the world had 3,637,043,688 residents and 125 sovereign countries. The millennium produced 1,098,281 Chronicle entries and 4,825,793,044 residents.
 
 | Events | 100 years | 1,000 years |
 | --- | ---: | ---: |
-| International wars | 90 | 855 |
-| Wars in the second half of the run | 50 | 393 |
-| Annexations | 65 | 602 |
-| Restorations of independence | 61 | 600 |
-| New trade pacts | 299 | 2,507 |
-| Pacts ended by falling trust | 247 | 2,379 |
-| Elections | 2,448 | 24,145 |
-| Protests | 1,443 | 8,322 |
-| General strikes | 325 | 1,816 |
-| Civil wars | 92 | 776 |
-| Revolutions | 35 | 233 |
-| Coups | 12 | 243 |
-| Naval drills | 323 | 3,130 |
-| Blockades | 225 | 2,408 |
-| Companies founded, including initial firms | 608 | 1,179 |
-| Bankruptcies | 354 | 923 |
-| Nationalisations | 128 | 349 |
-| Overseas openings | 6,272 | 57,949 |
-| Overseas closures after losses | 5,138 | 55,822 |
+| International wars | 87 | 897 |
+| Wars in the second half | 42 | 457 |
+| Annexations | 61 | 644 |
+| Restorations of independence | 58 | 642 |
+| New trade pacts | 303 | 2,716 |
+| Pacts ended by falling trust | 244 | 2,587 |
+| Elections | 2,541 | 24,060 |
+| Protests | 1,293 | 9,648 |
+| General strikes | 293 | 2,174 |
+| Civil wars | 98 | 918 |
+| Revolutions | 50 | 253 |
+| Coups | 6 | 283 |
+| Naval drills | 288 | 3,167 |
+| Blockades | 229 | 2,590 |
+| Companies founded, including initial firms | 639 | 4,091 |
+| Bankruptcies | 388 | 3,846 |
+| Nationalisations | 70 | 456 |
+| Privatisations | 9 | 314 |
+| Overseas openings | 7,316 | 44,564 |
+| Overseas closures after losses | 6,026 | 42,160 |
+| Changes of industry | 268 | 1,330 |
+| Acquisitions of failed companies’ contracts | 11 | 41 |
+| Operational shutdowns | 249 | 2,794 |
+| Cyberattacks | 0 | 1,358 |
+| District power shortages | 113 | 4,994 |
+| Other district service shortages | 1,272 | 36,516 |
 | Hurricanes | 201 | 2,001 |
 | Thunderstorms | 1,200 | 12,000 |
 | Blizzards | 477 | 4,783 |
 | Wildfires | 311 | 3,009 |
 | Eruptions | 36 | 381 |
 | Earthquakes | 121 | 1,268 |
-| Tsunamis | 17 | 235 |
+| Tsunamis | 17 | 237 |
 | Asteroid impacts | 0 | 1 |
 
-These are event counts for a single deterministic world. A demonstration can become a strike or a civil war. The categories overlap. Across 160 bilateral links, trust ranged from −100 to 100 at both endpoints. In the earlier model, rising trust permanently protected 126 of 128 countries by year 100. The new rules allow former allies to go to war, and tests cover a betrayal at maximum trust.
+These are event counts for one deterministic world. Categories overlap. A shortage is recorded when unmet district demand crosses 25%. One operator failure can therefore produce many district events. The largest grid breach through 2100 was the April 2063 [Serik Solar outage](outage.png). The provider resumed operations in July, when zero districts still met the 25% threshold. The millennium’s largest grid breach hit Serell Fusion in August 2664, with service resuming in September.
 
-The first company model opened 2,068 overseas branches in a millennium and ran out of suitable sites. After adding withdrawals for sustained local losses, firms opened 28,588 overseas branches in years 501–1,000.
+The controlled outage test holds the fault constant and varies the customer contracts. A primary provider responsible for 85% of demand goes offline. In the single-provider district, the immediate deficit is 85%. An alternate supplies 28 percentage points in a second district and reserves cover 20 more, leaving 37% unmet. A third district on a separate power supply stays lit. The next month it experiences a data shortfall because its telecom provider operates from the first district.
