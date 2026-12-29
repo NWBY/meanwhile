@@ -52,18 +52,47 @@ priv fn forget(mut c: Society, id: u64) {
     c.record(.LostArt, id, 0, lost.to_i64())
 }
 
+// A catalogue entry alone is no supply. Production can be domestic,
+// contracted, or imported across a current trading or diplomatic link.
+priv fn operating(c: Society, slot: u64, sector: u64) -> bool {
+    if slot >= CHARTERS { return false }
+    let f = c.power.firms[slot]
+    f.active && f.sector == sector && f.output >= 55 && f.until <= c.month
+}
+
+priv fn supplied(c: Society, id: u64, sector: u64) -> bool {
+    if operating(c, id, sector) || operating(c, id + STATES, sector) { return true }
+    let service = c.exchange.sectors[sector].service
+    let d = c.exchange.deals[id * SERVICES + service]
+    if d.shortage >= 25 { return false }
+    if operating(c, d.lead, sector) || operating(c, d.backup, sector) { return true }
+    let peer = c.cultures[id].contact
+    peer < STATES && (operating(c, peer, sector) || operating(c, peer + STATES, sector))
+}
+
+priv fn launch_ready(c: Society, id: u64) -> bool {
+    let g = c.nations[id]
+    let materials = deposit(c, id, 820) >= 425 || (c.cultures[id].contact < STATES && impediment(c, id, MATERIALS) < 15)
+    let engines = supplied(c, id, 14) || (supplied(c, id, 11) && g.roads >= 30)
+    materials && engines && g.roads >= 12 && impediment(c, id, EQUIPMENT) < 25 && c.power.states[id].blackout < 20
+}
+
+priv fn compute_ready(c: Society, id: u64) -> bool {
+    let k = c.cultures[id]
+    let g = c.nations[id]
+    let laboratories = g.policy == 3 || c.towns[id].station > 0 || g.science > 6 || g.cities >= 4
+    let energy = k.drive == 1 || supplied(c, id, 13) || supplied(c, id, 26)
+    energy && laboratories && supplied(c, id, 7) && impediment(c, id, NETWORK) < 15 && c.power.states[id].blackout < 20
+}
+
 // Spaceflight and machine learning share computing but have independent
 // prerequisites and research. A region need never discover both.
 priv fn advanced_research(mut c: Society, id: u64, gain: i64, trade: bool) {
     let g = c.nations[id]
     let k = c.cultures[id]
     let grid = c.power.states[id].blackout < 20 && impediment(c, id, GRID) < 20
-    let equipment = impediment(c, id, EQUIPMENT) < 25
-    let laboratories = g.policy == 3 || c.towns[id].station > 0 || g.science > 6 || g.cities >= 4
-    let materials = deposit(c, id, 820) >= 425 || (trade && impediment(c, id, MATERIALS) < 15)
-    let energy = k.drive == 1 || deposit(c, id, 823) >= 450 || c.exchange.deals[id * SERVICES + GRID].lead < CHARTERS
     let cost = learning_cost(c, id, 8)
-    if !k.space && grid && equipment && materials && g.roads >= 12 {
+    if !k.space && grid && launch_ready(c, id) {
         k.propulsion += gain + (if trade { 3i64 } else { 0i64 })
         if k.propulsion >= cost {
             k.space = true
@@ -71,7 +100,7 @@ priv fn advanced_research(mut c: Society, id: u64, gain: i64, trade: bool) {
             c.record(.Discovery, id, 0, 9)
         }
     }
-    if !k.ai && grid && energy && laboratories && impediment(c, id, NETWORK) < 15 {
+    if !k.ai && grid && compute_ready(c, id) {
         k.computing += gain + (if g.policy == 3 { 4i64 } else { 0i64 })
         if k.computing >= cost + 95 {
             k.ai = true

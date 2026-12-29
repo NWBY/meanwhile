@@ -1,6 +1,6 @@
 namespace meanwhile
 
-test "local industry follows resources, not regional independence from calendar dates" {
+test "local industry follows resources across calendar dates" {
     let sites = mission_sites()
     let c = opening(0, 0).replay(sites, 0)
     c.month = 8
@@ -55,6 +55,12 @@ test "machine learning and spaceflight are independent and can be lost" {
     c.begin_power(sites)
     local_technology(mut c, 0)
     advanced_research(mut c, 0, 1000, false)
+    assert !c.cultures[0].ai && !c.cultures[0].space
+    c.power.firms[0] = Firm { hq: 0, key: 7, sector: 7, born: 1, output: 0 }
+    assert !compute_ready(c, 0)
+    c.power.firms[0].output = 100
+    assert compute_ready(c, 0)
+    advanced_research(mut c, 0, 1000, false)
     assert c.cultures[0].ai && !c.cultures[0].space
     assert eligible(c, 0, 22) && !eligible(c, 0, 8)
     assert prospects(c, 0, 22) > 0 && prospects(c, 0, 8) < -500
@@ -62,6 +68,8 @@ test "machine learning and spaceflight are independent and can be lost" {
     forget(mut c, 0)
     assert !eligible(c, 0, 22) && local_age(c, 0) == 8
     c.nations[0].roads = 18
+    c.cultures[0].contact = 8
+    c.power.firms[8] = Firm { hq: 8, key: 8 * SECTORS + 14, sector: 14, born: 2 }
     c.exchange.deals[NETWORK].shortage = 75
     advanced_research(mut c, 0, 1000, true)
     assert local_age(c, 0) == 9 && eligible(c, 0, 8) && !eligible(c, 0, 22)
