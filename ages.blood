@@ -104,6 +104,7 @@ priv fn origin_at(index: u64, seed: u64) -> bool { (index + seed) % 8 == 0 }
 @derive(Copy, std.Json, bind.Pack)
 pub struct Culture {
     techniques: u64 = 0
+    remainder: i64 = 0
     stage: u64 = 0
     knowledge: i64 = 0
     founded: u64 = 0
@@ -208,6 +209,14 @@ priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
     let stage = c.cultures[id].stage
     let near = c.nations[id].neighbour
     let contact = if c.nations[near].population > 0 { near } else { c.cultures[id].contact }
+    // A coastal trading partner may introduce an idea over water.
+    for i in 0..6u64 {
+        let other = c.paths[id * 6 + i]
+        if other >= STATES || c.nations[other].population == 0 || c.cultures[other].stage <= stage { continue }
+        if contact < STATES && c.cultures[other].stage <= c.cultures[contact].stage { continue }
+        let sea = c.nations[other].ports > 0 && c.nations[id].ports > 0 && skill(c, other, 2) >= 4
+        if sea || sites[id].pos.dot(sites[other].pos) > 0.92 { contact = other }
+    }
     let wet = c.nations[id].drought == 0
     let trade = contact < STATES && stage >= 1 && c.nations[contact].population > 0
     if trade {
@@ -224,7 +233,8 @@ priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
             c.record(.Treaty, id, contact, 0)
         }
     }
-    discovery(mut c, sites, id, if trade { contact } else { STATES })
+    // Foraging communities can observe a neighbour's crops before they trade.
+    discovery(mut c, sites, id, if trade || stage == 0 { contact } else { STATES })
     merchant_house(mut c, id)
 }
 

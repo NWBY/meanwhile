@@ -59,14 +59,14 @@ test "machine learning and spaceflight are independent and can be lost" {
     c.exchange = Exchange.open()
     c.begin_power(sites)
     local_technology(mut c, 0)
-    advanced_research(mut c, 0, 1000, false)
+    advanced_research(mut c, 0, 2000, false)
     assert !c.cultures[0].ai && !c.cultures[0].space
     c.power.firms[0] = Firm { hq: 0, key: 7, sector: 7, born: 1, output: 0 }
     assert !compute_ready(c, 0)
     c.mines[EARTHS].stock = 1
     c.power.firms[0].output = 100
     assert compute_ready(c, 0)
-    advanced_research(mut c, 0, 1000, false)
+    advanced_research(mut c, 0, 2000, false)
     assert c.cultures[0].ai && !c.cultures[0].space
     assert eligible(c, 0, 22) && !eligible(c, 0, 8)
     assert prospects(c, 0, 22) > 0 && prospects(c, 0, 8) < -500
@@ -79,7 +79,7 @@ test "machine learning and spaceflight are independent and can be lost" {
     c.cultures[0].contact = 8
     c.power.firms[8] = Firm { hq: 8, key: 8 * SECTORS + 14, sector: 14, born: 2 }
     c.exchange.deals[NETWORK].shortage = 75
-    advanced_research(mut c, 0, 1000, true)
+    advanced_research(mut c, 0, 2000, true)
     assert local_age(c, 0) == 9 && eligible(c, 0, 8) && !eligible(c, 0, 22)
     assert local_programme(c, 0, 0) == SATELLITE
     forget(mut c, 0)
@@ -122,6 +122,6 @@ test "knowledge travels through migrants and espionage, and war destroys skills"
     assert c.cultures[0].knowledge > isolated.cultures[0].knowledge
     assert c.cultures[0].diaspora == STATES && c.cultures[0].intelligence == STATES
     c.nations[8].invader = 0
-    for _ in 0..6u64 { discovery(mut c, sites, 8, STATES) }
+    for _ in 0..2u64 { discovery(mut c, sites, 8, STATES) }
     assert c.cultures[8].stage == 2 && c.cultures[8].losses == 1
 }

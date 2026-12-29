@@ -87,6 +87,7 @@ pub struct Society {
     sea_mm: i64 = 0
     land: Vec<Landscape> = []
     banks: Vec<Treasury> = []
+    paths: Vec<u64> = []
     roots: Vec<Heritage> = []
     schools: Vec<Discipline> = []
     leads: Vec<u64> = []

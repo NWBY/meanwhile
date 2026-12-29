@@ -65,6 +65,16 @@ priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
     let w = World.seeded(seed)
     let c = opening(seed, 0).replay(w.places, 0)
     let first = Vec.filled<u64>(11, 0)
+    let halfway = 0u64
+    let midpoint = 0u64
+    let blood = 0u64
+    let colonies = 0u64
+    let unions = 0u64
+    let runs = 0u64
+    let exhausted = 0u64
+    let peak = 0i64
+    let origins = 0u64
+    for id in 0..STATES { if raw(c, id, BLOODINIUM).endowment > 0 { origins += 1 } }
     let pioneer = STATES
     let early = 0u64
     let route = 0u64
@@ -75,6 +85,11 @@ priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
         c.advance(w.places)
         for i in start..c.news.len() {
             let h = c.news[i]
+            if h.topic == .Colony { colonies += 1 }
+            if h.topic == .Union { unions += 1 }
+            if h.topic == .BankRun { runs += 1 }
+            if h.topic == .Exhaustion { exhausted += 1 }
+            if h.topic == .Lode && h.other == BLOODINIUM { blood += 1 }
             if h.topic == .LostArt { losses += 1 }
             if h.topic == .Discovery && first[h.amount.to_u64()] == 0 { first[h.amount.to_u64()] = c.month }
             if h.topic == .Industry && pioneer == STATES {
@@ -82,8 +97,13 @@ priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
                 route = h.amount.to_u64()
                 first[6] = c.month
                 for k in c.cultures { if k.stage < 6 { early += 1 } }
-                end = c.month + 1800
+                halfway = c.month + 1800
+                end = c.month + 3600
             }
+        }
+        peak = std.num.max(peak, c.population)
+        if c.month == halfway {
+            for k in c.cultures { if k.stage >= 6 { midpoint += 1 } }
         }
         if c.month % 120 == 0 && !c.balanced(w.places) { return false }
         if c.month % PERIOD == 0 { bind_volume(mut c) }
@@ -96,6 +116,8 @@ priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
     }
     let mature = 0u64
     for k in c.cultures { if k.stage >= 6 { mature += 1 } }
-    std.sys.Stdio.write_out("$row,$pioneer,$route,$early,$mature,$losses,${c.population}\n") ?? return false
+    let revolts = 0u64
+    for k in c.roots { revolts += k.revolts }
+    std.sys.Stdio.write_out("$row,$pioneer,$route,$early,$midpoint,$losses,${c.population},$mature,${c.sovereigns},$revolts,$origins,$blood,${c.warming},${c.sea_mm},$colonies,$unions,$runs,$exhausted,$peak\n") ?? return false
     true
 }

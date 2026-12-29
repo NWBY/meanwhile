@@ -101,3 +101,12 @@ test "fossil demand warms the planet and investment protects the coast" {
     floodplain(mut c, sites)
     assert c.towns[0].housing < homes
 }
+
+test "a century and a hundred years integrate identical research effort" {
+    let century = Culture {}
+    let monthly = Culture {}
+    let whole = accumulated(mut century, 17, 100)
+    let split = 0i64
+    for _ in 0..100u64 { split += accumulated(mut monthly, 17, 1) }
+    assert whole == 17 && split == whole && monthly.remainder == century.remainder
+}

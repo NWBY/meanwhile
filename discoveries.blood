@@ -8,7 +8,7 @@ priv fn deposit(c: Society, id: u64, kind: i64) -> i64 {
 }
 
 priv fn learning_cost(c: Society, id: u64, stage: u64) -> i64 {
-    let base = [314i64, 700, 920, 1560, 2150, 1420, 660, 570, 440][stage]
+    let base = [345i64, 700, 1070, 1930, 3120, 2320, 1060, 955, 970][stage]
     base * (86 + deposit(c, id, 219 + stage.to_i64()) % 38) / 100
 }
 
@@ -123,22 +123,31 @@ priv fn advanced_research(mut c: Society, id: u64, gain: i64, trade: bool) {
     local_technology(mut c, id)
 }
 
+// Annual effort in hundredths of a research point. Fixed-point carry
+// keeps a small community learning when the global clock gets finer.
+priv fn accumulated(mut k: Culture, rate: i64, years: i64) -> i64 {
+    let points = k.remainder + rate * years
+    k.remainder = points % 100
+    points / 100
+}
+
 priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     let stage = c.cultures[id].stage
     let g = c.nations[id].clone()
     if g.population == 0 { return }
     let t = c.towns[id]
     let early = ancient(c)
+    let span = if early { epoch_at(c, c.month).months.to_i64() / 12 } else { 1i64 }
     let trade = contact < STATES && c.nations[contact].population > 0
     let roll = jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 719)
     let damage = t.disruption >= 25 || (g.drought > 0 && roll < 10)
     let at_war = g.invader < STATES || (!early && c.power.states[id].mood == .CivilWar)
     let distressed = !early && (g.ration < 65 || g.unrest >= 70 || c.power.states[id].blackout >= 50)
     if damage || at_war || distressed {
-        c.cultures[id].stress += if damage { 3 } else { 2 }
+        c.cultures[id].stress += std.num.min(10, span) * (if damage { 3i64 } else { 2i64 })
         c.cultures[id].knowledge = c.cultures[id].knowledge * 9 / 10
-    } else { c.cultures[id].stress = std.num.max(0, c.cultures[id].stress - 1) }
-    if stage > 0 && ((damage && roll < 32) || c.cultures[id].stress >= 12) {
+    } else { c.cultures[id].stress = std.num.max(0, c.cultures[id].stress - span * 2) }
+    if stage > 0 && ((damage && roll < std.num.min(32, 2 * span)) || c.cultures[id].stress >= 38) {
         forget(mut c, id)
         return
     }
@@ -164,7 +173,20 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
             teacher = source
         }
     }
-    study_fields(mut c, id, gain, teacher)
+    // A professional research sector can invest every year. Before that,
+    // fewer workers are free from subsistence. Imported knowledge spreads
+    // much faster than an independent invention.
+    let intensity = [1i64, 10, 20, 20, 100, 100, 100, 100, 100][stage]
+    let rate = gain * intensity
+    if teacher < STATES && stage < 4 { rate += if early { 43 } else { 450 } }
+    if stage == 0 && c.towns[id].people >= 100 && c.basins[id].water >= 40 { rate += 2 }
+    if !early && stage < 6 { rate += 150 + std.num.min(620, g.roads * 7) }
+    if !early && stage >= 6 {
+        let funds = std.num.clamp(c.banks[id].living + 6 * g.tech - 8 * c.banks[id].panic, 52, 145)
+        rate = rate * funds / 100
+    }
+    gain = accumulated(mut c.cultures[id], rate, span)
+    if gain > 0 { study_fields(mut c, id, gain, teacher) }
     c.cultures[id].diaspora = STATES
     c.cultures[id].intelligence = STATES
     if stage == 8 {
@@ -198,6 +220,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     c.cultures[id].taught = teacher
     c.cultures[id].knowledge = 0
     c.cultures[id].stage = stage + 1
+    c.cultures[id].remainder = 0
     c.discoveries += 1
     local_technology(mut c, id)
 }

@@ -21,6 +21,7 @@ pub struct Mine {
     endowment: i64 = 0
     reserve: i64 = 0
     mined: i64 = 0
+    consumed: i64 = 0
     stock: i64 = 0
     used: i64 = 0
     supplier: u64 = STATES
@@ -28,6 +29,7 @@ pub struct Mine {
     received: i64 = 0
     output: i64 = 0
     demand: i64 = 0
+    pending: i64 = 0
 }
 
 @derive(Copy, std.Json, bind.Pack)
@@ -39,6 +41,23 @@ pub struct Basin {
 }
 
 priv fn geology(mut c: Society, sites: Vec<Place>) {
+    // Six nearest capitals form the pre-state contact network. Distance
+    // and navigation determine whether a route can be used in an era.
+    for a in 0..STATES {
+        let scores = Vec.filled<f64>(6, -2.0)
+        let near = Vec.filled<u64>(6, STATES)
+        for b in 0..STATES {
+            if a == b { continue }
+            let dist = sites[a].pos.dot(sites[b].pos)
+            let i = 6u64
+            while i > 0 && dist > scores[i - 1] {
+                if i < 6 { scores[i] = scores[i - 1]; near[i] = near[i - 1] }
+                i -= 1
+            }
+            if i < 6 { scores[i] = dist; near[i] = b }
+        }
+        for id in near { c.paths.push(id) }
+    }
     c.mines = Vec.filled<Mine>(STATES * MINERALS, Mine {})
     c.basins = Vec.filled<Basin>(STATES, Basin {})
     for id in 0..STATES {
@@ -98,7 +117,7 @@ priv fn demand_lots(c: Society, id: u64, m: u64) -> i64 {
 priv fn shipment(mut c: Society, src: u64, dst: u64, m: u64, capacity: i64) {
     let a = raw(c, src, m)
     let b = raw(c, dst, m)
-    if b.stock >= b.demand || a.stock <= a.demand || a.output == 0 { return }
+    if b.stock >= b.demand || a.stock <= a.demand || a.mined == 0 { return }
     let lots = std.num.min(capacity, std.num.min(a.stock - a.demand, b.demand - b.stock))
     let value = lots * [3i64, 2, 12, 5, 9, 46, 32, 38][m]
     c.mines[src * MINERALS + m].stock -= lots
@@ -127,13 +146,19 @@ priv fn extraction(mut c: Society, years: i64) {
         c.basins[id].shortfall = 0
         for m in 0..MINERALS {
             let r = raw(c, id, m)
-            r.demand = demand_lots(c, id, m) * (if years >= 5 { years / 5 } else { years })
+            let stage = c.cultures[id].stage
+            let demand = demand_lots(c, id, m)
+            r.pending += demand * years
+            let divisor = if stage < 6 { 5i64 } else { 1i64 }
+            r.demand = r.pending / divisor
+            r.pending %= divisor
             r.used = 0
             r.received = 0
             r.supplier = STATES
             r.shipped = 0
             r.output = 0
-            if r.reserve > 0 && r.demand > 0 && c.nations[id].invader == STATES {
+            let exportable = m >= BLOODINIUM && stage >= 3 && c.nations[id].population > 0
+            if r.reserve > 0 && (demand > 0 || exportable) && c.nations[id].invader == STATES {
                 let spare = if m >= BLOODINIUM { 8i64 } else { 1 + std.num.min(8, c.nations[id].roads / 6) }
                 let required = std.num.max(0, r.demand + spare - r.stock)
                 r.output = std.num.min(r.reserve, required)
@@ -147,11 +172,38 @@ priv fn extraction(mut c: Society, years: i64) {
         }
     }
     if ancient(c) {
-        for id in 0..STATES { let near = c.nations[id].neighbour; overland(mut c, id, near) }
+        for id in 0..STATES {
+            let near = c.nations[id].neighbour
+            overland(mut c, id, near)
+            let peer = c.cultures[id].contact
+            if peer < STATES && peer != near { overland(mut c, id, peer) }
+        }
     } else {
         for i in 0..c.power.links.len() {
             let r = c.power.links[i]
             if r.embargo <= c.month { overland(mut c, r.a, r.b) }
+        }
+    }
+    // Maritime markets open specialised deposits to distant industrial
+    // buyers. A seller cannot ship a lot twice or bypass sanctions.
+    if !ancient(c) {
+        for m in BLOODINIUM..MINERALS {
+            for src in 0..STATES {
+                if raw(c, src, m).stock <= 1 || c.nations[src].population == 0 { continue }
+                let closed = Vec.filled<bool>(STATES, false)
+                for link in c.power.links {
+                    if link.embargo <= c.month { continue }
+                    if link.a == src { closed[link.b] = true }
+                    if link.b == src { closed[link.a] = true }
+                }
+                for j in 0..STATES {
+                    let dst = (j + src + c.month / 12) % STATES
+                    if src == dst || closed[dst] || c.nations[dst].invader < STATES || c.nations[src].invader < STATES { continue }
+                    if c.nations[dst].ports == 0 || skill(c, dst, 2) < 10 || c.nations[dst].icebound() { continue }
+                    if c.nations[src].roads < 2 && c.nations[src].ports == 0 { continue }
+                    shipment(mut c, src, dst, m, 1)
+                }
+            }
         }
     }
     for id in 0..STATES {
@@ -159,6 +211,7 @@ priv fn extraction(mut c: Society, years: i64) {
             let r = raw(c, id, m)
             r.used = std.num.min(r.demand, r.stock)
             r.stock -= r.used
+            r.consumed += r.used
             if m < BLOODINIUM { c.basins[id].shortfall += r.demand - r.used }
             c.mines[id * MINERALS + m] = r
         }
@@ -182,12 +235,14 @@ priv fn resources_balance(c: Society) -> bool {
     for b in c.basins { net += b.exports - b.imports }
     for m in 0..MINERALS {
         let cargo = 0i64
+        let material = 0i64
         for id in 0..STATES {
             let x = raw(c, id, m)
             if x.reserve < 0 || x.stock < 0 || x.reserve + x.mined != x.endowment { return false }
+            material += x.mined - x.stock - x.consumed
             cargo += x.shipped - x.received
         }
-        if cargo != 0 { return false }
+        if material != 0 || cargo != 0 { return false }
     }
     net == 0
 }
