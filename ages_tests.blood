@@ -36,7 +36,17 @@ test "first fires settle only inhabited sites and replay one project's inherited
     }
     let h = c.projects[0].home
     assert c.cultures[h].knowledge > 0 && c.projects[0].charter == 3
-    for _ in 0..20u64 { c.advance(sites) }
+    for _ in 0..20u64 {
+        let previous = c.population
+        c.advance(sites)
+        let delta = 0i64
+        for t in c.towns { delta += t.change }
+        assert delta == c.population - previous
+        for storm in c.sky.systems {
+            assert storm.born == c.month
+            if storm.kind == .Hurricane { assert storm.age == storm.length }
+        }
+    }
     assert c.cultures[h].stage >= 1 && c.balanced(sites)
     assert std.json.encode(j.replay(sites, 20)) == std.json.encode(c)
     assert j.replay(sites, 0).projects[0].reports[0].kind == 26

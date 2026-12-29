@@ -40,6 +40,7 @@ priv fn early_census(mut c: Society, sites: Vec<Place>, span: i64) {
         let id = p.country
         let stage = c.cultures[id].stage
         if c.towns[i].people == 0 {
+            c.towns[i].change = 0
             if i >= STATES && vacant[id] == sites.len() { vacant[id] = i }
             continue
         }
@@ -74,9 +75,11 @@ priv fn early_census(mut c: Society, sites: Vec<Place>, span: i64) {
         if g.drought > 0 || (c.month + id) % pace != 0 { continue }
         let n = std.num.min(2500, c.towns[id].people / 6)
         c.towns[id].people -= n
+        c.towns[id].change -= n
         c.nations[id].population -= n
         let at = vacant[id]
         settle_camp(mut c, sites, at, n)
+        c.towns[at].change = n
         c.moved += n
         if stage >= 2 { c.nations[id].roads += 1; c.towns[at].works = 1 }
         c.record(.Settlement, at, id, n)

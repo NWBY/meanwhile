@@ -53,6 +53,13 @@ priv fn report_row(s: Desk, mut v: ui.View<Action>, entry: ProjectReport, compac
     v.on_click(.Report(report))
 }
 
+priv fn organisation(c: Society, p: Project) -> str {
+    if ancient(c) {
+        return ["Hunting party", "Farmstead", "Workshop", "Smithy", "School", "Print house"][local_age(c, p.home)].clone()
+    }
+    mission_name(FORMED + p.charter)
+}
+
 priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let c = s.world.civil
     let index = current_project(s)
@@ -91,7 +98,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
             v.text("step1", "Connect Claude Code or Codex.", note)
             v.text("step2", "Run a task that uses a tool.", note)
             v.text("step3", "Your project will get a home and a mission.", note)
-            v.text("step4", "Three missions establish an organisation.", note)
+            v.text("step4", if ancient(c) { "Your work helps a community learn." } else { "Three missions establish an organisation." }, note)
             control(mut v, "connect", "Connections", .Agents, true)
         }
         return
@@ -105,7 +112,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.text("code", "#${project_code(p.key)}", accent)
     }
     let status = if ancient(c) {
-        let title = ["Hunting party", "Farmstead", "Workshop", "Smithy", "School", "Print house"][local_age(c, p.home)]
+        let title = organisation(c, p)
         "$title   ·   Est. ${era_year(c, p.born)}"
     } else if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
         else { "${mission_name(FORMED + p.charter)}   ·   Est. ${era_year(c, p.since)}" }
@@ -216,7 +223,7 @@ priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
                     v.space()
                     v.text("code", "#${project_code(p.key)}", code)
                 }
-                v.text("meta", "${mission_name(FORMED + p.charter)}   ·   ${s.world.civil.country(p.home)}   ·   ${p.missions} runs", note)
+                v.text("meta", "${organisation(c, p)}   ·   ${s.world.civil.country(p.home)}   ·   ${p.missions} runs", note)
             }
             v.on_click(.Project(p.key))
         }

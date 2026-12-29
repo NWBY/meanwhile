@@ -127,8 +127,10 @@ priv fn settle_region(mut c: Society, sites: Vec<Place>, from: u64) {
     if to == STATES || (best < 0.50 && c.cultures[from].stage < 2) { return }
     let n = std.num.min(400, c.towns[from].people / 4)
     c.towns[from].people -= n
+    c.towns[from].change -= n
     c.nations[from].population -= n
     settle_camp(mut c, sites, to, n)
+    c.towns[to].change = n
     let stage = c.cultures[from].stage
     c.cultures[to] = Culture { stage: if stage > 1 { stage - 1 } else { 0 }, founded: c.month,
         inherited: from, contact: from, knowledge: c.cultures[from].knowledge / 2 }

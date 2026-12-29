@@ -32,6 +32,13 @@ priv fn cyclone(a: Atmosphere, sites: Vec<Place>, month: u64) -> Option<System> 
 
 priv fn Society.issue(mut c: Society, system: System) {
     c.sky.events[hazard_slot(system.kind)] += 1
+    // Before monthly accounting each edition samples one season. Resolve
+    // the whole event in that sample so a cyclone never spans centuries.
+    if ancient(c) {
+        let age = if system.kind == .Hurricane { system.length } else if system.kind == .Tsunami { 1u64 } else { 0u64 }
+        c.sky.systems.push(System { age, ..system })
+        return
+    }
     if system.kind == .Hurricane || system.kind == .Tsunami {
         c.news.push(Story { when_month: c.month, topic: .Alert, at: system.target,
             other: system.born, amount: system.strength, cause: system.kind })
@@ -122,6 +129,7 @@ priv fn originate(mut c: Society, sites: Vec<Place>, kind: Hazard, seed: i32) {
 priv fn systems(mut c: Society, sites: Vec<Place>) {
     let prior = std.mem.replace(mut c.sky.systems, [])
     for system in prior {
+        if !c.cultures.is_empty() && system.born < INDUSTRIAL { continue }
         let age = system.age + 1
         if system.kind == .Hurricane {
             if age <= system.length { c.sky.systems.push(System { age, ..system }) }
@@ -268,6 +276,7 @@ pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
         }
     }
     for j in 0..STATES {
+        if ancient(c) && c.nations[j].population == 0 { continue }
         let moisture = rain[j] / std.num.max(1, count[j])
         let old = c.nations[j].drought
         let dry = if moisture < 30 { c.nations[j].dry_months + 1 } else { 0i64 }

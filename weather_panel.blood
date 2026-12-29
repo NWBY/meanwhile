@@ -96,7 +96,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     } else {
         let warning = for event in sky.systems {
             if event.target == s.selected && event.kind == .Hurricane {
-                v.text("eta", "Landfall   /   ${date_at(w.civil, event.born + event.length)}", alert)
+                v.text("eta", if ancient(w.civil) { "Seasonal landfall" } else { "Landfall   /   ${date_at(w.civil, event.born + event.length)}" }, alert)
                 break true
             }
         } else { false }
@@ -104,7 +104,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     line(mut v, "rule")
     v.row("active", ui.Box { align: .Center }) { mut v =>
-        v.text("alerts", "ACTIVE SYSTEMS   /   ${sky.systems.len()}", header)
+        v.text("alerts", if ancient(w.civil) { "SEASON SAMPLE   /   ${sky.systems.len()}" } else { "ACTIVE SYSTEMS   /   ${sky.systems.len()}" }, header)
         v.space()
         v.text("when", date_at(w.civil, w.civil.month), muted)
     }
@@ -112,7 +112,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let limit = std.num.max(1u64, ((height - budget) / 63.0).to_u64())
     let start = if s.page_at < sky.systems.len() { s.page_at } else { 0u64 }
     let end = std.num.min(start + limit, sky.systems.len())
-    if sky.systems.is_empty() { v.text("calm", "No major systems this month.", muted) }
+    if sky.systems.is_empty() { v.text("calm", "No major systems.", muted) }
     for i in start..end { weather_row(s, mut v, i) }
     v.space()
     if height >= 590.0 {

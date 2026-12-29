@@ -9,6 +9,7 @@ pub fn signed_count(n: i64) -> str {
 pub fn story_tag(kind: News) -> str {
     match kind {
         .Discovery | .LostArt => "KNOWLEDGE"
+        .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
         .Census => "CENSUS"
@@ -86,7 +87,7 @@ priv fn byline(w: World, h: Story) -> str {
         .Treaty => "New markets in ${w.civil.country(h.other)}"
         .Conflict => "Grain trade with ${w.civil.country(h.other)} stops"
         .Ceasefire => "Trade can resume with ${w.civil.country(h.other)}"
-        .Annexation => "Unrest reached $amount%"
+        .Annexation => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "The stronger neighbour seized control" } else { "Unrest reached $amount%" }
         .Freedom => "Unrest recedes after occupation"
         .Election => if h.amount == 0 { "Exporters win a majority" } else { "Voters respond to food shortages" }
     }
