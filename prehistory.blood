@@ -1,0 +1,117 @@
+namespace meanwhile
+
+// Region head counts, migrants, jobs and local stocks survive the transition
+// to monthly accounting. Geography determines carrying capacity at every age.
+priv fn grow_site(mut t: Community, p: Place, stage: u64, dry: bool, span: i64, shock: i64) -> i64 {
+    let n = t.people
+    let share = [1i64, 14, 65, 171, 396, 970][stage]
+    let base = if stage == 0 { 145 + p.people.to_i64() % 88 } else { 300 + p.people.to_i64() * share / 1000 }
+    let pressure = std.num.min(65, t.disruption + (if dry { 12i64 } else { 0 }))
+    let cap = base * (100 - pressure) / 100
+    let growth = std.num.max(1, n * std.num.min(320, 18 + 7 * span) / 1000)
+    let diff = if n < cap { std.num.min(cap - n, growth) } else { -(n - cap) / 20 }
+    if shock > 0 { diff -= std.num.max(1, n * shock / 100) }
+    t.people = std.num.max(0, n + diff)
+    t.high = std.num.max(t.people, t.high)
+    t.last_mark = t.people
+    t.housing = t.people * 110 / 100
+    t.jobs = t.people * (97 + stage.to_i64()) / 100
+    t.farmland = t.people * (110 + stage.to_i64() * 7) / 100
+    t.output = t.farmland * (100 - pressure) / 100
+    t.meal = std.num.min(100, t.output * 100 / std.num.max(1, t.people))
+    t.happiness = t.meal * 4 / 5
+    t.people - n
+}
+
+priv fn early_census(mut c: Society, sites: Vec<Place>, span: i64) {
+    let vacant = Vec.filled<u64>(STATES, sites.len())
+    let failed = Vec.filled<i64>(STATES, 0)
+    for id in 0..STATES {
+        let g = c.nations[id]
+        if g.drought > 0 && g.grain < g.population && jitter(id.to_i64(), c.month.to_i64() + 301) < 45 { failed[id] = 24 }
+        c.nations[id].population = 0
+        c.nations[id].grain = g.grain / 2
+        c.nations[id].cities = 0
+    }
+    c.hunger = 0
+    c.cities = 0
+    for i in 0..sites.len() {
+        let p = sites[i]
+        let id = p.country
+        let stage = c.cultures[id].stage
+        if c.towns[i].people == 0 {
+            if i >= STATES && vacant[id] == sites.len() { vacant[id] = i }
+            continue
+        }
+        let shock = failed[id] + (if c.towns[i].disruption > 30 { 18i64 } else { 0 })
+        let delta = grow_site(mut c.towns[i], p, stage, c.nations[id].drought > 0, span, shock)
+        if delta < 0 { c.deaths -= delta } else { c.births += delta }
+        c.population += delta
+        c.towns[i].change = delta
+        let t = c.towns[i]
+        if t.people == 0 {
+            c.ruins += 1
+            c.nations[id].ruins += 1
+            c.record(.Abandoned, i, id, 0)
+            continue
+        }
+        let threshold = if stage < 3 { 5000i64 } else if stage < 5 { 18000i64 } else { 80000i64 }
+        if !t.city && t.people >= threshold && stage >= 2 {
+            c.towns[i].city = true
+            c.record(.Charter, i, id, t.people)
+        }
+        if c.towns[i].city { c.nations[id].cities += 1; c.cities += 1 }
+        c.nations[id].population += t.people
+        c.nations[id].harvest += t.output
+        c.nations[id].grain += std.num.max(0, t.output - t.people)
+        if t.meal < 85 { c.hunger += t.people }
+    }
+    for id in 0..STATES {
+        let g = c.nations[id]
+        let stage = c.cultures[id].stage
+        if g.population == 0 || stage == 0 || vacant[id] == sites.len() || c.towns[id].people < 260 { continue }
+        let pace = [0u64, 22, 13, 9, 6, 3][stage]
+        if g.drought > 0 || (c.month + id) % pace != 0 { continue }
+        let n = std.num.min(2500, c.towns[id].people / 6)
+        c.towns[id].people -= n
+        c.nations[id].population -= n
+        let at = vacant[id]
+        settle_camp(mut c, sites, at, n)
+        c.moved += n
+        if stage >= 2 { c.nations[id].roads += 1; c.towns[at].works = 1 }
+        c.record(.Settlement, at, id, n)
+    }
+}
+
+priv fn early_step(mut c: Society, places: Vec<Place>) {
+    let before = c.population
+    let span = year_at(c, c.month + 1) - year_at(c, c.month)
+    c.month += 1
+    // Weather samples the closing season of each interval. Its damage
+    // affects actual residents and research in the next generation.
+    c.weather_month(places)
+    early_census(mut c, places, span)
+    for id in 0..STATES {
+        if c.nations[id].population == 0 { continue }
+        learn(mut c, places, id)
+        if c.ruins > 0 && (c.month + id * 7) % 29 == 0 { settle_region(mut c, places, id) }
+        early_conflict(mut c, id)
+    }
+    c.sovereigns = 0
+    for id in 0..STATES {
+        if c.nations[id].population > 0 && c.nations[id].ruler == id { c.sovereigns += 1 }
+    }
+    c.change = c.population - before
+    if c.month != INDUSTRIAL { return }
+    for id in 0..STATES {
+        c.nations[id].science = c.cultures[id].stage.to_i64() * 9 + std.num.min(80, c.cultures[id].knowledge / 5)
+        c.nations[id].grain += c.nations[id].population
+    }
+    c.exchange = Exchange.open()
+    c.begin_power(places)
+    for i in 0..c.projects.len() {
+        let home = c.projects[i].home
+        project_story(mut c, i, home, FORMED + c.projects[i].charter, 0)
+    }
+    c.record(.Industry, 0, 0, c.population)
+}

@@ -48,7 +48,7 @@ priv fn encode_journal(mut writer: JournalWriter, j: Journal) -> str {
     }
     let recent = Journal { missions: j.missions.slice(writer.missions, j.missions.len()),
         grants: j.grants.slice(writer.grants, j.grants.len()), ..j }
-    let disk = PagedJournal { version: 7, count, pages: std.mem.replace(mut writer.pages, []), recent: move recent }
+    let disk = PagedJournal { version: j.version + 1, count, pages: std.mem.replace(mut writer.pages, []), recent: move recent }
     let data = std.json.encode(disk)
     writer.pages = move disk.pages
     move data
@@ -66,16 +66,17 @@ priv fn unpack_journal(mut writer: JournalWriter, data: str) -> Option<Journal> 
     // Journal fields default when absent. Never let a damaged or unknown
     // envelope decode as a fresh world, including in a previous v6 reader.
     let version = root.u64_or("version", 0) ?? return .None
-    let body = if version == 7 { root.field("recent") ?? return .None } else { root }
-    if (body.u64_or("version", 0) ?? return .None) != 6 ||
+    let body = if version == 7 || version == 9 { root.field("recent") ?? return .None } else { root }
+    let format = body.u64_or("version", 0) ?? return .None
+    if (format != 6 && format != ORIGINS) || (version != format && version != format + 1) ||
         (body.get_field("grants") ?? return .None).is_none() ||
         (body.get_field("missions") ?? return .None).is_none() { return .None }
-    if version == 6 {
+    if version == format {
         let j = std.json.decode<Journal>(data) ?? return .None
         return .Some(move j)
     }
     let disk = std.json.decode<PagedJournal>(data) ?? return .None
-    if disk.version != 7 || disk.count > JOURNAL_INPUTS || disk.pages.is_empty() ||
+    if disk.version != format + 1 || disk.count > JOURNAL_INPUTS || disk.pages.is_empty() ||
         disk.pages.len() != disk.count / PAGE_INPUTS ||
         disk.recent.missions.len() + disk.recent.grants.len() != disk.count % PAGE_INPUTS { return .None }
     let missions: Vec<Dispatch> = []

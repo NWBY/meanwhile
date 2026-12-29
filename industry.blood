@@ -75,7 +75,7 @@ priv fn charter(c: Society, places: Vec<Place>, slot: u64) -> Firm {
     let hq = if sector == 1 { o.port } else if slot < STATES { id } else { o.city }
     if c.towns[hq].people == 0 { hq = id }
     let key = (c.month * CHARTERS + slot) * SECTORS + sector
-    let active = c.towns[hq].people > 0 && (slot < STATES || level > 0)
+    let active = (c.cultures.is_empty() || c.cultures[id].stage >= 5) && c.towns[hq].people > 0 && (slot < STATES || level > 0)
     Firm { key, hq, born: c.month, changed: c.month, original: sector, sector, active, ports: if places[hq].coastal { 1 } else { 0 } }
 }
 
@@ -186,6 +186,7 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let o = c.power.states[id].clone()
     let f = c.power.firms[slot].clone()
     if !f.active {
+        if !c.cultures.is_empty() && c.cultures[id].stage < 5 { return }
         if c.month % 12 != id % 12 || (slot >= STATES && g.tech == 0) ||
             (f.born > c.power.since && c.month < f.born + 18) { return }
         let fresh = charter(c, places, slot)
@@ -218,7 +219,8 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let demand = if f.sector <= 1 { trade } else { g.tech }
     f.profit = cycle + scale + demand - 3 - loss - f.markets / 3 + (if industrial { 2i64 } else { 0 })
     if c.exchange.live() {
-        accounting(mut f, mut c.exchange, slot, c.month, loss, cycle, if industrial { 2 } else { 0 })
+        let year = year_at(c, c.month)
+        accounting(mut f, mut c.exchange, slot, c.month, year, loss, cycle, if industrial { 2 } else { 0 })
     }
     f.cash = std.num.clamp(f.cash + f.profit, -90, 1800)
     f.influence = std.num.clamp(f.cash / 24 + f.markets * 4 + scale, 0, 100)

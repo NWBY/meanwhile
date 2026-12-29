@@ -1,0 +1,199 @@
+namespace meanwhile
+
+// An Origins tick has variable calendar length. The first 1,200 ticks
+// span 11,841 years. The industrial boundary is a whole checkpoint and
+// keeps the existing month-of-year and quarterly phases aligned.
+priv const ORIGINS: u64 = 8
+priv const INDUSTRIAL: u64 = 1200
+priv const MODERN: u64 = 12 * (2000 - 1842)
+
+priv fn ancient(c: Society) -> bool { !c.cultures.is_empty() && c.month < INDUSTRIAL }
+
+priv fn year_at(c: Society, step: u64) -> i64 {
+    if c.cultures.is_empty() { return 1842 + step.to_i64() / 12 }
+    let n = step.to_i64()
+    // Astronomical year 0 is 1 BCE. No year 0 is displayed.
+    if step < 70 { return -9999 + n * 100 }
+    if step < 421 { return -2999 + (n - 70) * 10 }
+    if step < 559 { return 511 + (n - 421) * 5 }
+    if step < INDUSTRIAL { return 1201 + n - 559 }
+    1842 + (n - INDUSTRIAL.to_i64()) / 12
+}
+
+priv fn era_year(c: Society, step: u64) -> str {
+    let y = year_at(c, step)
+    if y <= 0 { "${grouped((1 - y).to_u64())} BCE" } else { "$y" }
+}
+
+priv fn date_at(c: Society, step: u64) -> str {
+    if c.cultures.is_empty() { return calendar(step) }
+    if step >= INDUSTRIAL { return calendar(step - INDUSTRIAL) }
+    let y = era_year(c, step)
+    if year_at(c, step) <= 0 { y.clone() } else { "$y CE" }
+}
+
+priv fn age_name(stage: u64) -> str {
+    ["Stone Age", "Agricultural Age", "Bronze Age", "Iron Age", "Medieval Age",
+        "Renaissance", "Industrial Age", "Electric Age", "Information Age", "Space Age", "AI Age"][stage].clone()
+}
+
+priv fn local_age(c: Society, id: u64) -> u64 {
+    if !c.cultures.is_empty() {
+        let stage = c.cultures[id].stage
+        if stage < 5 || ancient(c) { return stage }
+    }
+    let g = c.nations[id]
+    if g.tech < 4 { return 6 }
+    if g.tech < 5 { return 7 }
+    let year = year_at(c, c.month)
+    if year >= 2015 && g.tech >= 6 && c.exchange.live() && c.exchange.producers[22] > 0 { return 10 }
+    if year >= 1970 && g.tech >= 5 { return 9 }
+    8
+}
+
+priv fn origin_at(index: u64, seed: u64) -> bool { (index + seed) % 8 == 0 }
+
+// The site indices are stable throughout history. Empty sites have no
+// economic activity, urban lights, or population until people arrive.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Culture {
+    stage: u64 = 0
+    knowledge: i64 = 0
+    founded: u64 = 0
+    contact: u64 = STATES
+    inherited: u64 = STATES
+    losses: u64 = 0
+}
+
+priv fn settle_camp(mut c: Society, sites: Vec<Place>, at: u64, n: i64) {
+    let id = sites[at].country
+    c.towns[at] = Community { people: n, high: n, last_mark: n, city: false, housing: n + 8, jobs: n, farmland: n, output: n }
+    if c.first_settled[at] == 0 { c.first_settled[at] = c.month + 1 }
+    c.ruins -= 1
+    c.nations[id].ruins -= 1
+    c.nations[id].population += n
+}
+
+priv fn first_camps(mut c: Society, sites: Vec<Place>) {
+    c.population = 0
+    c.cities = 0
+    c.sovereigns = 0
+    c.ruins = sites.len()
+    c.news.clear()
+    c.first_settled = Vec.filled<u64>(sites.len(), 0)
+    c.cultures = Vec.filled<Culture>(STATES, Culture {})
+    for g in mut c.nations { g.population = 0; g.grain = 0; g.cities = 0 }
+    for i in 0..sites.len() {
+        c.nations[sites[i].country].ruins += 1
+        c.towns[i] = Community { people: 0, high: 0, last_mark: 0, city: false, housing: 0, jobs: 0, farmland: 0 }
+    }
+    for i in 0..STATES {
+        if !origin_at(i, c.seed) { continue }
+        let n = 28 + jitter(i.to_i64(), 492 + c.seed.to_i64()) % 56
+        settle_camp(mut c, sites, i, n)
+        c.population += n
+        c.sovereigns += 1
+    }
+    c.first_population = c.population
+    c.record(.Census, (8 - c.seed % 8) % 8, 0, c.population)
+}
+
+// Migrants carry part of their knowledge. Prefer nearby unoccupied
+// valleys. A second route can connect across water once boats exist.
+priv fn settle_region(mut c: Society, sites: Vec<Place>, from: u64) {
+    if c.towns[from].people < 100 { return }
+    let best = -2.0f64
+    let to = STATES
+    for id in 0..STATES {
+        if c.nations[id].population != 0 { continue }
+        let score = sites[from].pos.dot(sites[id].pos)
+        if score > best { best = score; to = id }
+    }
+    if to == STATES || (best < 0.50 && c.cultures[from].stage < 2) { return }
+    let n = std.num.min(400, c.towns[from].people / 4)
+    c.towns[from].people -= n
+    c.nations[from].population -= n
+    settle_camp(mut c, sites, to, n)
+    let stage = c.cultures[from].stage
+    c.cultures[to] = Culture { stage: if stage > 1 { stage - 1 } else { 0 }, founded: c.month,
+        inherited: from, contact: from, knowledge: c.cultures[from].knowledge / 2 }
+    c.nations[to].free_since = c.month
+    c.nations[to].ruler = to
+    c.moved += n
+    c.record(.Migration, from, to, n)
+}
+
+priv fn breakthrough(stage: u64) -> str {
+    ["Stone tools", "Cultivation", "Bronze casting", "Ironworking", "Water mills", "Printing"][stage].clone()
+}
+
+priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
+    let stage = c.cultures[id].stage
+    let near = c.nations[id].neighbour
+    let contact = if c.nations[near].population > 0 { near } else { c.cultures[id].contact }
+    let wet = c.nations[id].drought == 0
+    let trade = contact < STATES && stage >= 1 && c.nations[contact].population > 0
+    if trade {
+        c.cultures[id].contact = contact
+        let amount = std.num.min(c.nations[id].grain / 20, c.nations[contact].population / 10)
+        c.nations[id].grain -= amount
+        c.nations[contact].grain += amount
+        c.nations[id].exports += amount
+        c.nations[contact].imports += amount
+        c.nations[id].freight += amount
+        c.traded += amount
+        if !c.nations[id].treaty && stage >= 2 && c.cultures[contact].stage >= 1 {
+            c.nations[id].treaty = true
+            c.record(.Treaty, id, contact, 0)
+        }
+    }
+    let roll = jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 719)
+    let calamity = c.towns[id].disruption >= 25 || (!wet && roll < 12)
+    if calamity && stage > 0 && roll < 75 {
+        c.cultures[id].stage -= 1
+        c.cultures[id].knowledge = 0
+        c.cultures[id].losses += 1
+        c.record(.LostArt, id, 0, stage.to_i64())
+        return
+    }
+    if stage >= 5 { return }
+    let gain = 1 + roll % 4 + (if wet { 1i64 } else { 0 }) + (if sites[id].coastal { 1i64 } else { 0 })
+    if trade && c.cultures[contact].stage > stage { gain += 4 }
+    if c.nations[id].ruler != id && c.cultures[c.nations[id].ruler].stage > stage { gain += 3 }
+    if c.nations[id].grain < c.nations[id].population / 2 { gain = 1 }
+    c.cultures[id].knowledge += gain
+    let needed = [18i64, 40, 132, 490, 1420][stage] + jitter(id.to_i64(), 219 + stage.to_i64() + c.seed.to_i64()) % [17i64, 36, 94, 215, 450][stage]
+    if c.cultures[id].knowledge < needed { return }
+    c.cultures[id].stage += 1
+    c.cultures[id].knowledge -= needed
+    c.record(.Discovery, id, 0, (stage + 1).to_i64())
+}
+
+// Before professional armies, neighbours raid food stores and can
+// subjugate a weaker community. Never leave chains of puppet rulers.
+priv fn early_conflict(mut c: Society, id: u64) {
+    let g = c.nations[id]
+    if g.ruler != id {
+        if c.month >= g.truce && (g.population * 3 > c.nations[g.ruler].population || g.drought > 0) {
+            c.nations[id].ruler = id
+            c.nations[id].free_since = c.month
+            c.record(.Freedom, id, g.ruler, 0)
+        }
+        return
+    }
+    let to = g.neighbour
+    let target = c.nations[to]
+    if c.cultures[id].stage < 2 || target.population == 0 || target.ruler != to || g.truce > c.month || target.truce > c.month { return }
+    if jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 632) >= (if g.drought > 0 { 18 } else { 3 }) { return }
+    let loot = target.grain / 4
+    c.nations[to].grain -= loot
+    c.nations[id].grain += loot
+    c.nations[id].truce = c.month + 25
+    c.nations[to].truce = c.month + 25
+    c.nations[id].treaty = false
+    c.nations[to].treaty = false
+    if g.population * (1 + c.cultures[id].stage.to_i64()) > target.population * (2 + c.cultures[to].stage.to_i64()) {
+        for v in mut c.nations { if v.ruler == to { v.ruler = id; v.truce = c.month + 25 } }
+        c.record(.Annexation, to, id, 0)
+    } else { c.record(.Raid, id, to, loot) }
+}

@@ -99,7 +99,7 @@ priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
     let id = slot % STATES
     let g = c.nations[id]
     let p = c.exchange.sectors[sector]
-    let year = 1842 + c.month.to_i64() / 12
+    let year = year_at(c, c.month)
     if year < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
     let resource = jitter(id.to_i64(), 811 + sector.to_i64() + c.seed.to_i64())
     if (sector == 10 || sector == 12) && resource < 580 { return -1000 }
@@ -148,9 +148,8 @@ priv fn strategy(mut c: Society, slot: u64) {
     c.report(hq, .Breakthrough, key, from.to_i64())
 }
 
-priv fn accounting(mut f: Firm, mut e: Exchange, slot: u64, month: u64, cost: i64, cycle: i64, subsidy: i64) {
+priv fn accounting(mut f: Firm, mut e: Exchange, slot: u64, month: u64, year: i64, cost: i64, cycle: i64, subsidy: i64) {
     let p = e.sectors[f.sector]
-    let year = 1842 + month.to_i64() / 12
     let demand = outlook(p, year)
     let scale = std.num.min(14, f.workers * 100 / p.labour / 15500)
     let rush = if year >= p.first && year < p.first + 30 { 7i64 } else { 0i64 }

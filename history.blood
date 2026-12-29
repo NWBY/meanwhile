@@ -85,7 +85,8 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.seed > WORLD_LIMIT || j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > LAST_MONTH || j.partial >= MONTH_MS { return false }
+    if j.version == ORIGINS && (j.weather_from != 0 || j.power_from != 0 || j.enterprise_from != 0) { return false }
+    if j.seed > WORLD_LIMIT || (j.version != 6 && j.version != ORIGINS) || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > LAST_MONTH || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -122,13 +123,14 @@ pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
 }
 
 priv fn continue_from(j: Journal, places: Vec<Place>, move c: Society, until: u64, trim: bool) -> Society {
+    if j.version == ORIGINS && c.cultures.is_empty() { first_camps(mut c, places) }
     let next = 0u64
     let run = 0u64
     while next < j.grants.len() && j.grants[next].month < c.month { next += 1 }
     while run < j.missions.len() && j.missions[run].month < c.month { run += 1 }
     loop {
         if c.month == j.weather_from { c.begin_weather(places) }
-        if c.month == j.enterprise_from {
+        if j.version != ORIGINS && c.month == j.enterprise_from {
             c.exchange = Exchange.open()
             // Existing employers keep their original registrations, cash,
             // branches and jobs. New contracts start in the next month.
@@ -136,7 +138,7 @@ priv fn continue_from(j: Journal, places: Vec<Place>, move c: Society, until: u6
                 if f.active { c.exchange.producers[f.sector] += 1 }
             }
         }
-        if c.month == j.power_from { c.begin_power(places) }
+        if j.version != ORIGINS && c.month == j.power_from { c.begin_power(places) }
         while next < j.grants.len() && j.grants[next].month == c.month {
             c.survey(places, j.grants[next].id)
             next += 1

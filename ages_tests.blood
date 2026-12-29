@@ -1,0 +1,51 @@
+namespace meanwhile
+
+test "Origins advances by centuries, decades and years without a displayed year zero" {
+    let c = Society { cultures: [Culture {}] }
+    assert date_at(c, 0) == "10,000 BCE"
+    assert date_at(c, 70) == "3,000 BCE"
+    assert date_at(c, 370) == "1 CE"
+    assert date_at(c, 559) == "1201 CE"
+    assert date_at(c, INDUSTRIAL - 1) == "1841 CE"
+    assert date_at(c, INDUSTRIAL) == "Jan 1842"
+    assert date_at(c, INDUSTRIAL + MODERN) == "Jan 2000"
+    assert date_at(Society {}, MODERN) == "Jan 2000"
+    for i in 0..INDUSTRIAL { assert year_at(c, i + 1) > year_at(c, i) }
+}
+
+test "first fires settle only inhabited sites and replay one project's inherited knowledge" {
+    let sites = mission_sites()
+    let j = Journal { version: ORIGINS, through: 20 }
+    let c = j.replay(sites, 0)
+    assert c.cities == 0 && c.sovereigns == 16 && c.ruins == SETTLEMENTS - 16
+    assert c.power.states.is_empty() && !c.exchange.live() && c.balanced(sites)
+    for i in 0..3u64 {
+        let d = Dispatch { origin: 31, month: 0, ticket: i + 1 }
+        let task = c.dispatch(sites, d)
+        assert task.kind == 27 && c.towns[task.at].people > 0
+        j.missions.push(d)
+    }
+    let h = c.projects[0].home
+    assert c.cultures[h].knowledge > 0 && c.projects[0].charter == 3
+    for _ in 0..20u64 { c.advance(sites) }
+    assert c.cultures[h].stage >= 1 && c.balanced(sites)
+    assert std.json.encode(j.replay(sites, 20)) == std.json.encode(c)
+    assert j.replay(sites, 0).projects[0].reports[0].kind == 26
+}
+
+test "Origins survives journal paging, backup recovery and legacy calendar separation" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "epochs")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v6.json")?
+        let j = Journal { version: ORIGINS, through: 1, paused: true }
+        for i in 0..PAGE_INPUTS { j.missions.push(Dispatch { month: 1, origin: 3, ticket: i + 1 }) }
+        assert write_history(mut j, path)
+        preserve_backup(path)
+        std.sys.Fs.write_atomic(path, "bad")?
+        let restored = read_history(path) ?? Journal {}
+        assert restored.version == ORIGINS && std.json.encode(j) == std.json.encode(restored)
+        assert prefix_hash(j, 1) != prefix_hash(Journal {}, 1)
+        assert !Journal { version: ORIGINS, weather_from: 1, power_from: 1, enterprise_from: 1, through: 1 }.valid()
+    }
+}

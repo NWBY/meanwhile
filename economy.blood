@@ -293,6 +293,7 @@ priv fn census(mut c: Society, places: Vec<Place>) {
 }
 
 pub fn Society.advance(mut c: Society, places: Vec<Place>) {
+    if ancient(c) { early_step(mut c, places); return }
     let first = c.news.len()
     c.month += 1
     if c.sky.field.is_empty() { climate(mut c) } else { c.weather_month(places) }

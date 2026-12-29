@@ -95,15 +95,15 @@ test "acquisitions transfer clients once and stale registrations cannot inherit 
 test "earnings and growth roll over two years and never leak into the next charter" {
     let e = Exchange.open()
     let f = Firm { sector: 16, born: 0, key: 16, hq: 0 }
-    for month in 1..=12u64 { accounting(mut f, mut e, 0, month, 0, 1, 0) }
+    for month in 1..=12u64 { accounting(mut f, mut e, 0, month, 1842 + month.to_i64() / 12, 0, 1, 0) }
     let previous = f.sales
     f.delivered = 90000000
-    for month in 13..=24u64 { accounting(mut f, mut e, 0, month, 0, 1, 0) }
+    for month in 13..=24u64 { accounting(mut f, mut e, 0, month, 1842 + month.to_i64() / 12, 0, 1, 0) }
     assert f.previous == previous && f.growth > 0 && f.earnings > 0 && f.value > 0
     let c = Society { exchange: move e }
     reset_book(mut c, 0)
     let fresh = Firm { sector: 2, born: 24, key: 2, hq: 0 }
-    accounting(mut fresh, mut c.exchange, 0, 25, 0, 1, 0)
+    accounting(mut fresh, mut c.exchange, 0, 25, 1844, 0, 1, 0)
     assert fresh.previous == 0 && fresh.growth == 0 && fresh.earnings == fresh.profit
 }
 

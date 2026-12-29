@@ -8,6 +8,8 @@ pub fn signed_count(n: i64) -> str {
 
 pub fn story_tag(kind: News) -> str {
     match kind {
+        .Discovery | .LostArt => "KNOWLEDGE"
+        .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
         .Census => "CENSUS"
         .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "WEATHER"
@@ -23,6 +25,11 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Industry => "The industrial age begins"
+        .Discovery => "${breakthrough(h.amount.to_u64())} in $place"
+        .LostArt => "$place loses ${breakthrough(h.amount.to_u64())}"
+        .Raid => "$place raids ${w.place_name(h.other)}"
+        .Settlement => "First homes in $place"
         .Mission => "${project_name(w.civil.projects[h.other].key)}   ·   ${mission_name(w.civil.projects[h.other].reports[h.amount.to_u64()].kind)}"
         .Power => power_head(w, h)
         .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
@@ -53,12 +60,17 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Industry => "Workshops begin trading as firms"
+        .Discovery => "The ${age_name(h.amount.to_u64())} begins here"
+        .LostArt => "Disaster breaks the chain of knowledge"
+        .Raid => "$amount rations taken"
+        .Settlement => "$amount settlers arrive"
         .Mission => "${w.place_name(h.at)}   ·   ${outcome(w.civil.projects[h.other].reports[h.amount.to_u64()])}"
         .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"
         .Rebuilt => "Housing restored after $amount months"
-        .Census => "128 countries  ·  12,288 settlements"
+        .Census => if !w.civil.cultures.is_empty() { "16 camps   ·   The first fires" } else { "128 countries  ·  12,288 settlements" }
         .Drought => "Crop yields fall as fields dry out"
         .Rain => "Harvests return to seasonal levels"
         .Relief => "$amount monthly rations shipped"
@@ -95,6 +107,7 @@ pub fn front_page(c: Society) -> u64 {
                 else if h.event == .Blackout { 13i64 + h.amount / 22 }
                 else if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
                 else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
+            .Discovery | .LostArt | .Industry => 21i64
             .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64

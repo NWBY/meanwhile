@@ -65,7 +65,7 @@ pub struct Government {
 @derive(Copy, Eq, std.Json, bind.Pack)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
-    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission
+    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission, Discovery, LostArt, Raid, Settlement, Industry
 }
 
 @derive(Copy, std.Json, bind.Pack)
@@ -82,6 +82,9 @@ pub struct Story {
 
 @derive(std.Json, bind.Pack)
 pub struct Society {
+    cultures: Vec<Culture> = []
+    first_settled: Vec<u64> = []
+    first_population: i64 = 0
     records: Records = Records {}
     seed: u64 = 0
     evolution: u64 = 0
@@ -209,5 +212,6 @@ pub fn Society.balanced(c: Society, places: Vec<Place>) -> bool {
     }
     if !c.power.states.is_empty() && !c.power.consistent(c.towns) { return false }
     if c.exchange.live() && !reconcile_exchange(c) { return false }
+    if !c.cultures.is_empty() { initial = c.first_population }
     total == c.population && initial + c.births - c.deaths == total && urban == c.cities && lost == c.ruins && trade == 0
 }

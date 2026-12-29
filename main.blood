@@ -3,6 +3,9 @@ namespace meanwhile
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len() == 1 && args[0] == "--study-ages" {
+            return std.test.with_temp_dir("meanwhile-ages") { dir => study_ages(dir) } ?? 1
+        }
         if args.len() == 1 && args[0] == "--study-checkpoints" {
             return std.test.with_temp_dir("meanwhile-archive") { dir => archive_study(dir) } ?? 1
         }
@@ -57,7 +60,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [--soak SECONDS | --verify-performance | --study-checkpoints | --preview-create FILE | --preview-press FILE | --preview-records FILE | --project | --study-projects | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-projects FILE | --preview-projects-small FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--soak SECONDS | --verify-performance | --study-ages | --study-checkpoints | --preview-create FILE | --preview-press FILE | --preview-records FILE | --project | --study-projects | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-projects FILE | --preview-projects-small FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
             2
         }
     }

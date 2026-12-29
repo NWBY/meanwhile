@@ -50,7 +50,8 @@ priv fn mission_name(kind: u64) -> str {
     ["Expedition", "Mining venture", "Rail construction", "Factory expansion", "Research grant",
         "Peace talks", "Startup funding", "Satellite launch", "Medical research", "Fusion trial",
         "Orbital construction", "Deep-space probe", "Disaster relief", "Grid repairs", "Food relief",
-        "Field team", "Works company", "Research institute", "Relief agency", "Landmark", "Alliance", "Rivalry", "Honours", "Company founded", "Market leader", "Endowment"][kind].clone()
+        "Field team", "Works company", "Research institute", "Relief agency", "Landmark", "Alliance", "Rivalry", "Honours", "Company founded", "Market leader", "Endowment",
+        "First hearth", "Foraging party", "Seed exchange", "Bronze workshop", "Iron tools", "Monastic school", "Printing press"][kind].clone()
 }
 
 priv fn mission_effect(kind: u64) -> str {
@@ -123,7 +124,7 @@ priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) ->
         return Assignment { at: host, kind: FOOD_AID }
     }
     let tech = c.nations[host].tech
-    let kind = programme(1842 + c.month / 12, tech, choice / 4)
+    let kind = programme(year_at(c, c.month).to_u64(), tech, choice / 4)
     let target = c.power.states[host].city
     if kind == TALKS { target = host }
     if kind == EXPLORE || kind == PROSPECT {
@@ -208,6 +209,8 @@ priv fn mission_measure(c: Society, index: u64, task: Assignment, id: u64) -> i6
 
 priv fn outcome(report: ProjectReport) -> str {
     let k = report.kind
+    if k == 26 { return "A lineage begins" }
+    if k >= 27 { return "+${report.result} local knowledge" }
     if k == 19 { return "Named for the project" }
     if k == 20 || k == 21 { return "With ${project_name(report.result.to_u64())}" }
     if k == 22 { return "National recognition" }
@@ -291,6 +294,7 @@ priv fn deliver_mission(mut c: Society, sites: Vec<Place>, index: u64, task: Ass
 }
 
 pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assignment {
+    if ancient(c) { return ancestors(mut c, d) }
     let index = project_index(c, d.origin)
     if index == c.projects.len() {
         let home = d.origin % STATES
@@ -349,4 +353,40 @@ priv fn project_year(mut c: Society) {
             if role == 3 { c.nations[id].grain += c.nations[id].population * spend / 1000 }
         }
     }
+}
+
+// Project identity is anchored to an inhabited hearth, including when the
+// project's default district has not been reached by settlers yet.
+priv fn ancestors(mut c: Society, d: Dispatch) -> Assignment {
+    let index = project_index(c, d.origin)
+    if index == c.projects.len() {
+        let home = d.origin % STATES
+        for _ in 0..STATES {
+            if c.towns[home].people > 0 { break }
+            home = (home + 1) % STATES
+        }
+        c.projects.push(Project { key: d.origin, home, born: c.month })
+        project_story(mut c, index, home, 26, 0)
+    }
+    let home = c.projects[index].home
+    let stage = c.cultures[home].stage
+    let task = 27 + stage
+    let gain = 16 + jitter((d.ticket % 100000).to_i64(), c.month.to_i64()) % 17
+    c.cultures[home].knowledge += gain
+    c.projects[index].missions += 1
+    c.projects[index].esteem += 2
+    c.projects[index].endowment = std.num.min(2000, c.projects[index].endowment + gain)
+    if stage < 2 {
+        c.nations[home].grain += gain
+        c.projects[index].relief += 1
+    } else if stage < 4 {
+        c.nations[home].roads += 1
+        c.projects[index].business += 1
+    } else { c.towns[home].station += 1; if c.towns[home].station == 1 { c.stations += 1 } }
+    if c.projects[index].missions == 3 {
+        c.projects[index].charter = if stage < 2 { 3 } else if stage < 4 { 1 } else { 2 }
+        c.projects[index].since = c.month
+    }
+    project_story(mut c, index, home, task, gain)
+    Assignment { at: home, kind: task }
 }

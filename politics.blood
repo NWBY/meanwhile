@@ -20,6 +20,16 @@ priv fn council(mut c: Society) {
             }
         }
         let research = c.nations[id].science + innovations
+        if !c.cultures.is_empty() && c.cultures[id].stage < 5 {
+            c.cultures[id].knowledge += innovations
+            if g.treaty { c.cultures[id].knowledge += 8 }
+            if c.cultures[id].knowledge >= 500 {
+                c.cultures[id].stage += 1
+                c.cultures[id].knowledge = 0
+                c.record(.Discovery, id, 0, c.cultures[id].stage.to_i64())
+            }
+            continue
+        }
         let tier = g.tech
         let required = 95 + tier * 26
         if c.exchange.live() {
@@ -27,7 +37,7 @@ priv fn council(mut c: Society) {
             // earliest feasible dates for successive inventions.
             required += tier * 14
             let frontier = [1842i64, 1848, 1858, 1875, 1905, 1975][std.num.min(tier, 5).to_u64()]
-            if 1842 + c.month.to_i64() / 12 < frontier { required = 1000000 }
+            if year_at(c, c.month) < frontier { required = 1000000 }
         }
         let ally = g.trust
         let policy = g.policy
@@ -41,7 +51,7 @@ priv fn council(mut c: Society) {
         }
         if tier == 6 && c.month >= c.evolution && research >= 450 && g.frontier < 4 {
             let date = [2100u64, 2150, 2240, 2380][g.frontier.to_u64()]
-            if 1842 + c.month / 12 >= date {
+            if year_at(c, c.month) >= date.to_i64() {
                 c.nations[id].frontier += 1
                 c.nations[id].science -= 450
                 c.discoveries += 1
