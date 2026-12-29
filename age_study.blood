@@ -105,7 +105,10 @@ priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
         if c.month == halfway {
             for k in c.cultures { if k.stage >= 6 { midpoint += 1 } }
         }
-        if c.month % 120 == 0 && !c.balanced(w.places) { return false }
+        if c.month % 120 == 0 && !c.balanced(w.places) {
+            std.sys.Stdio.eprintln("Census failed in seed $seed at step ${c.month}")
+            return false
+        }
         if c.month % PERIOD == 0 { bind_volume(mut c) }
     }
     if !c.balanced(w.places) { return false }

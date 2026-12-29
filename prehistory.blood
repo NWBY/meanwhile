@@ -56,6 +56,8 @@ priv fn early_census(mut c: Society, sites: Vec<Place>, span: i64) {
         c.towns[i].change = delta
         let t = c.towns[i]
         if t.people == 0 {
+            c.towns[i].city = false
+            if p.coastal && c.nations[id].ports > 0 { c.nations[id].ports -= 1 }
             c.ruins += 1
             c.nations[id].ruins += 1
             c.record(.Abandoned, i, id, 0)

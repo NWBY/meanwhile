@@ -110,3 +110,19 @@ test "a century and a hundred years integrate identical research effort" {
     for _ in 0..100u64 { split += accumulated(mut monthly, 17, 1) }
     assert whole == 17 && split == whole && monthly.remainder == century.remainder
 }
+
+test "the last resident leaves no city charter or working port behind" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.first_population -= c.towns[0].people - 1
+    c.population = c.first_population
+    c.towns[0].people = 1
+    c.towns[0].city = true
+    c.towns[0].disruption = 50
+    c.people[0].fertility = 0
+    c.people[0].mortality = 20
+    assert c.nations[0].ports == 1
+    early_census(mut c, sites, 1)
+    assert c.towns[0].people == 0 && !c.towns[0].city && c.nations[0].ports == 0
+    assert c.balanced(sites)
+}
