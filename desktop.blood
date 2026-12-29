@@ -986,7 +986,7 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
     v.col("settings", ui.Box { h: .Fixed(135.0), pad: ui.Insets.xy(32.0, 12.0), gap: 7.0 }) { mut v =>
         if s.edit is .Some(e) {
             v.row("confirm", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                v.text("agent", "REVIEW    /    ${e.provider.name()}", title)
+                v.text("agent", "Review    /    ${e.provider.name()}", title)
                 v.space()
                 control(theme, mut v, "back", "Cancel", .Cancel, false)
                 control(theme, mut v, "confirm", if e.installed { "Disconnect" } else { "Connect" }, .Apply, true)
@@ -997,7 +997,7 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
             v.text("privacy", "Each session gets a city. Paths, prompts and tool contents stay out of the world.", secondary)
         } else {
             v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                v.text("title", "AGENT CONNECTIONS", title)
+                v.text("title", "Agent connections", title)
                 v.space()
                 control(theme, mut v, "claude", "Claude Code", .Review(.Claude), false)
                 control(theme, mut v, "codex", "Codex", .Review(.Codex), false)

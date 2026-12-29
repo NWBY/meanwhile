@@ -46,7 +46,7 @@ priv fn peoples_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         link(theme, mut v, "lodes", "Rare ores  ↗", .Panel(LODES_PAGE), true)
         if !ancient(c) { link(theme, mut v, "back", "Power  ↗", .Panel(POWER), true) }
     }
-    v.text("scope", "REGIONS BY AGE   /   $inhabited", h)
+    v.text("scope", "Regions by age   /   $inhabited", h)
     line(theme, mut v, "top")
     for i in 0..11u64 {
         let k = 10 - i
@@ -91,7 +91,7 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     let h = v.style(micro(theme, theme.accent))
     page_title(theme, mut v, w.place_name(s.selected))
     if t.people == 0 {
-        v.text("empty", "NO CURRENT SETTLEMENT", h)
+        v.text("empty", "No current settlement", h)
         control(theme, mut v, "others", "Find a people", .Panel(PEOPLES), true)
         return
     }
@@ -102,7 +102,7 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     gauge(theme, mut v, "food", "Food needs met", t.meal, false)
     if height > 570.0 { detail(theme, mut v, "homes", "Shelter capacity", grouped(t.housing.to_u64())) }
     line(theme, mut v, "middle")
-    v.text("region", "REGIONAL KNOWLEDGE", h)
+    v.text("region", "Regional knowledge", h)
     detail(theme, mut v, "ideas", "Milestone", breakthrough(age))
     if k < 8 {
         let pct = std.num.min(100, 100 * culture.knowledge / learning_cost(c, id, k))

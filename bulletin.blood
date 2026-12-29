@@ -15,11 +15,11 @@ pub fn Incident.cabinet(e: Incident) -> bool {
 
 pub fn section(h: Story) -> str {
     if h.topic != .Power { return story_tag(h.topic) }
-    if h.event.business() { return "BUSINESS" }
-    if h.event is .Parade | .Exercise | .Arms | .Mobilise | .Blockade | .CivilWar { return "MILITARY" }
-    if h.event.foreign() { return "DIPLOMACY" }
-    if h.event.cabinet() { return "POLITICS" }
-    "SOCIETY"
+    if h.event.business() { return "Business" }
+    if h.event is .Parade | .Exercise | .Arms | .Mobilise | .Blockade | .CivilWar { return "Military" }
+    if h.event.foreign() { return "Diplomacy" }
+    if h.event.cabinet() { return "Politics" }
+    "Society"
 }
 
 pub fn power_head(w: World, h: Story) -> str {

@@ -7,7 +7,7 @@ priv struct Theme {
     blood: bool = true
     corner: f32 = 2.0
     display: u8 = ui.FACE_BOLD
-    digits: u8 = ui.FACE_MONO
+    digits: u8 = ui.FACE_MEDIUM
     button_face: u8 = ui.FACE_SEMIBOLD
     space: u64 = 0x0a0a0a
     ink: u64 = 0xfff3ec
@@ -65,10 +65,6 @@ priv fn meanwhile_theme() -> Theme {
     }
 }
 
-priv fn brand_name(theme: Theme) -> str {
-    if theme.blood { "MEANWHILE" } else { "Meanwhile" }
-}
-
 priv fn theme_path(dir: str) -> str { std.path.join(dir, "theme-v1") }
 
 priv fn opening_desk(dir: str, demo: bool) -> Desk needs { std.sys.Fs } {
@@ -90,7 +86,7 @@ priv fn theme_picker(s: Desk, mut v: ui.View<Action>, caption: bool) {
     let theme = s.theme
     v.row("themes", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
         if caption {
-            v.text("label", if s.theme_error { "UNSAVED  " } else { "THEME  " }, v.style(micro(theme, theme.mist)))
+            v.text("label", if s.theme_error { "Unsaved  " } else { "Theme  " }, v.style(micro(theme, theme.mist)))
         }
         for blood in [true, false] {
             let active = blood == theme.blood

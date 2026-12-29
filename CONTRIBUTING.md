@@ -7,7 +7,7 @@ Meanwhile runs on Blood 0.0.26. Start with the [Mac build instructions](README.m
 Use a new branch. Keep the change, a deterministic test and a small explanation together. Use `*_tests.blood` for helpers that only exist during tests. The standalone build excludes those files.
 
 1. Pick a state owner. For example, put a new national research measure on `Government`, and update it from the annual council in `politics.blood`.
-2. Choose the order explicitly. `Society.advance` in `economy.blood` advances weather, industry, harvests, markets, labour, migration and the census before annual project spending, government and diplomacy. Avoid double-counting a resident or taking resources already reserved by another phase.
+2. Choose the order explicitly. `Society.advance` in `economy.blood` advances weather, industry, harvests, markets, labour, migration and the census before annual city spending, government, diplomacy and city crises. Avoid double-counting a resident or taking resources already reserved by another phase.
 3. Keep permanent effects deterministic. Choose event parameters from the saved seed, calendar and established IDs. Derive motion from the display clock. Keep paths, prompts and tool contents out of both.
 4. Emit a `Story` using stable IDs. Add the corresponding entry to the Chronicle and test historical replay. A company slot can be reused. Use its registration for identity. Store any numeric outcome that must keep its original meaning.
 5. Keep new persistent fields serialisable. If old inputs would produce different results, introduce a migration boundary and invalidate old checkpoints. Add a migration fixture, a save and reopen check, and a check of the edition before the first new effect.
@@ -26,7 +26,7 @@ mkdir -p build
 blood build --release -o build/meanwhile
 build/meanwhile --verify-performance
 build/meanwhile --study-checkpoints
-build/meanwhile --study-projects
+build/meanwhile --study-cities
 build/meanwhile --simulate 100
 ```
 
@@ -36,7 +36,7 @@ For visual changes regenerate the appropriate `--preview` files and inspect text
 
 ## Verify real clients
 
-Use disposable agent profiles with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and a separate absolute `MEANWHILE_HOME`. Launch Meanwhile and the clients from the same configured shell. Review connections using the app. Trust the Codex commands in that test profile. Use only a scratch Git checkout. Verify a chat-only turn, several tools in one turn, a permission request, an interruption, and identical checkouts across providers. Quit Meanwhile, run one more tool turn, reopen and confirm it appears once. Disconnect the test profiles before moving the binary. Keep private agent data out of issues.
+Use disposable agent profiles with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and a separate absolute `MEANWHILE_HOME`. Launch Meanwhile and the clients from the same configured shell. Review connections using the app. Trust the Codex commands in that test profile. Use only a scratch Git checkout. Verify a chat-only turn, several tools in one turn, a permission request, an interruption, and independent cities for two conversations in the same checkout. Resume one conversation from another directory and verify that it still has the same city. Quit Meanwhile, run one more tool turn, reopen and confirm it appears once. Disconnect the test profiles before moving the binary. Keep private agent data out of issues.
 
 ## Release
 

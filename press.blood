@@ -156,7 +156,7 @@ priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
     let r = c.records
     let mark = v.style(micro(theme, theme.accent))
     let small = v.style(lettering(theme.mist, 13.0, 0.0))
-    v.text("seed", "${planet(c.seed)}   /   SEED ${c.seed}", mark)
+    v.text("seed", "${planet(c.seed)}   /   Seed ${c.seed}", mark)
     if !c.cultures.is_empty() {
         let first = (8 - c.seed % 8) % 8
         v.text("founding", "16 camps settled ${planet(c.seed)} in 10,000 BCE.", small)
@@ -220,8 +220,8 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let n = if families { c.records.houses.len() } else { s.clips.len() }
     let start = if s.page_at < n { s.page_at } else { 0u64 }
     let end = std.num.min(start + limit, n)
-    let label = if families { "POLITICAL & INDUSTRIAL FAMILIES" } else if s.section == 0 { "SINCE ${date_at(c, s.returned)}" }
-        else if s.section == 1 && ancient(c) { "THE LAST 12 STEPS" } else if s.section == 1 { "THE PAST YEAR" } else { "${s.watches.len()} FOLLOWED" }
+    let label = if families { "Political & industrial families" } else if s.section == 0 { "Since ${date_at(c, s.returned)}" }
+        else if s.section == 1 && ancient(c) { "The last 12 steps" } else if s.section == 1 { "The past year" } else { "${s.watches.len()} followed" }
     v.text("label", label, mint)
     if n == 0 {
         v.text("quiet", if s.section == 2 { "Follow a city, leader or firm to see its news." } else { "No major developments in this edition." }, small)
@@ -231,7 +231,7 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         v.col_ix(i, ui.Box { style: card, h: .Fixed(80.0), justify: .Center, pad: ui.Insets.xy(10.0, 0.0), gap: 5.0 }) { mut v =>
             if families {
                 let h = c.records.houses[i]
-                v.text("line", "HOUSE OF ${std.text.ascii_upper_str(family(i))}   ·   ${h.heirs} HEIRS", mint)
+                v.text("line", "House of ${family(i)}   ·   ${h.heirs} heirs", mint)
                 v.text("title", "${h.reigns} terms   ·   ${h.firms} businesses founded", strong)
                 v.text("detail", "Industrial influence ${h.influence}   ·   ${c.country(h.location)}", small)
             } else {

@@ -17,7 +17,7 @@ priv fn print_study(book: Study, mut v: ui.View<Action>) {
             insignia(theme, mut v)
             v.text("title", if book.storms { "Hurricanes of Orra" } else { "Weather across Orra" }, heading)
             v.space()
-            v.text("key", "MEANWHILE    /    OBSERVATORY", mark)
+            v.text("key", "Meanwhile    /    Observatory", mark)
         }
         for row in 0..2u64 {
             v.row_ix(row, ui.Box { gap: 16.0 }) { mut v =>

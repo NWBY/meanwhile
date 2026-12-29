@@ -10,7 +10,7 @@ priv fn typeset(rgb: u64, size: f32, face: u8, tracking: f32) -> ui.Style {
         letter_spacing: tracking, tabular_digits: true } }
 }
 
-priv fn micro(theme: Theme, rgb: u64) -> ui.Style { typeset(rgb, 11.0, theme.digits, if theme.blood { 1.05 } else { 1.25 }) }
+priv fn micro(theme: Theme, rgb: u64) -> ui.Style { typeset(rgb, 12.0, theme.digits, 0.05) }
 
 priv fn hover_surface(theme: Theme) -> ui.Style {
     ui.Style { radius: theme.corner, hover_bg: .Some(tint(theme.hover)), pressed_bg: .Some(tint(theme.pressed)) }
@@ -76,7 +76,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
     v.row("nav", ui.Box { h: .Fixed(HEADER), pad: ui.Insets.xy(if tight { 20.0 } else { 33.0 }, 0.0), align: .Center, gap: 4.0 }) { mut v =>
         v.row("home", ui.Box { w: .Hug, gap: 9.0, align: .Center }) { mut v =>
             insignia(theme, mut v)
-            v.text("brand", brand_name(theme), brand)
+            v.text("brand", "Meanwhile", brand)
         }
         if !s.world.places.is_empty() { v.on_click(.Panel(WORLD)) }
         v.space()
@@ -231,7 +231,7 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
         else if c.seed != 0 { 42.0 } else if short { 50.0 } else { 66.0 }
     let title = v.style(typeset(theme.ink, size, theme.display, if theme.blood { -2.5 } else { -2.8 }))
     let pop = v.style(typeset(theme.ink, if short { 26.0 } else { 32.0 }, theme.digits, if theme.blood { -1.4 } else { -0.8 }))
-    let status = if !s.ready { "LOADING" } else if s.reviewing { "ARCHIVE" } else if s.paused { "PAUSED" } else { "LIVE" }
+    let status = if !s.ready { "Loading" } else if s.reviewing { "Archive" } else if s.paused { "Paused" } else { "Live" }
     let colour = if !s.ready || s.paused || s.reviewing { theme.mist } else { theme.accent }
     let stamp = v.style(micro(theme, colour))
     let light = v.style(ui.Style { bg: .Some(tint(colour)), radius: 4.0 })
@@ -249,7 +249,7 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
             let era = v.style(micro(theme, theme.accent))
             let pace = v.style(typeset(theme.mist, 12.0, theme.digits, 0.0))
             v.row("era", ui.Box { align: .Center }) { mut v =>
-                let rank = std.text.ascii_upper_str(age_name(vanguard(c)))
+                let rank = age_name(vanguard(c))
                 v.text("age", if c.cultures.is_empty() { rank.clone() } else { "$rank  ↗" }, era)
                 v.space()
                 v.text("pace", "${tick_label(c)} / step", pace)
@@ -263,7 +263,7 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
         }
         line(theme, mut v, "first")
         v.col("population", ui.Box { gap: 9.0 }) { mut v =>
-            v.text("resident-label", "POPULATION", v.style(micro(theme, theme.mist)))
+            v.text("resident-label", "Population", v.style(micro(theme, theme.mist)))
             v.text("total", grouped(c.population.to_u64()), pop)
             distribution(s, mut v, short)
         }

@@ -96,17 +96,16 @@ priv fn genesis(s: Desk, mut v: ui.View<Action>) {
     let bg = v.style(ui.Style { bg: .Some(tint(theme.space)) })
     let field = v.style(ui.Style { bg: .Some(tint(theme.field)), radius: theme.corner, pad: ui.Insets.xy(14.0, 8.0), ..typeset(theme.ink, 16.0, theme.digits, 0.2) })
     let names = ["Origins", "Industrial", "Modern"]
-    let dates = ["10,000 BCE", "JAN 1842", "JAN 2000"]
+    let dates = ["10,000 BCE", "Jan 1842", "Jan 2000"]
     let notes = ["Follow 16 camps from stone tools to the AI age.", "Start with 128 nations and 12,288 settlements.", "Simulate 158 years of industry before you arrive."]
     v.col("create", ui.Box { style: bg, align: .Center, justify: .Center, h: .Fixed(v.vp().h) }) { mut v =>
         v.row("spread", ui.Box { w: .Hug, gap: 64.0, align: .Center }) { mut v =>
             v.col("plate", ui.Box { w: .Fixed(336.0), gap: 14.0 }) { mut v =>
                 v.row("brand", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
                     insignia(theme, mut v)
-                    v.text("brand", brand_name(theme), v.style(typeset(theme.ink, 20.0, if theme.blood { ui.FACE_BOLD } else { ui.FACE_SEMIBOLD }, -0.65)))
+                    v.text("brand", "Meanwhile", v.style(typeset(theme.ink, 20.0, if theme.blood { ui.FACE_BOLD } else { ui.FACE_SEMIBOLD }, -0.65)))
                 }
                 proof(theme, mut v)
-                v.text("caption", "YOUR WORLD", head)
                 v.text("name", if choice.is_some() { planet(choice ?? 0) } else { "Untitled" }, title)
                 theme_picker(s, mut v, true)
             }
@@ -130,7 +129,7 @@ priv fn genesis(s: Desk, mut v: ui.View<Action>) {
                     v.describe_click_label(names[i])
                 }
                 v.row("controls", ui.Box { align: .Center }) { mut v =>
-                    v.text("prompt", "WORLD SEED", head)
+                    v.text("prompt", "World seed", head)
                     v.space()
                     link(theme, mut v, "reroll", "Randomise", .Reroll, false)
                 }

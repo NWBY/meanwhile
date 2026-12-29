@@ -74,7 +74,7 @@ priv fn trade_page(theme: Theme, c: Society, id: u64, mut v: ui.View<Action>, he
 priv fn landscape_page(theme: Theme, c: Society, id: u64, mut v: ui.View<Action>) {
     let l = c.land[id]
     let h = v.style(micro(theme, theme.accent))
-    v.text("local", "LOCAL CONDITIONS", h)
+    v.text("local", "Local conditions", h)
     gauge(theme, mut v, "water", "Fresh water", l.wet, false)
     gauge(theme, mut v, "woods", "Forest cover", l.forest, false)
     gauge(theme, mut v, "loss", "Degraded land", l.degraded, true)
@@ -82,7 +82,7 @@ priv fn landscape_page(theme: Theme, c: Society, id: u64, mut v: ui.View<Action>
     gauge(theme, mut v, "clean", "Clean energy", l.clean, false)
     detail(theme, mut v, "coastal", "Coastal protection", "${l.shield} cm")
     line(theme, mut v, "sep")
-    v.text("planet", "PLANETARY CHANGE", h)
+    v.text("planet", "Planetary change", h)
     detail(theme, mut v, "temp", "Current anomaly", climate_number(c.sky.anomaly))
     detail(theme, mut v, "forcing", "Long-term warming", climate_number(c.warming))
     detail(theme, mut v, "level", "Sea level rise", "${c.sea_mm / 10} cm")
@@ -101,7 +101,7 @@ priv fn mineral_page(s: Desk, id: u64, mut v: ui.View<Action>, height: f32) {
     let m = s.ore
     let r = raw(c, id, m)
     v.row("lineup", ui.Box { align: .Center }) { mut v =>
-        v.text("title", "RESERVES   /   LOTS", h)
+        v.text("title", "Reserves   /   lots", h)
         v.space()
         link(theme, mut v, "find", "Rare deposits  ↗", .Panel(LODES_PAGE), true)
     }
@@ -150,7 +150,7 @@ priv fn rare_page(theme: Theme, c: Society, mut v: ui.View<Action>) {
     for m in BLOODINIUM..MINERALS {
         let muted = v.style(micro(theme, ore_colour(m)))
         line(theme, mut v, "ore-$m")
-        v.text("type-$m", std.text.ascii_upper_str(mineral(m)), muted)
+        v.text("type-$m", mineral(m), muted)
         v.text("use-$m", mineral_use(m), v.style(lettering(theme.mist, 13.0, 0.0)))
         for id in 0..STATES {
             let r = raw(c, id, m)
@@ -193,7 +193,7 @@ priv fn regional_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     else if s.panel == MINES_PAGE { mineral_page(s, id, mut v, height) }
     else {
         let count = c.cultures[id].techniques
-        v.text("scope", "LOCAL DISCOVERIES   /   $count OF 216", v.style(micro(theme, theme.accent)))
+        v.text("scope", "Local discoveries   /   $count of 216", v.style(micro(theme, theme.accent)))
         v.col("fields", ui.Box { gap: if height >= 580.0 { 12.0 } else { 6.0 } }) { mut v =>
             for f in 0..FIELDS {
                 detail(theme, mut v, "branch-$f", discipline(f), technique(f, skill(c, id, f)))

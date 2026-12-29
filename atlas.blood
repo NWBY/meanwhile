@@ -25,9 +25,9 @@ priv fn label_name(s: Desk, label: MapLabel) -> str {
             let o = s.world.civil.power.states[s.world.places[label.id].country]
             return "${family(o.leader)}  ${o.approval}%"
         }
-        return std.text.ascii_upper_str(s.world.civil.country(s.world.places[label.id].country))
+        return s.world.civil.country(s.world.places[label.id].country)
     }
-    if s.orbit.political && s.panel != PROJECTS && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(s.world.civil.country(label.id)) }
+    if s.orbit.political && s.panel != PROJECTS && s.panel != COMPANIES && label.id < STATES { return s.world.civil.country(label.id) }
     s.world.place_name(label.id)
 }
 
@@ -221,7 +221,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             }
             line(theme, mut v, "one")
             v.row("country", ui.Box { align: .Center }) { mut v =>
-                v.text("name", std.text.ascii_upper_str(country), header)
+                v.text("name", country, header)
                 v.space()
                 control(theme, mut v, "browse", "All places", .Residents, false)
             }
@@ -249,7 +249,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             } else if height >= 482.0 && aviation(w.civil) {
                 line(theme, mut v, "two")
                 let flight = w.flight(s.route, s.time)
-                v.text("air", "IN FLIGHT    /    MW ${100 + s.route}", header)
+                v.text("air", "In flight    /    MW ${100 + s.route}", header)
                 v.text("flight", "${w.place_name(flight.origin)}  →  ${w.place_name(flight.destination)}", normal)
                 v.row("routes", ui.Box { gap: 8.0 }) { mut v =>
                     control(theme, mut v, "dest", "Destination", .Locate(flight.destination), false)

@@ -8,33 +8,33 @@ pub fn signed_count(n: i64) -> str {
 
 pub fn story_tag(kind: News) -> str {
     match kind {
-        .Discovery | .LostArt => "KNOWLEDGE"
-        .Famine => "FOOD"
-        .Epidemic => "HEALTH"
-        .Lode => "RESOURCES"
-        .Exhaustion => "RESOURCES"
-        .Pioneer => "DISCOVERIES"
-        .Union => "POLITICS"
-        .Colony => "POLITICS"
-        .Schism => "CULTURE"
-        .Claim => "BORDERS"
-        .BankRun => "FINANCE"
-        .Slump => "ECONOMY"
-        .Rebound => "ECONOMY"
-        .Tariffs => "TRADE"
-        .Erosion => "LAND"
-        .Retreat => "COAST"
-        .CleanPower => "ENERGY"
-        .Guild | .Industry => "INDUSTRY"
-        .Settlement => "SETTLEMENT"
+        .Discovery | .LostArt => "Knowledge"
+        .Famine => "Food"
+        .Epidemic => "Health"
+        .Lode => "Resources"
+        .Exhaustion => "Resources"
+        .Pioneer => "Discoveries"
+        .Union => "Politics"
+        .Colony => "Politics"
+        .Schism => "Culture"
+        .Claim => "Borders"
+        .BankRun => "Finance"
+        .Slump => "Economy"
+        .Rebound => "Economy"
+        .Tariffs => "Trade"
+        .Erosion => "Land"
+        .Retreat => "Coast"
+        .CleanPower => "Energy"
+        .Guild | .Industry => "Industry"
+        .Settlement => "Settlement"
         .Mission => "Cities"
-        .Census => "CENSUS"
-        .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "WEATHER"
-        .Relief => "TRADE"
-        .Growth | .Decline | .Migration | .Charter | .Abandoned => "PEOPLE"
-        .Road => "TRANSPORT"
-        .Invention | .Station => "SCIENCE"
-        _ => "POLITICS"
+        .Census => "Census"
+        .Drought | .Rain | .Disaster | .Alert | .Strike | .Rebuilt => "Weather"
+        .Relief => "Trade"
+        .Growth | .Decline | .Migration | .Charter | .Abandoned => "People"
+        .Road => "Transport"
+        .Invention | .Station => "Science"
+        _ => "Politics"
     }
 }
 
@@ -242,7 +242,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     let month = s.scrub ?? w.civil.month
     let date = date_at(w.civil, month)
-    let tag = if s.scrub.is_some() { "SEEK" } else if s.reviewing { "ARCHIVE" } else { "LIVE" }
+    let tag = if s.scrub.is_some() { "Seek" } else if s.reviewing { "Archive" } else { "Live" }
     line(theme, mut v, "rule")
     let items = s.clips
     let limit = std.num.max(1u64, ((height - 286.0) / 95.0).to_u64())
@@ -335,7 +335,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         detail(theme, mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
     line(theme, mut v, "divider")
-    v.text("national", if g.invader < STATES { "CONFLICT   /   ${w.civil.country(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
+    v.text("national", if g.invader < STATES { "Conflict   /   ${w.civil.country(g.invader)}" } else if g.drought > 0 { "Drought   /   low soil moisture" } else { "National economy" }, h)
     detail(theme, mut v, "research", "Technology", invention(g.tech + g.frontier))
     let k = critical_service(c, p.country)
     if k < SERVICES {

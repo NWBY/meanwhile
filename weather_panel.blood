@@ -106,7 +106,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     line(theme, mut v, "rule")
     v.row("active", ui.Box { align: .Center }) { mut v =>
-        v.text("alerts", if ancient(w.civil) { "SEASON SAMPLE   /   ${sky.systems.len()}" } else { "ACTIVE SYSTEMS   /   ${sky.systems.len()}" }, header)
+        v.text("alerts", if ancient(w.civil) { "Season sample   /   ${sky.systems.len()}" } else { "Active systems   /   ${sky.systems.len()}" }, header)
         v.space()
         v.text("when", date_at(w.civil, w.civil.month), muted)
     }

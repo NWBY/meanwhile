@@ -2,7 +2,7 @@
 
 # Meanwhile
 
-Watch a fictional planet while Claude Code and Codex work. Follow a camp from its first hearth to its first satellite, see which societies prosper or lose knowledge, and give [your projects](#follow-your-projects) a lasting home there.
+Watch a fictional planet while Claude Code and Codex work. Follow a camp from its first hearth to its first satellite, see which societies prosper or lose knowledge, and watch [your cities](#follow-your-cities) live on between coding sessions.
 
 ![Talen in 10,000 BCE with 16 camps, campfires on the globe and a latitude census.](docs/origins.png)
 
@@ -18,8 +18,8 @@ Every new world starts with **Blood** selected, whether you choose Origins, Indu
 
 Switch with the buttons below the globe or press **T**, even while paused or reviewing the archive.
 
-- [**Blood**](docs/origins.png) uses the [Blood](https://blood-lang.org/) palette, crimson highlights and monospaced numbers.
-- [**Meanwhile**](docs/meanwhile.png) restores the original navy background, mint highlights, rounded controls and proportional type.
+- [**Blood**](docs/origins.png) uses the [Blood](https://blood-lang.org/) palette, crimson highlights and sans-serif type with aligned digits.
+- [**Meanwhile**](docs/meanwhile.png) restores the original navy background, mint highlights, rounded controls and lighter headings.
 
 Both themes share the same simulation. Terrain, weather and rare minerals keep their own colours.
 
@@ -168,7 +168,7 @@ The preview finds the first attack on a grid provider that interrupts demand equ
 
 ### Read the local newspaper
 
-Open **Chronicle → Newspaper**. **Briefing** covers developments since the last session, bringing followed subjects and project stories to the front. Click the message in the idle footer after time away for a shortcut. **News** covers the last 12 steps, a year in monthly play. Click **Follow** in Atlas, Power or Projects to add a place, country, leader, firm or project to **Following**. Click **Following** on the same profile to remove it. The list is stored in `watch.json`.
+Open **Chronicle → Newspaper**. **Briefing** covers developments since the last session, bringing followed subjects and city stories to the front. Click the message in the idle footer after time away for a shortcut. **News** covers the last 12 steps, a year in monthly play. Click **Follow** in Atlas, Power or Cities to add a place, country, leader, firm or city to **Following**. Click **Following** on the same profile to remove it. The list is stored in `watch.json`.
 
 ![A personalised edition of the Talen Times after five years away](docs/press.png)
 
@@ -212,27 +212,31 @@ The worker compresses each complete batch of 128 missions and grants. The latest
 
 Existing v6 journals upgrade on save once they reach 128 inputs. The filename stays `orra-v6.json` and the compressed journal uses a version 7 wrapper. **Use this build or newer for compressed worlds.** Older builds may try to restore an earlier backup. When no journal or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. Meanwhile rebuilds incompatible binary checkpoints from journal inputs. **Earlier experimental Origins saves can produce different dates and outcomes on replay.** Start a fresh world to see the new progression from the first camp. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to city reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. Meanwhile rebuilds incompatible binary checkpoints from journal inputs. **Earlier experimental Origins saves can produce different dates and outcomes on replay.** Start a fresh world to see the new progression from the first camp. The live paper keeps at least the latest century, city reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
-Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million steps. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
+Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million steps. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. City reports and mission inputs still grow in memory.
 
-## Follow your projects
+## Follow your cities
 
-Connect Claude Code or Codex, then ask it to do something that uses a tool. The first tool result of a turn gives your project one mission. Click the project in the footer or choose **Projects** to see its headquarters and activity. Use **All** to find older projects. The arrows beside the title switch projects, and the arrows beside **Activity** turn the pages of the log.
+Once connected, the first tool result in a Codex or Claude Code conversation puts a city on the map. Each turn with a tool result contributes once. Resume the same conversation to support the same city. Two chats in one checkout get separate cities, even with the same agent. Hook setup stays the same.
 
-![High Peak, a relief agency based in Camisbrook, with four reconstruction missions and an investment in a startup.](docs/projects.png)
+Click a city in the footer or choose **Cities**. **All** opens the directory, including cities whose sessions have ended. Select the population to open Atlas, the ruler to inspect their politics, or a report to visit its location. Choose **Follow** for the newspaper.
 
-In Origins, a project starts at an inhabited hearth and can gather food, trade seeds, make tools, build schools and help spread printing. A project keeps its identity, home and reports as its own region industrialises. Projects in an industrialised region can take on work such as railway construction, research grants and peace talks. Computing opens startup and medical work. Spaceflight opens satellite launches, orbital construction and probes.
+![A Codex city with its population, leadership, politics and history.](docs/projects.png)
 
-In monthly play each new project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
+A new session gives an existing settlement a fictional name on the map. The simulation favours independent capitals, then other inhabited places. In Origins, a settlement can begin as a camp. When all occupied sites have been claimed, a camp can split and settle a new site. On a fully claimed map, additional sessions share a location. Each turn contributes to local savings, and industrial cities add homes and jobs even when their mission takes place abroad.
 
-In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. The theme accent marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+The city lives under its country's government. Elections, protests, coups, annexation and war can change who rules it. A government facing war or military pressure can acquire nuclear arms once it has the technology, research or advanced industry, a working grid and sufficient military readiness. Dictators can also arm in peacetime. This requires at least 1945 in Industrial and Modern, or the local Information Age in Origins.
 
-Missions build reputation. After five qualifying runs, the host community gets a named viaduct, academy or hospital. It can keep adding jobs, research or housing while funds last. The project earns national recognition at 70 reputation. Shared work in a district can produce an alliance or rivalry. These relationships can affect local investment, employment and trust between neighbouring governments. A startup founded by a project retains its link through industry changes. A project receives a historic entry if its firm reaches half of its market at an annual review.
+A dictator at war can issue a three-month ultimatum. A change in leadership, peace talks, a ceasefire or grid failure can stop it. At the deadline, the ruler's temperament, unrest and public approval determine whether the government stands down. A strike costs lives, destroys homes and jobs, and destabilises both sides. The city register and Chronicle preserve the outcome. Countries with more than one session city share a government and keep national crisis reports in their first city's log.
+
+In Origins, missions include gathering food, exchanging seeds, making tools and founding schools. Once industry arrives, a city's first three missions shape a local institution. A works company backs businesses, a research institute funds science and a relief agency supplies food. These institutions keep working between turns. After five qualifying runs a settlement can build a viaduct, academy or hospital named for the city. Shared missions can create alliances and rivalries that affect jobs and diplomatic trust.
+
+**Backed firm** opens the business in **Power**. A city can help launch a startup, then follow its rise to market leadership even if it changes industries. [See the compact view.](docs/projects-small.png)
 
 ### What a turn can change
 
-Missions depend on local discoveries, project history and conditions in the world. Your prompt and code play no part in the choice. The following earliest dates apply only to Industrial and Modern.
+Missions depend on local discoveries, city history and conditions in the world. Your prompt and code play no part in the choice. The following earliest dates apply only to Industrial and Modern.
 
 | Earliest year | New opportunities as local technology advances |
 | --- | --- |
@@ -242,19 +246,11 @@ Missions depend on local discoveries, project history and conditions in the worl
 | 1970 | Startup funding, satellite launches and medical research |
 | 2080 | Fusion trials, orbital construction and deep-space probes |
 
-In monthly play crises can take priority. **Disaster relief** accelerates repairs in damaged settlements. **Food relief** adds a quarter of a month's grain to a hungry district. **Grid repairs** strengthen reserves and can help a struggling supplier recover sooner. Reports preserve the measured change at the time. You can follow those missions in the Chronicle and revisit the project at an earlier date.
+In monthly play crises can take priority. **Disaster relief** accelerates repairs in damaged settlements. **Food relief** adds a quarter of a month's grain to a hungry district. **Grid repairs** strengthen reserves and can help a struggling supplier recover sooner. Reports preserve the measured change at the time. You can follow those missions in the Chronicle and revisit the city at an earlier date.
 
-### Find the same project again
+### Earlier worlds
 
-Claude Code and Codex share a project when they run in the same Git checkout and use the same Orra. The hook resolves the working directory and looks up the nearest `.git` marker. Outside Git it uses the directory itself. If the provider omits a usable directory, the identity lasts for that conversation.
-
-From any directory, run the executable with `--project` to see its fictional name and number. This lookup leaves the world untouched.
-
-```sh
-~/code/bodgelabs/meanwhile/build/meanwhile --project
-```
-
-Moving a checkout or using a separate worktree normally creates another identity. To share one identity across directories, set the same `MEANWHILE_PROJECT` value in the environment of each agent and the lookup command **before the first mission**. For instance, run `export MEANWHILE_PROJECT=atlas` in each of the relevant terminals before starting the agents. This selects the same project within one world. It cannot merge old histories or synchronise separate saves.
+Existing workspace histories remain in **Cities** as legacy entries. The journal records the boundary between old missions and new session cities. Earlier missions remain attached to their original homes. A new qualifying turn starts a session city, even in a checkout that has an old entry. The hook no longer checks Git directories or reads `MEANWHILE_PROJECT`. Use the city directory in place of the old `--project` lookup. Open updated saves only with this build or newer.
 
 ## Watch agents from orbit
 
@@ -268,7 +264,7 @@ Click **Demo voyage** or press **D** in World view. Two research vessels light u
 
 ![Greyhaven at sunset. Petrel surveys the reef while Kestrel signals a permission request.](docs/greyhaven.png)
 
-The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and project histories. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
+The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and city histories. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
 
 ## Connect your agents
 
@@ -277,7 +273,7 @@ Keep the app in its intended location before connecting. Hooks refer to the abso
 1. Open **Connections** and select **Claude Code** or **Codex**.
 2. Review the settings file and command, then click **Connect**. This adds user-level hooks across your local projects.
 3. For Codex, review and trust the commands in its Hooks settings or the CLI's `/hooks` menu. Existing policy still applies.
-4. Start a new local session and ask the agent to use a tool. Select **Close**, then **Projects** to see its first mission. Approve any requests in your coding tool.
+4. Start a new local session and ask the agent to use a tool. Select **Close**, then **Cities** to see its first mission. Approve any requests in your coding tool.
 5. Before moving or removing the app, open the same panel and choose **Disconnect**.
 
 You can use the standalone executable instead. Use the same executable to connect and disconnect. The CLI commands write settings immediately.
@@ -306,11 +302,11 @@ The installer merges [Claude Code hooks](https://code.claude.com/docs/en/hooks) 
 | `Interrupt` or Claude's `StopFailure` | The conversation shows an interruption or error. Completed contributions remain in the world. |
 | Three minutes of silence | The status shows when the last event arrived. |
 
-Six conversations fit in the footer. When it fills up, a new conversation can take the oldest inactive slot. Projects remain in the directory after their conversations leave. The first three qualifying turns also chart Greyhaven's reef.
+Six conversations fit in the footer. When it fills up, a new conversation can take the oldest inactive slot. Cities remain in the directory after their conversations leave. The first three qualifying turns also chart Greyhaven's reef.
 
 ### Local data and limits
 
-- The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. Only the provider, event kind and numeric identifiers for the project, session and turn reach the app. These IDs use local, deterministic hashes. They are pseudonyms and someone who guesses a directory can compute its ID. The hook checks for Git markers without opening project files or transcripts. It discards the input. It replies with an empty JSON object.
+- The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. Only the provider, event kind and numeric identifiers for the city, session and turn reach the app. These are local, deterministic pseudonyms. The hook ignores working directories and transcript paths. It discards the input. It replies with an empty JSON object.
 - The window listens on a local Unix socket at `~/.meanwhile/fleet.sock`. This directory also holds a lock, the world journal and the reef survey count. Use the same absolute `MEANWHILE_HOME` for the window and hook processes to isolate another instance. No account or network service is required.
 - Tool results also enter a private local inbox before socket delivery. While Meanwhile is closed, a qualifying turn waits for the next launch. It is credited in the resumed world. The worker also checks the inbox every five seconds and removes tickets after saving. The socket still carries transient status changes. One ticket per turn prevents duplicate credit. Where a provider omits turn IDs, the prompt event creates a local substitute. Missing or out-of-order prompts can still affect attribution. The inbox stores numeric IDs, provider, signal and timing. Temporary session associations expire after a day when the inbox is serviced.
 - Development checks cover synthetic payloads, native window controls, real Unix sockets and disposable settings files. Live client compatibility still needs testing. The first build targets local interactive sessions on Apple Silicon.
@@ -409,12 +405,12 @@ build/meanwhile --simulate 100
 build/meanwhile --benchmark
 build/meanwhile --study-ages
 build/meanwhile --study-worlds 0 100
-build/meanwhile --study-projects
+build/meanwhile --study-cities
 build/meanwhile --study-checkpoints
 build/meanwhile --verify-performance
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE until 300 years after the first mechanisation, checks population accounting and compares the restored world to the continuous run. The world study takes a starting seed and a count up to 100. It follows each world for 300 years after mechanisation and prints one CSV row per seed using the [survey columns](docs/origins-seeds.csv). The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one legacy institution from 10,000 BCE until 300 years after the first mechanisation, checks population accounting and compares the restored world to the continuous run. The world study takes a starting seed and a count up to 100. It follows each world for 300 years after mechanisation and prints one CSV row per seed using the [survey columns](docs/origins-seeds.csv). The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The city study runs 24 session cities across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -437,13 +433,14 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
 | `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
 | `weather_panel.blood`, `weather_study.blood` | Tracking controls, forecasts and comparison images |
-| `genesis.blood`, `legacy.blood` | World creation, cultural details and project relationships |
+| `genesis.blood`, `legacy.blood` | World creation, cultural details and city relationships |
 | `press.blood`, `checkpoint.blood` | Briefings, houses, records, recovery and compressed archives |
 | `menubar.blood`, `inbox.blood` | Native Mac status button, window visibility and offline delivery |
 | `benchmark.blood` | Performance and century checks |
-| `fleet.blood`, `identity.blood` | Conversation state, project names, turn tickets and reef progress |
+| `fleet.blood`, `identity.blood` | Conversation state, city names, turn tickets and reef progress |
 | `missions.blood`, `mission_study.blood` | Mission selection, effects, annual spending and replay checks |
-| `projects.blood` | Project directory, activity reports and map |
+| `cities.blood`, `crises.blood` | Settlement allocation, local investment and political crises |
+| `projects.blood` | City directory, activity reports and map |
 | `hooks.blood`, `settings.blood` | Local event transport and reversible configuration |
 | `paint.blood`, `coast.blood`, `harbour.blood` | Procedural scenery, light, water and ship animation |
 | `desktop.blood`, `main.blood` | Window, controls, demo, persistence and CLI |
