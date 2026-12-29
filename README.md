@@ -140,11 +140,13 @@ Beyond the solar age, further research can unlock water recycling from 2100, gri
 
 The app writes the seed, calendar, pause state, migration dates, grants and mission inputs to `~/.meanwhile/orra-v6.json` using atomic replacement. It keeps a last-known-good `.bak` on startup, annually and ahead of new live contributions. If the main journal is unreadable and the backup passes validation, the app saves the damaged bytes separately before restoring the backup. If both fail it leaves the files alone and shows a warning. Copy the whole directory before editing anything.
 
-When no v6 file or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
+The worker compresses each complete batch of 128 missions and grants. The latest incomplete batch stays readable as JSON. Completed batches stay inside the same file and survive restarts without recompression. Each save still replaces the whole file atomically. Both the journal and its backup can be read independently.
+
+Existing v6 journals upgrade on save once they reach 128 inputs. The filename stays `orra-v6.json` and the compressed journal uses a version 7 wrapper. **Use this build or newer for compressed worlds.** Older builds may try to restore an earlier backup. When no journal or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
 Each century the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Existing gzip JSON checkpoints still open. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
-Every five minutes away adds one month, up to 100 years per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. The journal still has a 64 MiB input limit. Project reports, mission inputs and archive storage grow with use.
+Every five minutes away adds one month, up to 100 years per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
 
 ## Follow your projects
 
@@ -327,7 +329,7 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `industry.blood`, `enterprise.blood` | Company strategy, investment, valuation, jobs, lobbying and branches |
 | `supply.blood` | Service tenders, production, disruption, reserves and recovery |
 | `power_panel.blood`, `power_map.blood`, `bulletin.blood` | Rankings, profiles, political map activity and headlines |
-| `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
+| `history.blood`, `journal_pages.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
 | `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
 | `weather_panel.blood`, `weather_study.blood` | Tracking controls, forecasts and comparison images |

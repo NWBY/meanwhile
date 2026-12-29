@@ -13,6 +13,8 @@ Use a new branch. Keep the change, a deterministic test and a small explanation 
 5. Keep new persistent fields serialisable. If old inputs would produce different results, introduce a migration boundary and invalidate old checkpoints. Add a migration fixture, a save and reopen check, and a check of the edition before the first new effect.
 6. Prepare expensive lookups in the worker. The window receives a snapshot with a news delta. Draw only the current page. Test both the 944 × 656 compact layout and the 1180 × 830 default.
 
+The packed archives use Blood's positional `bind.Pack` encoding. If a checkpoint changes field layout, enum order or meaning, bump `VOLUME_FORMAT` in `checkpoint.blood` so stale caches rebuild from the journal. The compressed journal has its own permanent v7 layout in `journal_pages.blood`. Keep its reader and the field order of `Dispatch`, `Grant` and `InputPage` stable when adding a new format.
+
 ## Verification
 
 ```sh

@@ -6,7 +6,9 @@ pub fn main() -> u8 {
         if args.len() == 1 && args[0] == "--study-checkpoints" {
             return std.test.with_temp_dir("meanwhile-archive") { dir => archive_study(dir) } ?? 1
         }
-        if args.len() == 1 && args[0] == "--study-projects" { return project_study() }
+        if args.len() == 1 && args[0] == "--study-projects" {
+            return std.test.with_temp_dir("meanwhile-projects") { dir => project_study(dir) } ?? 1
+        }
         if args.len() == 1 && args[0] == "--project" {
             let dir = std.sys.Fs.resolve(".") ?? return 1
             let key = workspace_id(dir, std.sys.Env.var_non_empty("MEANWHILE_PROJECT") ?? "")

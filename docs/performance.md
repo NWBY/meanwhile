@@ -22,7 +22,14 @@ The commands use isolated worlds. The checkpoint study uses seed 3751. The timed
 
 The final native run painted 309 frames over 25 seconds and advanced one simulated month. Including app startup, macOS reported 27.41 seconds elapsed, 7.08 seconds of user CPU, 0.15 seconds of system CPU and 157 MiB maximum resident memory. The longest paint took 24.24 ms. Normal mode intentionally waits between frames. The physical window test was short and does not measure battery life, memory growth over a working day or real provider sessions.
 
-On Talen, reconstructing a century took 1,178 ms. Saving the compressed checkpoint took 49 ms and reading it took 84 ms. The file occupied 2,673,895 bytes. The benchmark verified that the simulation after one more month matched the full replay. An earlier run on the same machine measured 4,052 ms for replay and 199 ms for loading the same checkpoint. Loading either way still requires the world geometry.
+On Talen, reconstructing a century took 1,139 ms. The worker saved a checkpoint with 169,684 stories in 21 ms and loaded it in 9 ms. The previous build took 51 ms to write and 86 ms to load the same century. These measurements exclude world generation.
+
+| Saved data | Previous encoding | Compressed bytes | Reduction |
+| --- | ---: | ---: | ---: |
+| One century of Talen, including simulation state | 2,673,895 bytes of gzipped JSON | 1,216,636 | 54.5% |
+| 3,600 project missions, including calendar and seed | 202,105 bytes of JSON | 58,242 | 71.2% |
+
+The checkpoint study encodes the same world both ways. It compares the entire loaded world with a full replay, first at the boundary and again after advancing one month. The size comparison covers one checkpoint and one primary journal. Backups and other centuries take additional space.
 
 ## Project missions
 
@@ -30,10 +37,12 @@ The 300-year study alternates between Claude Code and Codex every 24 turns. It s
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Select and apply a mission | 3,600 | 1 µs | 22 µs | 24 µs | 34 µs |
-| Advance one month with the projects | 3,600 | 1,027 µs | 1,070 µs | 1,102 µs | 1,742 µs |
+| Select and apply a mission | 3,600 | 1 µs | 19 µs | 21 µs | 31 µs |
+| Advance one month with the projects | 3,600 | 990 µs | 1,035 µs | 1,066 µs | 2,999 µs |
 
-Mission timings round up to the next microsecond. They cover selection, the change to the world, the report and the journal append in memory. Hook startup, transport, disk writes and rendering are separate. The encoded journal occupied 202,093 bytes. Replaying the decoded journal took 3.696 seconds. Every original mission report matched by project, date, place, kind and measured outcome. The study also checked investment totals, population and trade.
+Mission timings round up to the next microsecond. They cover selection, the change to the world, the report and the journal append in memory. Hook startup, transport, disk writes and rendering are separate. The first atomic save took 916 µs, including compression of 28 complete batches. Reusing those batches with 16 remaining missions took 198 µs. Reading and validating the journal took 368 µs and full replay took 3.592 seconds.
+
+The study compares every journal field and every mission report by project, date, place, kind and measured outcome. It checks investment totals, population and trade, loads the third century, then reopens the first. It checks the entire earlier edition including the mission accepted in month 1,200 immediately after the checkpoint.
 
 ## Frame times with a century of history
 
@@ -41,16 +50,16 @@ The simulation, journal, cloud textures and Power rankings run on the worker. Th
 
 | Offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| World rotating | 5.923 ms | 6.555 ms | 6.650 ms | 7.102 ms | 7.499 ms |
-| Atlas panning at 4.2× | 8.425 ms | 8.671 ms | 8.828 ms | 9.347 ms | 15.130 ms |
-| Stationary atlas at 4.2× | 2.616 ms | 2.673 ms | 6.790 ms | 5.525 ms | 8.913 ms |
-| Power · Nations | 3.353 ms | 3.640 ms | 4.962 ms | 5.000 ms | 6.240 ms |
-| Power · Leaders | 4.071 ms | 3.386 ms | 5.593 ms | 5.087 ms | 5.869 ms |
-| Power · Companies | 3.101 ms | 3.188 ms | 3.754 ms | 4.435 ms | 4.617 ms |
-| Power · Supply | 3.198 ms | 3.353 ms | 3.792 ms | 4.139 ms | 4.560 ms |
-| Projects | 3.187 ms | 3.229 ms | 3.930 ms | 3.995 ms | 4.428 ms |
+| World rotating | 7.541 ms | 8.353 ms | 8.294 ms | 8.819 ms | 9.224 ms |
+| Atlas panning at 4.2× | 11.555 ms | 11.702 ms | 12.221 ms | 12.476 ms | 18.821 ms |
+| Stationary atlas at 4.2× | 2.931 ms | 3.041 ms | 7.165 ms | 6.047 ms | 9.031 ms |
+| Power · Nations | 4.193 ms | 3.883 ms | 5.558 ms | 5.455 ms | 7.141 ms |
+| Power · Leaders | 4.075 ms | 3.673 ms | 7.040 ms | 5.936 ms | 7.745 ms |
+| Power · Companies | 3.411 ms | 3.096 ms | 4.147 ms | 4.362 ms | 5.013 ms |
+| Power · Supply | 3.538 ms | 3.296 ms | 4.196 ms | 4.726 ms | 5.012 ms |
+| Projects | 3.644 ms | 3.004 ms | 4.415 ms | 4.194 ms | 5.035 ms |
 
-During automatic rotation below 0.34 pixels per frame, successive frames alternate halves of the globe. The full resolution texture stays in memory. A camera jump, pan, change of layer or the end of rotation refreshes the entire globe. Tests compare the settled image with a fresh render. Stationary views spread background updates across ten frames. The weather tracker measured 5.27 ms at p95 and the 18× hurricane view measured 13.28 ms.
+During automatic rotation below 0.34 pixels per frame, successive frames alternate halves of the globe. The full resolution texture stays in memory. A camera jump, pan, change of layer or the end of rotation refreshes the entire globe. Tests compare the settled image with a fresh render. Stationary views spread background updates across ten frames. The weather tracker measured 6.00 ms at p95 and the 18× hurricane view measured 14.27 ms.
 
 ### Variance on the shared Mac
 
@@ -61,21 +70,22 @@ During automatic rotation below 0.34 pixels per frame, successive frames alterna
 | Full feature build before rotation change | 38.15 ms | 35.13 ms | 9.52 ms | 32 µs |
 | Repeated control, original build | 48.44 ms | 46.10 ms | 14.07 ms | 35 µs |
 | Repeated full build before rotation change | 18.57 ms | 20.14 ms | 4.56 ms | 30 µs |
-| Final release build | 6.65 ms | 7.10 ms | 4.00 ms | 25 µs |
+| Before archive compression changes | 6.65 ms | 7.10 ms | 4.00 ms | 25 µs |
+| With lossless checkpoints and journal batches | 8.29 ms | 8.82 ms | 4.19 ms | 26 µs |
 
-The final offscreen p95s were inside a 16.67 ms frame budget. Several earlier runs exceeded it, including frames with no worker command. Differences in system load make a precise attribution to any single change unreliable.
+The final offscreen p95s were inside a 16.67 ms frame budget. The slowest atlas pan reached 18.82 ms. Several earlier runs exceeded it, including frames with no worker command. Differences in system load make a precise attribution to any single change unreliable.
 
 ## Worker and adoption
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compute | 1,040 | 1,125 µs | 1,187 µs | 1,221 µs | 1,972 µs |
-| Compute with mission | 130 | 1,115 µs | 1,182 µs | 1,202 µs | 1,204 µs |
-| Atomic save | 1,040 | 226 µs | 314 µs | 352 µs | 7,204 µs |
-| Snapshot + weather texture | 1,040 | 986 µs | 5,296 µs | 5,522 µs | 5,684 µs |
-| UI adoption | 1,037 | 10 µs | 25 µs | 31 µs | 40 µs |
+| Compute | 1,040 | 1,090 µs | 1,139 µs | 1,158 µs | 1,899 µs |
+| Compute with mission | 130 | 1,080 µs | 1,137 µs | 1,155 µs | 1,155 µs |
+| Atomic save | 1,040 | 228 µs | 307 µs | 381 µs | 586 µs |
+| Snapshot + weather texture | 1,040 | 948 µs | 5,262 µs | 5,447 µs | 5,595 µs |
+| UI adoption | 1,037 | 11 µs | 26 µs | 33 µs | 40 µs |
 
-Three worker reports arrived after the last measured frame. The mission row is a subset of Compute. These times include warm-up commands. Generation took 2.28 s and the initial 100-year worker job took 1.17 s. Checkpoint timing is measured separately.
+Three worker reports arrived after the last measured frame. The mission row is a subset of Compute. These times include warm-up commands. Generation took 2.28 s and the initial 100-year worker job took 1.13 s. Checkpoint timing is measured separately.
 
 The CI command `--verify-performance` requires the busy median for each view to stay within 1.5 times the idle median plus 1 ms. The worker median must stay at or below 8 ms and window adoption at or below 500 µs at p95. The normal benchmark reports timings without applying these budgets.
 

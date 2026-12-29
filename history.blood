@@ -5,7 +5,7 @@ namespace meanwhile
 pub const MONTH_MS: u64 = 20000
 pub const AWAY_MS: u64 = 300000
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Grant { month: u64, id: u64 }
 
 @derive(std.Json)
@@ -156,7 +156,7 @@ priv fn wall_ms() -> u64 needs { std.sys.Clock } {
     std.num.max(0, std.time.wall_ns() / 1000000).to_u64()
 }
 
-priv fn read_primary(path: str) -> Option<Journal> needs { std.sys.Fs } {
+priv fn read_primary(mut writer: JournalWriter, path: str) -> Option<Journal> needs { std.sys.Fs } {
     if path.is_empty() { return .Some(Journal {}) }
     let source = path.clone()
     if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v6.json") {
@@ -176,7 +176,7 @@ priv fn read_primary(path: str) -> Option<Journal> needs { std.sys.Fs } {
     }
     if !(std.sys.Fs.exists(source) ?? return .None) { return .Some(Journal {}) }
     let stat = std.sys.Fs.lstat(source) ?? return .None
-    if stat.kind != .File || stat.len > 64 * 1024 * 1024 { return .None }
+    if stat.kind != .File || stat.len > JOURNAL_BYTES { return .None }
     let data = std.sys.Fs.read_text(source) ?? return .None
     let j = if source != path && source.ends_with("/orra-v1.json") {
         let v1 = std.json.decode<LegacyJournal>(data) ?? return .None
@@ -203,17 +203,15 @@ priv fn read_primary(path: str) -> Option<Journal> needs { std.sys.Fs } {
         if v2.version != 2 { return .None }
         Journal { through: v2.through, enterprise_from: v2.through, power_from: v2.through, weather_from: v2.weather_from,
             partial: v2.partial, paused: v2.paused, stamp: v2.stamp, grants: move v2.grants }
-    } else { std.json.decode<Journal>(data) ?? return .None }
+    } else { unpack_journal(mut writer, data) ?? return .None }
     if source != path { j.evolution = j.through + 1 }
     if !j.valid() { return .None }
     .Some(move j)
 }
 
 pub fn write_history(mut j: Journal, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
-    if path.is_empty() { return true }
-    j.stamp = wall_ms()
-    std.sys.Fs.write_atomic(path, std.json.encode(j)) ?? return false
-    true
+    let writer = JournalWriter {}
+    save_journal(mut writer, mut j, path)
 }
 
 pub struct Work {
@@ -269,13 +267,14 @@ priv fn publish(mut cache: CloudCache, places: Vec<Place>, outbox: std.sync.Chan
 // Each publication transfers an independent read model to the UI.
 pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, outbox: std.sync.Channel<Edition>)
     needs { std.sys.Clock, std.sys.Fs } {
-    let loaded = read_history(path)
+    let writer = JournalWriter {}
+    let loaded = open_history(mut writer, path)
     let invalid = loaded.is_none()
     let j = move loaded ?? Journal {}
     let away = j.away(wall_ms())
     if !invalid { preserve_backup(path) }
     let c = restore_edition(path, j, places, j.through)
-    let failed = invalid || !drain(mut j, mut c, places, path) || !write_history(mut j, path)
+    let failed = invalid || !drain(mut writer, mut j, mut c, places, path) || !save_journal(mut writer, mut j, path)
     let cache = CloudCache {}
     let initial = std.sys.Clock.now()
     publish(mut cache, places, outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
@@ -300,7 +299,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         }
         let previous = if job.live || job.months > 12 { 0u64 } else { c.news.len() }
         if job.collect {
-            let saved = !invalid && drain(mut j, mut c, places, path)
+            let saved = !invalid && drain(mut writer, mut j, mut c, places, path)
             if saved && previous == c.news.len() && !failed { continue }
             failed = !saved
         }
@@ -339,7 +338,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if !invalid && !job.live && (job.contribution.is_some() || (job.months > 0 && c.month % 12 == 0)) {
             preserve_backup(path)
         }
-        if !job.live && !job.collect { failed = invalid || !write_history(mut j, path) }
+        if !job.live && !job.collect { failed = invalid || !save_journal(mut writer, mut j, path) }
         if !failed && path.ends_with("/orra-v6.json") && job.contribution is .Some(active) {
             acknowledge(std.path.parent(path) ?? ".", active.ticket())
         }

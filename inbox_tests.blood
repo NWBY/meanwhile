@@ -9,6 +9,7 @@ test "the offline queue collapses duplicate turns, keeps launch identity and ack
         let sites = mission_sites()
         let c = Society.found(sites)
         let j = Journal {}
+        let writer = JournalWriter {}
         for p in [Provider.Codex, Provider.Claude] {
             let e = Event { provider: p, session: 44, origin: 255, turn: if p == .Claude { 0 } else { 31 }, signal: .Launch }
             let active = spool(root, e)
@@ -18,11 +19,11 @@ test "the offline queue collapses duplicate turns, keeps launch identity and ack
             assert saved.origin == 255 && saved.ticket() == repeated.ticket() && saved.ticket() == active.ticket()
         }
         assert inbox_turns(root).len() == 2
-        assert drain(mut j, mut c, sites, path)
+        assert drain(mut writer, mut j, mut c, sites, path)
         assert inbox_turns(root).is_empty() && c.projects.len() == 1 && c.projects[0].missions == 2
         let reopened = read_history(path) ?? Journal {}
         assert reopened.missions.len() == 2
         let _ = spool(root, Event { provider: .Codex, session: 44, origin: 255, turn: 31, signal: .Survey })
-        assert drain(mut j, mut c, sites, path) && j.missions.len() == 2
+        assert drain(mut writer, mut j, mut c, sites, path) && j.missions.len() == 2
     }
 }

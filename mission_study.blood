@@ -2,7 +2,9 @@ namespace meanwhile
 
 // Stress one accepted contribution per month for three centuries. Calls
 // use the real fleet and journal, with both providers and repeated events.
-pub fn project_study() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+pub fn project_study(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.Fs } {
+    let path = std.path.join(dir, "orra-v6.json")
+    let boundary = ""
     let w = World.generate()
     let c = Society.found(w.places)
     let j = Journal { through: 3600 }
@@ -22,16 +24,33 @@ pub fn project_study() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
         let task = c.dispatch(w.places, d)
         j.missions.push(d)
         dispatch.push((std.sys.Clock.now() - start + 999) / 1000)
+        // This edition includes the first input AFTER the checkpoint.
+        if i == PERIOD { boundary = std.json.encode(c) }
         counts[task.kind] += 1
         fleet.observe(Event { signal: .Return, ..e }, i)
         let step = std.sys.Clock.now()
         c.advance(w.places)
         month.push((std.sys.Clock.now() - step) / 1000)
+        if c.month % PERIOD == 0 {
+            let volume = c.clone()
+            bind_volume(mut volume)
+            if !checkpoint(path, j, volume) { return 1 }
+        }
         if i % 120 == 119 && !c.balanced(w.places) { return 1 }
     }
     if c.projects.len() != 24 || !j.valid() { return 1 }
+    let writer = JournalWriter {}
+    let begun = std.sys.Clock.now()
+    if !save_journal(mut writer, mut j, path) { return 1 }
+    let saved = std.sys.Clock.now()
+    if !save_journal(mut writer, mut j, path) { return 1 }
+    let updated = std.sys.Clock.now()
+    let loaded = read_history(path) ?? return 1
+    let read = std.sys.Clock.now()
     let bytes = std.json.encode(j)
-    let loaded = std.json.decode<Journal>(bytes) ?? return 1
+    let stat = std.sys.Fs.lstat(path) ?? return 1
+    if std.json.encode(loaded) != bytes || stat.len >= bytes.len() { return 1 }
+    std.sys.Stdio.write_out("Journal  bytes=${stat.len} json_bytes=${bytes.len()} pages=${writer.pages.len()} pack_save_us=${(saved - begun) / 1000} resave_us=${(updated - saved) / 1000} load_us=${(read - updated) / 1000}\n") ?? ()
     let start = std.sys.Clock.now()
     let again = loaded.replay(w.places, loaded.through)
     let ms = (std.sys.Clock.now() - start) / 1000000
@@ -53,7 +72,16 @@ pub fn project_study() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
             if h.topic != .Mission || h.other != i || h.at != b.at || h.amount != b.amount || b.other != i || h.when_month != b.when_month { return 1 }
         }
     }
-    std.sys.Stdio.write_out("Projects  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} bytes=${bytes.len()} replay_ms=$ms\n") ?? ()
+    // Seek from the newest volume back to the first, preserving every
+    // project link. Require the caches themselves to load, too, so a
+    // silent full replay cannot mask a broken format.
+    bind_volume(mut c)
+    let .Some(latest) = load_volume(path, loaded, w.places, j.through) else { return 1 }
+    if std.json.encode(latest) != std.json.encode(c) { return 1 }
+    let .Some(first) = load_volume(path, loaded, w.places, PERIOD) else { return 1 }
+    let earlier = continue_from(loaded, w.places, move first, PERIOD, true)
+    if std.json.encode(earlier) != boundary { return 1 }
+    std.sys.Stdio.write_out("Projects  missions=${j.missions.len()} companies=${roles[1]} institutes=${roles[2]} agencies=${roles[3]} replay_ms=$ms\n") ?? ()
     for k in 0..FORMED { std.sys.Stdio.write_out("${mission_name(k)}  ${counts[k]}\n") ?? () }
     timing("Assign and apply mission", mut dispatch)
     timing("One month with projects", mut month)

@@ -154,15 +154,15 @@ priv fn recover_gap(path: str, j: Journal, places: Vec<Place>, move c: Society, 
 priv fn preserve_backup(path: str) needs { std.sys.Fs } {
     if !path.ends_with("/orra-v6.json") { return }
     let data = std.sys.Fs.read_text(path) ?? return
-    let j = std.json.decode<Journal>(data) ?? return
+    let j = decode_journal(data) ?? return
     if j.valid() { std.sys.Fs.write_atomic("$path.bak", data) ?? () }
 }
 
 // Automatically preserve a broken journal alongside the known good backup.
-priv fn recover_backup(path: str) -> Option<Journal> needs { std.sys.Fs } {
+priv fn recover_backup(mut writer: JournalWriter, path: str) -> Option<Journal> needs { std.sys.Fs } {
     if !path.ends_with("/orra-v6.json") { return .None }
     let text = std.sys.Fs.read_text("$path.bak") ?? return .None
-    let j = std.json.decode<Journal>(text) ?? return .None
+    let j = unpack_journal(mut writer, text) ?? return .None
     if !j.valid() { return .None }
     if std.sys.Fs.exists(path) ?? return .None {
         let data = std.sys.Fs.read(path) ?? return .None
@@ -174,11 +174,16 @@ priv fn recover_backup(path: str) -> Option<Journal> needs { std.sys.Fs } {
 }
 
 pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
+    let writer = JournalWriter {}
+    open_history(mut writer, path)
+}
+
+priv fn open_history(mut writer: JournalWriter, path: str) -> Option<Journal> needs { std.sys.Fs } {
     if path.ends_with("/orra-v6.json") && !(std.sys.Fs.exists(path) ?? true) && (std.sys.Fs.exists("$path.bak") ?? false) {
-        return recover_backup(path)
+        return recover_backup(mut writer, path)
     }
-    if read_primary(path) is .Some(j) { return .Some(move j) }
-    recover_backup(path)
+    if read_primary(mut writer, path) is .Some(j) { return .Some(move j) }
+    recover_backup(mut writer, path)
 }
 
 pub fn archive_study(dir: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {

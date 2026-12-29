@@ -1,0 +1,114 @@
+namespace meanwhile
+
+// A page is immutable once the append-only historian has filled it. Keep
+// pages inside the atomic file so the backup never depends on side files.
+priv const PAGE_INPUTS: u64 = 128
+priv const JOURNAL_BYTES: u64 = 64 * 1024 * 1024
+priv const JOURNAL_INPUTS: u64 = 4 * 1024 * 1024
+
+// These fields (including Dispatch and Grant) are the on-disk schema for
+// the v7 envelope. Unlike disposable checkpoints, retain a reader on upgrades.
+@derive(bind.Pack)
+priv struct InputPage {
+    index: u64
+    missions: Vec<Dispatch>
+    grants: Vec<Grant>
+}
+
+@derive(std.Json)
+priv struct PagedJournal {
+    version: u64
+    count: u64
+    pages: Vec<str>
+    recent: Journal
+}
+
+priv struct JournalWriter {
+    missions: u64 = 0
+    grants: u64 = 0
+    pages: Vec<str> = []
+}
+
+priv fn encode_journal(mut writer: JournalWriter, j: Journal) -> str {
+    let count = j.missions.len() + j.grants.len()
+    if count < PAGE_INPUTS { return std.json.encode(j) }
+    // The two input lists are replayed separately, in their original order.
+    while writer.missions + writer.grants + PAGE_INPUTS <= count {
+        let take = std.num.min(PAGE_INPUTS, j.missions.len() - writer.missions)
+        let m = writer.missions + take
+        let g = writer.grants + (PAGE_INPUTS - take)
+        let page = InputPage { index: writer.pages.len(),
+            missions: j.missions.slice(writer.missions, m), grants: j.grants.slice(writer.grants, g) }
+        let bytes = std.buf.new<u8>()
+        page.pack(mut bytes)
+        let packed = std.compress.gzip.compress_level(bytes.view_of(), 6)
+        writer.pages.push(std.enc.base64_str(packed.view_of(), .Standard))
+        writer.missions = m
+        writer.grants = g
+    }
+    let recent = Journal { missions: j.missions.slice(writer.missions, j.missions.len()),
+        grants: j.grants.slice(writer.grants, j.grants.len()), ..j }
+    let disk = PagedJournal { version: 7, count, pages: std.mem.replace(mut writer.pages, []), recent: move recent }
+    let data = std.json.encode(disk)
+    writer.pages = move disk.pages
+    move data
+}
+
+priv fn decode_journal(data: str) -> Option<Journal> {
+    let writer = JournalWriter {}
+    unpack_journal(mut writer, data)
+}
+
+priv fn unpack_journal(mut writer: JournalWriter, data: str) -> Option<Journal> {
+    writer = JournalWriter {}
+    if data.len() > JOURNAL_BYTES { return .None }
+    let root = std.json.Cursor.new(data)
+    // Journal fields default when absent. Never let a damaged or unknown
+    // envelope decode as a fresh world, including in a previous v6 reader.
+    let version = root.u64_or("version", 0) ?? return .None
+    let body = if version == 7 { root.field("recent") ?? return .None } else { root }
+    if (body.u64_or("version", 0) ?? return .None) != 6 ||
+        (body.get_field("grants") ?? return .None).is_none() ||
+        (body.get_field("missions") ?? return .None).is_none() { return .None }
+    if version == 6 {
+        let j = std.json.decode<Journal>(data) ?? return .None
+        return .Some(move j)
+    }
+    let disk = std.json.decode<PagedJournal>(data) ?? return .None
+    if disk.version != 7 || disk.count > JOURNAL_INPUTS || disk.pages.is_empty() ||
+        disk.pages.len() != disk.count / PAGE_INPUTS ||
+        disk.recent.missions.len() + disk.recent.grants.len() != disk.count % PAGE_INPUTS { return .None }
+    let missions: Vec<Dispatch> = []
+    let grants: Vec<Grant> = []
+    for i in 0..disk.pages.len() {
+        // Three varints per dispatch, each at most ten bytes, plus framing.
+        if disk.pages[i].len() > 8192 { return .None }
+        let packed = std.enc.base64_decode_vec(disk.pages[i], .Standard) ?? return .None
+        let raw = std.compress.gzip.decompress(packed.view_of(), 4096) ?? return .None
+        let reader = bind.reader(raw.view_of()) ?? return .None
+        let page = InputPage.unpack(raw.view_of(), mut reader) ?? return .None
+        bind.finished(raw.view_of(), reader) ?? return .None
+        if page.index != i || page.missions.len() + page.grants.len() != PAGE_INPUTS { return .None }
+        missions.append_move(move page.missions)
+        grants.append_move(move page.grants)
+    }
+    // A restart reuses the exact original compressed bytes, even when
+    // the old pages mixed grants and missions in a different proportion.
+    writer = JournalWriter { missions: missions.len(), grants: grants.len(), pages: move disk.pages }
+    missions.append_move(move disk.recent.missions)
+    grants.append_move(move disk.recent.grants)
+    disk.recent.missions = move missions
+    disk.recent.grants = move grants
+    .Some(move disk.recent)
+}
+
+priv fn save_journal(mut writer: JournalWriter, mut j: Journal, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if path.is_empty() { return true }
+    if j.missions.len() + j.grants.len() > JOURNAL_INPUTS { return false }
+    j.stamp = wall_ms()
+    let data = encode_journal(mut writer, j)
+    // Never replace a readable journal with one beyond our input limits.
+    if data.len() > JOURNAL_BYTES { return false }
+    std.sys.Fs.write_atomic(path, data) ?? return false
+    true
+}

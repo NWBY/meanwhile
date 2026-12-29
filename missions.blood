@@ -2,7 +2,7 @@ namespace meanwhile
 
 // The only persisted inputs to a mission are these three numbers. The
 // destination, task, organisation and its impact follow from the live edition.
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, bind.Pack)
 pub struct Dispatch { month: u64, origin: u64, ticket: u64 }
 
 @derive(Copy, std.Json, bind.Pack)

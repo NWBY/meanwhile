@@ -39,3 +39,91 @@ test "malformed story columns, trailing bytes and unknown checkpoint formats are
     assert unpack_edition(good.view_of()).is_none()
     assert unpack_edition("MWC?").is_none()
 }
+
+test "input pages preserve the exact journal across boundaries, restarts and backup recovery" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "pages")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v6.json")?
+        let j = Journal { seed: 401, through: 13, paused: true, partial: 735, evolution: 2,
+            weather_from: 1, power_from: 2, enterprise_from: 3 }
+        let writer = JournalWriter {}
+        for i in 0..(PAGE_INPUTS - 1) { j.grants.push(Grant { month: 1, id: i }) }
+        assert save_journal(mut writer, mut j, path)
+        assert std.sys.Fs.read_text(path)? == std.json.encode(j)
+        j.missions.push(Dispatch { month: 3, origin: 91, ticket: 0 })
+        assert save_journal(mut writer, mut j, path)
+        let first = std.json.decode<PagedJournal>(std.sys.Fs.read_text(path)?)?
+        assert first.pages.len() == 1 && first.recent.missions.is_empty()
+        // A reader expecting the old shape must never see a valid empty world.
+        let old = std.json.decode<Journal>(std.sys.Fs.read_text(path)?) ?? Journal { version: 0 }
+        assert !old.valid()
+        for i in 0..(PAGE_INPUTS + 3) {
+            j.missions.push(Dispatch { month: 4, origin: (i % 3) + 1, ticket: 18446744073709551615u64 - i })
+        }
+        j.grants.push(Grant { month: 5, id: 402 })
+        assert save_journal(mut writer, mut j, path)
+        let second = std.json.decode<PagedJournal>(std.sys.Fs.read_text(path)?)?
+        assert second.pages.len() == 2 && second.pages[0] == first.pages[0]
+        assert second.recent.missions.len() == 3 && second.recent.grants.len() == 1
+        let next = JournalWriter {}
+        let restored = open_history(mut next, path) ?? Journal {}
+        assert std.json.encode(j) == std.json.encode(restored)
+        assert next.missions == 1 + PAGE_INPUTS && next.grants == PAGE_INPUTS - 1
+        assert save_journal(mut next, mut restored, path)
+        let resumed = std.json.decode<PagedJournal>(std.sys.Fs.read_text(path)?)?
+        assert resumed.pages[0] == first.pages[0] && resumed.pages[1] == second.pages[1]
+        preserve_backup(path)
+        std.sys.Fs.write_atomic(path, "broken")?
+        let backup = read_history(path) ?? Journal {}
+        assert std.json.encode(restored) == std.json.encode(backup)
+        assert std.sys.Fs.read_text(path)? == std.sys.Fs.read_text("$path.bak")?
+    }
+}
+
+test "journal compression refuses missing, corrupt, reordered or duplicate inputs" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "corrupt-pages")?
+        defer dir.close_quiet()
+        let path = dir.join("orra-v6.json")?
+        let j = Journal { through: 10 }
+        for i in 0..(PAGE_INPUTS * 2 + 1) {
+            j.missions.push(Dispatch { month: 8, origin: 4, ticket: i + 1 })
+        }
+        // Previous unpaged journals still migrate on the next successful save.
+        std.sys.Fs.write_atomic(path, std.json.encode(j))?
+        let old = read_history(path) ?? Journal {}
+        assert old.missions.len() == j.missions.len() && write_history(mut old, path)
+        let disk = std.json.decode<PagedJournal>(std.sys.Fs.read_text(path)?)?
+        assert decode_journal("{}").is_none()
+        disk.version = 6
+        assert decode_journal(std.json.encode(disk)).is_none()
+        disk.version = 7
+        let second = disk.pages[1].clone()
+        disk.pages[1] = disk.pages[0].clone()
+        assert decode_journal(std.json.encode(disk)).is_none()
+        disk.pages[1] = "AAAA"
+        let damaged = std.json.encode(disk)
+        std.sys.Fs.write_atomic(path, damaged)?
+        assert read_history(path).is_none() && std.sys.Fs.read_text(path)? == damaged
+        disk.pages[1] = move second
+        disk.recent.missions[0].ticket = 1
+        std.sys.Fs.write_atomic(path, std.json.encode(disk))?
+        assert read_history(path).is_none()
+        disk.pages.clear()
+        assert decode_journal(std.json.encode(disk)).is_none()
+    }
+}
+
+test "small input codes and high numeric identifiers both round trip without truncation" {
+    let j = Journal { through: LAST_MONTH }
+    for _ in 0..PAGE_INPUTS { j.grants.push(Grant { id: 0, month: 0 }) }
+    let writer = JournalWriter {}
+    let .Some(dense) = decode_journal(encode_journal(mut writer, j)) else { assert false; return }
+    assert std.json.encode(j) == std.json.encode(dense)
+    for i in 0..PAGE_INPUTS {
+        j.missions.push(Dispatch { month: LAST_MONTH, origin: 18446744073709551615u64, ticket: 18446744073709551615u64 - i })
+    }
+    let .Some(wide) = decode_journal(encode_journal(mut writer, j)) else { assert false; return }
+    assert wide.valid() && std.json.encode(j) == std.json.encode(wide)
+}

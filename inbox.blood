@@ -78,7 +78,7 @@ priv fn claimed(j: Journal, ticket: u64) -> bool {
     false
 }
 
-priv fn drain(mut j: Journal, mut c: Society, sites: Vec<Place>, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+priv fn drain(mut writer: JournalWriter, mut j: Journal, mut c: Society, sites: Vec<Place>, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
     if !path.ends_with("/orra-v6.json") { return true }
     let home = std.path.parent(path) ?? return false
     let pending = inbox_turns(home)
@@ -91,7 +91,7 @@ priv fn drain(mut j: Journal, mut c: Society, sites: Vec<Place>, path: str) -> b
         let _ = c.dispatch(sites, d)
         j.missions.push(d)
     }
-    if !write_history(mut j, path) { return false }
+    if !save_journal(mut writer, mut j, path) { return false }
     for turn in pending { acknowledge(home, turn.run.ticket()) }
     true
 }
