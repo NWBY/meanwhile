@@ -4,7 +4,7 @@ namespace meanwhile
 // interpolate all five with the same 1/16 weight without carrying into the
 // next one. This keeps the worker's monthly map small and avoids square
 // blocks of snow, overcast and ash when the camera is close to the ground.
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Veil { lanes: u64 }
 
 priv fn profile(p: Air) -> Veil {

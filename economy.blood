@@ -64,7 +64,7 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
     }
     for g in mut c.nations {
         // The previous month's reserve is subject to spoilage.
-        g.grain = g.grain * (if g.tech >= 5 { 99 } else { 95 }) / 100 + g.harvest
+        g.grain = g.grain * (if g.frontier >= 1 { 100 } else if g.tech >= 5 { 99 } else { 95 }) / 100 + g.harvest
     }
 }
 

@@ -257,7 +257,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     line(mut v, "divider")
     v.text("national", if g.invader < STATES { "CONFLICT   /   ${w.civil.country(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
-    detail(mut v, "research", "Technology", invention(g.tech))
+    detail(mut v, "research", "Technology", invention(g.tech + g.frontier))
     let k = critical_service(c, p.country)
     if k < SERVICES {
         let d = c.exchange.deals[p.country * SERVICES + k]

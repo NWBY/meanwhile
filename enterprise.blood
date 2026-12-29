@@ -18,7 +18,7 @@ priv fn service_name(kind: u64) -> str {
     ["Food", "Freight", "Materials", "Credit", "Power", "Medicine", "Data", "Equipment"][kind].clone()
 }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 priv struct Industry {
     service: u64
     first: i64
@@ -67,9 +67,10 @@ priv fn catalogue() -> Vec<Industry> {
     ]
 }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 priv struct Receipt { revenue: i64 = 0, profit: i64 = 0 }
 
+@derive(std.Json)
 pub struct Exchange {
     sectors: Vec<Industry> = []
     producers: Vec<i64> = []

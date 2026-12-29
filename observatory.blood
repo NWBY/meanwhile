@@ -87,7 +87,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
         if !s.world.places.is_empty() {
             v.text("date", calendar(s.world.civil.month), date)
             if s.reviewing { control(mut v, "return", "Go live", .Live, true) }
-            else { link(mut v, "speed", "${s.speed}×", .Speed, s.speed != 1) }
+            else { link(mut v, "speed", if s.speed == 0 { "0.1×" } else { "${s.speed}×" }, .Speed, s.speed != 1) }
         }
         let button = v.style(ui.Style { bg: .Some(tint(0x182633)), radius: 18.0,
             hover_bg: .Some(tint(0x233746)), pressed_bg: .Some(tint(0x304858)) })

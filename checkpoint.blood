@@ -1,0 +1,105 @@
+namespace meanwhile
+
+// Checkpoints are disposable. The compact external inputs in orra-v6.json
+// stay authoritative. A checkpoint is taken immediately after an advance,
+// before any user actions stamped with the new month.
+priv const PERIOD: u64 = 1200
+priv const LAST_MONTH: u64 = 120000000
+
+@derive(std.Json)
+priv struct Snapshot { digest: u64, civil: Society }
+
+priv fn prefix_hash(j: Journal, through: u64) -> u64 {
+    let prefix = Journal { seed: j.seed, through, evolution: j.evolution, weather_from: j.weather_from,
+        power_from: j.power_from, enterprise_from: j.enterprise_from }
+    for g in j.grants { if g.month >= through { break }; prefix.grants.push(g) }
+    for d in j.missions { if d.month >= through { break }; prefix.missions.push(d) }
+    std.hash.wyhash(std.json.encode(prefix), 1721)
+}
+
+// Keep the last century and every project report, including old records
+// referenced by the newspaper. Older issues remain available through Seek.
+priv fn bind_volume(mut c: Society) {
+    if c.month <= PERIOD { return }
+    let current: Vec<Story> = []
+    for i in 0..c.news.len() {
+        let h = c.news[i]
+        let storm = c.records.damage > 0 && i == c.records.struck
+        let battle = c.records.war > 0 && i == c.records.peace
+        if h.when_month + PERIOD < c.month && !storm && !battle && h.topic != .Mission { continue }
+        if storm { c.records.struck = current.len() }
+        if battle { c.records.peace = current.len() }
+        if h.topic == .Mission { c.projects[h.other].reports[h.amount.to_u64()].story = current.len() }
+        current.push(h)
+    }
+    c.news = move current
+}
+
+priv fn checkpoint(path: str, j: Journal, c: Society) -> bool needs { std.sys.Fs } {
+    if path.is_empty() || !path.ends_with("orra-v6.json") || c.month < j.enterprise_from { return false }
+    let file = "$path.${c.month}.gz"
+    let snapshot = Snapshot { digest: prefix_hash(j, c.month), civil: c.clone() }
+    let data = std.json.encode(snapshot)
+    let packed = std.compress.gzip.compress_level(data, 1)
+    std.sys.Fs.write_atomic(file, packed.view_of()) ?? return false
+    true
+}
+
+priv fn load_volume(path: str, j: Journal, places: Vec<Place>, month: u64) -> Option<Society> needs { std.sys.Fs } {
+    if month == 0 || path.is_empty() || month <= j.enterprise_from { return .None }
+    let file = "$path.$month.gz"
+    let stat = std.sys.Fs.lstat(file) ?? return .None
+    if stat.kind != .File || stat.len > 64 * 1024 * 1024 { return .None }
+    let packed = std.sys.Fs.read(file) ?? return .None
+    let raw = std.compress.gzip.decompress(packed.view_of(), 256 * 1024 * 1024) ?? return .None
+    let snap = std.json.decode_bytes<Snapshot>(raw.view_of()) ?? return .None
+    if snap.digest != prefix_hash(j, month) || snap.civil.month != month || snap.civil.seed != j.seed ||
+        snap.civil.towns.len() != places.len() || snap.civil.nations.len() != STATES ||
+        snap.civil.power.states.len() != STATES || snap.civil.power.firms.len() != CHARTERS ||
+        snap.civil.news.is_empty() || !snap.civil.balanced(places) { return .None }
+    .Some(move snap.civil)
+}
+
+priv fn restore_edition(path: str, j: Journal, places: Vec<Place>, month: u64) -> Society needs { std.sys.Fs } {
+    let period = month / PERIOD * PERIOD
+    for _ in 0..3u64 {
+        if period == 0 { break }
+        if load_volume(path, j, places, period) is .Some(state) {
+            return continue_from(j, places, move state, month, true)
+        }
+        period -= PERIOD
+    }
+    let c = Society.settle(places)
+    c.evolution = j.evolution
+    continue_from(j, places, move c, month, true)
+}
+
+priv fn preserve_backup(path: str) needs { std.sys.Fs } {
+    if !path.ends_with("/orra-v6.json") { return }
+    let data = std.sys.Fs.read_text(path) ?? return
+    let j = std.json.decode<Journal>(data) ?? return
+    if j.valid() { std.sys.Fs.write_atomic("$path.bak", data) ?? () }
+}
+
+// Automatically preserve a broken journal alongside the known good backup.
+priv fn recover_backup(path: str) -> Option<Journal> needs { std.sys.Fs } {
+    if !path.ends_with("/orra-v6.json") { return .None }
+    let text = std.sys.Fs.read_text("$path.bak") ?? return .None
+    let j = std.json.decode<Journal>(text) ?? return .None
+    if !j.valid() { return .None }
+    if std.sys.Fs.exists(path) ?? return .None {
+        let data = std.sys.Fs.read(path) ?? return .None
+        let name = "$path.damaged-${std.hash.wyhash(data.view_of(), 75)}"
+        std.sys.Fs.write_atomic(name, data.view_of()) ?? return .None
+    }
+    std.sys.Fs.write_atomic(path, text) ?? return .None
+    .Some(move j)
+}
+
+pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
+    if path.ends_with("/orra-v6.json") && !(std.sys.Fs.exists(path) ?? true) && (std.sys.Fs.exists("$path.bak") ?? false) {
+        return recover_backup(path)
+    }
+    if read_primary(path) is .Some(j) { return .Some(move j) }
+    recover_backup(path)
+}

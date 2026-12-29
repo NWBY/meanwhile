@@ -11,6 +11,7 @@ pub fn trait_value(seed: u32, index: i64) -> f64 {
     jitter(seed.to_i64(), index).to_f64() / 999.0
 }
 
+@derive(std.Json)
 pub struct StormForm {
     seed: u32
     radius: f64
@@ -79,9 +80,10 @@ pub fn System.extent(s: System, form: StormForm, phase: f64) -> f64 {
 
 priv fn clamp01(x: f64) -> f64 { std.num.clamp(x, 0.0, 1.0) }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Vapour { density: u8 = 0, light: u8 = 0 }
 
+@derive(std.Json)
 pub struct CloudBank {
     source: System
     form: StormForm

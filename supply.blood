@@ -3,7 +3,7 @@ namespace meanwhile
 // A national contract is independent of branch payroll. The primary
 // supplier wins a growing share over time. Local provision, an alternate
 // and emergency reserves determine what happens if either supplier stops.
-@derive(Copy)
+@derive(Copy, std.Json)
 priv struct Contract {
     lead: u64 = CHARTERS
     backup: u64 = CHARTERS

@@ -17,7 +17,7 @@ pub fn downwind(i: u64, delta: i64) -> u64 {
     row * WX + ((i.to_i64() + wind % WX.to_i64() + WX.to_i64()).to_u64() % WX)
 }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Air {
     sea: bool
     forest: bool
@@ -35,7 +35,7 @@ pub struct Air {
     gust: i32 = 0
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub enum Hazard { Hurricane, Thunder, Blizzard, Fire, Eruption, Quake, Tsunami, Impact }
 
 pub fn hazard_name(kind: Hazard) -> str {
@@ -56,7 +56,7 @@ pub fn cyclone_name(key: u64) -> str {
         "Juno", "Kato", "Lumi", "Mara", "Nico", "Opal", "Pavo", "Quill", "Rhea", "Soren", "Tala"][key % 20].clone()
 }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct System {
     kind: Hazard
     born: u64
@@ -85,6 +85,7 @@ pub fn System.eye(s: System, sites: Vec<Place>, phase: f64) -> GlobePoint {
     GlobePoint { x: x / r, y: y / r, z: z / r }
 }
 
+@derive(std.Json)
 pub struct Atmosphere {
     veil: Vec<Veil> = []
     banks: Vec<CloudBank> = []

@@ -39,6 +39,20 @@ priv fn council(mut c: Society) {
             c.discoveries += 1
             c.record(.Invention, id, id, tier + 1)
         }
+        if tier == 6 && c.month >= c.evolution && research >= 450 && g.frontier < 4 {
+            let date = [2100u64, 2150, 2240, 2380][g.frontier.to_u64()]
+            if 1842 + c.month / 12 >= date {
+                c.nations[id].frontier += 1
+                c.nations[id].science -= 450
+                c.discoveries += 1
+                c.record(.Invention, id, id, 7 + g.frontier)
+                if g.frontier == 2 { c.nations[id].roads += 25 }
+            }
+        }
+        if c.exchange.live() {
+            if g.frontier >= 2 { reinforce(mut c, id, GRID, 2) }
+            if g.frontier >= 4 { reinforce(mut c, id, HEALTH, 3) }
+        }
         // Older editions keep the original council decisions. In a current
         // edition the cabinet and bilateral accords below govern this state.
         if !c.power.states.is_empty() { continue }

@@ -2,6 +2,7 @@ namespace meanwhile
 
 // One ration feeds a resident for a month. Use integers throughout so that
 // one month from a save and the same month in a long replay agree exactly.
+@derive(std.Json)
 pub struct Community {
     payroll: i64 = 0
     repairs: i64 = 0
@@ -28,7 +29,9 @@ pub struct Community {
     city: bool
 }
 
+@derive(std.Json)
 pub struct Government {
+    frontier: i64 = 0
     free_since: u64 = 0
     population: i64 = 0
     grain: i64 = 0
@@ -59,13 +62,13 @@ pub struct Government {
     roads: i64 = 0
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
     Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission
 }
 
-@derive(Copy)
+@derive(Copy, std.Json)
 pub struct Story {
     event: Incident = .Protest
     cause: Hazard = .Thunder
@@ -77,6 +80,7 @@ pub struct Story {
     amount: i64 = 0
 }
 
+@derive(std.Json)
 pub struct Society {
     records: Records = Records {}
     seed: u64 = 0
@@ -119,7 +123,8 @@ pub fn government_name(policy: u64) -> str {
 }
 
 pub fn invention(level: i64) -> str {
-    ["Hand tools", "Irrigation", "Steam engines", "Railways", "Electric power", "Cold storage", "Solar power"][level.to_u64()].clone()
+    ["Hand tools", "Irrigation", "Steam engines", "Railways", "Electric power", "Cold storage", "Solar power",
+        "Water recycling", "Grid storage", "Orbital logistics", "Regenerative medicine"][level.to_u64()].clone()
 }
 
 pub fn Society.found(places: Vec<Place>) -> Society {

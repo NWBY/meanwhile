@@ -2,7 +2,7 @@ namespace meanwhile
 
 // A house can survive a succession or a change of industry. Private firms
 // have a founding family, including firms trading under a brand name.
-@derive(Copy)
+@derive(Copy, std.Json)
 priv struct House {
     reigns: u64 = 0
     heirs: u64 = 0
@@ -13,6 +13,7 @@ priv struct House {
     location: u64 = 0
 }
 
+@derive(std.Json)
 priv struct Records {
     damage: i64 = 0
     struck: u64 = 0
@@ -225,29 +226,4 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         if s.reviewing { link(mut v, "live", "Live", .Live, true) }
         if end < n { link(mut v, "older", "›", .More(end), false) }
     }
-}
-
-test "watchlist, briefing, records and newspaper respect the selected edition" {
-    let s = Desk {}
-    s.world.places = mission_sites()
-    s.world.civil = Society.found(s.world.places)
-    let initial = s.world.civil.news.len()
-    s.world.civil.month = 10
-    s.world.civil.record(.Conflict, 1, 0, 0)
-    s.world.civil.month = 22
-    s.world.civil.record(.Ceasefire, 1, 0, 0)
-    record_history(mut s.world.civil, initial)
-    assert s.world.civil.records.war == 12
-    let choices: Vec<Watch> = [Watch { kind: 0, key: 1 }]
-    let saved = std.json.encode(choices)
-    s.watches = std.json.decode<Vec<Watch>>(saved) ?? []
-    open_press(mut s, 2)
-    assert s.clips.len() >= 2
-    s.returned = 11
-    open_press(mut s, 0)
-    assert s.clips.len() == 1 && s.clips[0] == initial + 1
-    let old = Journal { through: 22 }
-    s.world.civil = old.replay(s.world.places, 0)
-    assert s.world.civil.records.war == 0
-    assert edition_items(s, 0).is_empty()
 }

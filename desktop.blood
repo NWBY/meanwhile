@@ -350,7 +350,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .Towns => directory_of(mut s, false)
         .Track(id) => watch_storm(mut s, id)
         .More(start) => s.page_at = start
-        .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else { 1 }
+        .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else if s.speed == 20 { 0 } else { 1 }
         .Tour => {
             s.tour = !s.tour
             if s.tour { visit_lead(mut s) }
@@ -674,7 +674,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
         }
     }
     if s.pending_work.take() is .Some(work) { let _ = jobs.send(move work) }
-    if !s.paused && !s.reviewing { s.partial_ms += elapsed * 1000.0 * s.speed.to_f64() }
+    if !s.paused && !s.reviewing { s.partial_ms += elapsed * 1000.0 * (if s.speed == 0 { 0.1 } else { s.speed.to_f64() }) }
     let steps = s.partial_ms.to_u64() / MONTH_MS
     if steps > 0 || s.clock_dirty {
         s.clock_dirty = false

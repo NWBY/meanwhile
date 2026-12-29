@@ -85,7 +85,7 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.seed > WORLD_LIMIT || j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.seed > WORLD_LIMIT || j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > LAST_MONTH || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -109,7 +109,7 @@ pub fn Journal.away(mut j: Journal, now: u64) -> u64 {
     if j.stamp == 0 || j.paused || j.stamp >= now { return 0 }
     let elapsed = std.num.min(now - j.stamp, AWAY_MS * 1200)
     let progress = j.partial + elapsed * MONTH_MS / AWAY_MS
-    let steps = std.num.min(progress / MONTH_MS, 120000 - j.through)
+    let steps = std.num.min(progress / MONTH_MS, LAST_MONTH - j.through)
     j.partial = progress % MONTH_MS
     j.through += steps
     steps
@@ -118,8 +118,14 @@ pub fn Journal.away(mut j: Journal, now: u64) -> u64 {
 pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
     let c = Society.settle(places)
     c.evolution = j.evolution
+    continue_from(j, places, move c, until, false)
+}
+
+priv fn continue_from(j: Journal, places: Vec<Place>, move c: Society, until: u64, trim: bool) -> Society {
     let next = 0u64
     let run = 0u64
+    while next < j.grants.len() && j.grants[next].month < c.month { next += 1 }
+    while run < j.missions.len() && j.missions[run].month < c.month { run += 1 }
     loop {
         if c.month == j.weather_from { c.begin_weather(places) }
         if c.month == j.enterprise_from {
@@ -141,6 +147,7 @@ pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
         }
         if c.month >= until { break }
         c.advance(places)
+        if trim && c.month % PERIOD == 0 { bind_volume(mut c) }
     }
     move c
 }
@@ -149,7 +156,7 @@ priv fn wall_ms() -> u64 needs { std.sys.Clock } {
     std.num.max(0, std.time.wall_ns() / 1000000).to_u64()
 }
 
-pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
+priv fn read_primary(path: str) -> Option<Journal> needs { std.sys.Fs } {
     if path.is_empty() { return .Some(Journal {}) }
     let source = path.clone()
     if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v6.json") {
@@ -265,7 +272,8 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let invalid = loaded.is_none()
     let j = move loaded ?? Journal {}
     let away = j.away(wall_ms())
-    let c = j.replay(places, j.through)
+    if !invalid { preserve_backup(path) }
+    let c = restore_edition(path, j, places, j.through)
     let failed = invalid || !write_history(mut j, path)
     let cache = CloudCache {}
     let initial = std.sys.Clock.now()
@@ -277,7 +285,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         let start = std.sys.Clock.now()
         if job.seek is .Some(month) {
             past = true
-            let edition = j.replay(places, std.num.min(month, j.through))
+            let edition = restore_edition(path, j, places, std.num.min(month, j.through))
             publish(mut cache, places, outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through }, start)
             continue
         }
@@ -307,9 +315,19 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             c.survey(places, job.station)
             j.grants.push(Grant { month: c.month, id: job.station })
         }
-        for _ in 0..std.num.min(job.months, 120000 - c.month) { c.advance(places) }
+        for _ in 0..std.num.min(job.months, LAST_MONTH - c.month) {
+            c.advance(places)
+            if c.month % PERIOD == 0 && path.ends_with("/orra-v6.json") {
+                bind_volume(mut c)
+                previous = 0
+                if !invalid { let _ = checkpoint(path, j, c) }
+            }
+        }
         j.through = c.month
         let ready = std.sys.Clock.now()
+        if !invalid && !job.live && (job.contribution.is_some() || (job.months > 0 && c.month % 12 == 0)) {
+            preserve_backup(path)
+        }
         if !job.live { failed = invalid || !write_history(mut j, path) }
         let saved = std.sys.Clock.now()
         if !past && (job.months > 0 || job.station < SETTLEMENTS || note.is_some() || job.live || failed) {
