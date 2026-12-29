@@ -36,15 +36,22 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     if s.world.civil.sky.systems.is_empty() { return 1 }
     watch_storm(mut s, 0)
     s.lead = front_page(s.world.civil)
-    let follow: Vec<u64> = []
-    for i in 0..130u64 {
-        s.world.phase = i.to_f64() / 130.0
-        s.time = s.world.phase * 20.0
-        let start_draw = std.sys.Clock.now()
-        paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
-        if i >= 10 { follow.push((std.sys.Clock.now() - start_draw) / 1000) }
+    for zoomed in [false, true] {
+        if zoomed {
+            // Centre the first month's path at maximum magnification.
+            let eye = s.world.civil.sky.systems[0].eye(s.world.places, 0.5)
+            s.orbit = Orbit { lon: std.f64.atan2(eye.x, eye.z), lat: std.f64.asin(eye.y), zoom: 18.0, spin: false }
+        }
+        let follow: Vec<u64> = []
+        for i in 0..130u64 {
+            s.world.phase = i.to_f64() / 130.0
+            s.time = s.world.phase * 20.0
+            let start_draw = std.sys.Clock.now()
+            paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
+            if i >= 10 { follow.push((std.sys.Clock.now() - start_draw) / 1000) }
+        }
+        timing(if zoomed { "Hurricane at 18x" } else { "Hurricane tracker" }, mut follow)
     }
-    timing("Hurricane tracker", mut follow)
     s.orbit = Orbit {}
     s.world.phase = 0.0
     s.selected = s.world.home

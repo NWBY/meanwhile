@@ -33,7 +33,12 @@ pub fn System.form(s: System) -> StormForm {
     // remains a separate, smaller quantity for weather systems.
     let scale = 0.54 + size * 0.76 + force * 0.18
     let radius = match s.kind {
-        .Hurricane => 0.099 + size * 0.162 + force * force * 0.049
+        .Hurricane => {
+            // Stronger winds lift the minimum cloud radius, but moderate
+            // systems can still have a much wider circulation.
+            let peak = force * force * force * force
+            0.084 + (0.218 - peak * 0.10) * size * size + peak * 0.151
+        }
         .Thunder => 0.127 * scale
         .Blizzard => 0.121 * scale
         .Fire => 0.067 * scale
@@ -55,7 +60,7 @@ pub fn System.form(s: System) -> StormForm {
     StormForm { seed: key, radius, aspect, bearing: axis,
         shear: 0.05 + trait_value(key, 4) * 0.39,
         speed: 0.64 + force * 0.62 + trait_value(key, 5) * 0.88,
-        eye: 0.029 + trait_value(key, 6) * 0.049,
+        eye: 0.032 + trait_value(key, 6) * 0.043,
         bands: 2 + jitter(key.to_i64(), 7) % 4,
         pitch: 1.65 + trait_value(key, 8) * 3.7,
         core: 0.162 + trait_value(key, 9) * 0.2,

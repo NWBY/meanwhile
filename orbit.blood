@@ -227,18 +227,32 @@ priv fn shade(tile: Tile, sun: f64, cloud: f64, rim: f64, glint: f64, borders: b
 
 pub fn solar(time: f64) -> GlobePoint { GlobePoint.at(-1.10 - time * 0.004, 0.33) }
 
+priv fn cloud_sample(tiles: Vec<Tile>, row: u64, motion: f32) -> f64 {
+    let west = motion.to_u64()
+    let f = (motion - west.to_f32()).to_f64()
+    let low = tiles[row + west % MAP_W].cloud.to_f64()
+    let high = tiles[row + (west + 1) % MAP_W].cloud.to_f64()
+    (low + (high - low) * f) / 255.0
+}
+
+// Blend opposing winds near the subtropical boundary so a travelling cloud
+// doesn't shear off at a perfectly straight line of latitude.
+priv fn cloud_detail(tiles: Vec<Tile>, row: u64, at: f32, winds: f32, live: bool) -> f64 {
+    let lat = std.i64.abs((row / MAP_W).to_i64() - (MAP_H / 2).to_i64())
+    if !live || lat <= 160 { return cloud_sample(tiles, row, at + winds) }
+    let temperate = cloud_sample(tiles, row, at + MAP_W.to_f32() - winds)
+    if lat >= 192 { return temperate }
+    let tropical = cloud_sample(tiles, row, at + winds)
+    tropical + (temperate - tropical) * (lat - 160).to_f64() / 32.0
+}
+
 pub fn World.sky_cover(w: World, place: Place, time: f64) -> u64 {
     let row = place.cell / MAP_W * MAP_W
-    let row_wx = place.cell / (MAP_W * 16)
-    let delta = w.wind_shift(time)
-    let shift = if w.civil.sky.field.is_empty() || (row_wx >= 21 && row_wx < 43) { delta } else { MAP_W.to_f64() - delta }
-    let u = place.cell % MAP_W + shift.to_u64()
-    let a = w.tiles[row + u % MAP_W].cloud.to_f64()
-    let b = w.tiles[row + (u + 1) % MAP_W].cloud.to_f64()
-    let detail = (a + (b - a) * (shift - shift.to_u64().to_f64())) / 255.0
+    let at = (place.cell % MAP_W + MAP_W).to_f32()
+    let detail = cloud_detail(w.tiles, row, at, w.wind_shift(time).to_f32(), !w.civil.sky.veil.is_empty())
     if w.civil.sky.veil.is_empty() { return (detail * 100.0).round().to_u64() }
-    let ix = (place.cell / MAP_W / 4) * (MAP_W / 4) + place.cell % MAP_W / 4
-    (textured_cloud(detail, w.civil.sky.veil[ix].cloud) * 100.0).round().to_u64()
+    let local = w.civil.sky.local_veil(place.cell % MAP_W, place.cell / MAP_W)
+    (local.cloud(detail) * 100.0).round().to_u64()
 }
 
 pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, selected: u64) {
@@ -305,27 +319,20 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             let gain = if live { sky.brightness[if a.lights > b.lights { a.site.to_u64() } else { b.site.to_u64() }].to_f64() / 256.0 } else { 1.0 }
             tile.lights = std.num.min(255.0, lights * gain).to_u8()
         }
-        let row_wx = row / (MAP_W * 16)
-        let motion = if atmosphere && (row_wx < 21 || row_wx >= 43) { at + MAP_W.to_f32() - winds } else { at + winds }
-        let west = motion.to_u64()
-        let f = (motion - west.to_f32()).to_f64()
-        let low = w.tiles[row + west % MAP_W].cloud.to_f64()
-        let high = w.tiles[row + (west + 1) % MAP_W].cloud.to_f64()
-        let cloud = (low + (high - low) * f) / 255.0
+        let cloud = cloud_detail(w.tiles, row, at, winds, atmosphere)
         if atmosphere {
-            let wx = (row / (MAP_W * 4)) * (MAP_W / 4) + x.to_u64() % MAP_W / 4
-            let local = w.civil.sky.veil[wx]
-            cloud = textured_cloud(cloud, local.cloud)
-            if local.ice > 0 {
+            let local = w.civil.sky.local_veil(x.to_u64(), row / MAP_W)
+            cloud = local.cloud(cloud)
+            if local.ice() > 0 {
                 let cap = if tile.nation == 0 { 0.0033f64 } else { 0.0043f64 }
-                tile.colour = blend(tile.colour.to_u64(), 0xd9f0fa, local.ice.to_f64() * cap).to_u32()
+                tile.colour = blend(tile.colour.to_u64(), 0xd9f0fa, local.ice().to_f64() * cap).to_u32()
             }
-            if local.ash > 0 {
-                tile.colour = blend(tile.colour.to_u64(), 0x574a48, local.ash.to_f64() / 105.0).to_u32()
-                cloud *= 1.0 - local.ash.to_f64() / 125.0
+            if local.ash() > 0 {
+                tile.colour = blend(tile.colour.to_u64(), 0x574a48, local.ash().to_f64() / 105.0).to_u32()
+                cloud *= 1.0 - local.ash().to_f64() / 125.0
             }
-            if tile.nation > 0 && local.charred > 0 {
-                tile.colour = blend(tile.colour.to_u64(), 0x49291e, local.charred.to_f64() / 60.0).to_u32()
+            if tile.nation > 0 && local.charred() > 0 {
+                tile.colour = blend(tile.colour.to_u64(), 0x49291e, local.charred().to_f64() / 60.0).to_u32()
             }
         }
         let rgb = shade(tile, sunlight, cloud, ray.rim.to_f64(),
