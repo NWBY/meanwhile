@@ -44,11 +44,29 @@ Share the starting point and the number in **Chronicle → Newspaper → Records
 
 In **Origins**, discoveries set the pace. Each of 128 regions can learn, lose and recover skills. The map gives them 12,288 possible settlement sites. The same seed and the same sequence of inputs reproduce a timeline on the same build.
 
-Click the age in **World** to open [**Peoples**](docs/ages.png). Each bar counts occupied regions and links to the largest region in that group. In **Atlas**, select a settlement and click **Local age** to see regional research, trading partners and lost discoveries. **Economy** also shows this view for places that have yet to mechanise.
+Click the age in **World** to open [**Peoples**](docs/ages.png). Each bar counts occupied regions and links to the largest one in its group. In **Atlas**, select a settlement and click **Region** to explore its history.
 
-![All 11 ages in Talen, 150 years after the first region mechanised.](docs/mixed.png)
+| Tab | What to look for |
+| --- | --- |
+| [People](docs/society.png) | Births, deaths, migration and an ageing population. Hunger, epidemics and access to medicine change survival. A colony can keep its language, religion and customs as borders shift around it. |
+| [Trade](docs/trade.png) | Follow a trading house into the industrial economy. Currencies, tariffs, debt and job losses affect living standards. A bank run can spread to places that rely on the same lender. |
+| [Land](docs/land.png) | Clearing forests, burning fuel and mining can degrade farmland and water supplies. Warming affects weather. Rising seas put low-lying homes at risk, and coastal works can protect them. |
+| [Mines](docs/minerals-small.png) | Select a material to compare reserves, extraction, shipments and local use. Follow a supplier to its source. A deposit can run out. |
+| [Ideas](docs/ideas-small.png) | See the latest local technique in each of 12 disciplines. The 216 techniques have prerequisites. Skills in one field can unlock work in another. |
 
-On seed 3751 with no agent missions, Talen first mechanised in 2012. In January 2162, 22 regions were in the Stone Age and 10 had machine learning. [See the compact layout](docs/mixed-small.png) or [visit Novana’s research panel](docs/research.png). Regions that have both spaceflight and machine learning count once in the AI row. Their local panels show both discoveries.
+**Peoples → Rare ores** maps three scarce resources. Each occurs in just one or two of the 128 regions on a planet. Those regions can change hands. The map shows the geology even before a society learns how to mine it.
+
+![Rare deposits on Talen. Belia and Isheth hold the world's Bloodinium.](docs/rare.png)
+
+- **Bloodinium** helps electronics research, chipmakers and machine learning. It can substitute for rare earths in computing.
+- **Tidestone** favours shipping and lets some regions power early machines with water even when their local catchment is small.
+- **Sunglass** helps solar firms and increases the share of clean energy where solar technology is available.
+
+A mining region can sell a resource before it can use it. On Talen in January 2133, Belia exported all three lots of Bloodinium it mined that year. Stocks and shipments are measured in lots, an abstract regional quantity. Routes, sanctions and invasions affect which buyers receive them. None of the three rare materials is required to advance.
+
+![Nine ages coexist in Talen, 150 years after the first region mechanised.](docs/mixed.png)
+
+On seed 3751 with no missions, Talen first mechanised in 1983. By January 2133, 13 inhabited regions still used stone tools and one had reached computing. [See the compact layout](docs/mixed-small.png) or [visit Belana’s research panel](docs/research.png). **Local age** in Atlas opens this view. Regions with both spaceflight and machine learning count once in the AI row. Their local panels show both discoveries.
 
 Food, ore, roads, trade and population shape which discoveries a society can use. Water mills can drive the first machinery directly. Fuel deposits or trade can support steam engines. Merchants can establish trading houses before the first factory. Migrants, trading partners, rulers and spies spread knowledge. Damage, prolonged war, hunger and blackouts can cost a region a skill. Businesses that depend on it can close.
 
@@ -64,7 +82,7 @@ After computing, two paths open independently. Spaceflight needs materials, tran
 
 Each early step samples one season and resolves its storms. The first mechanised region starts monthly accounting, detailed diplomacy and **Power** for the whole planet. Other regions keep their own knowledge. Later losses leave the clock at its finest scale so contracts and archived dates stay consistent. The sequence through computers and the possible inventions are defined in Blood. Their timing depends on the simulation.
 
-In [100 worlds without agent input](docs/performance.md#origins-experiment), the earliest mechanisation was in 581 and the latest in 3077. Industrial and [Modern](docs/modern.png) keep their established calendars.
+In [100 worlds without agent input](docs/performance.md#origins-experiment), the earliest mechanisation was in 377 CE and the latest in 2815 CE. The simulation models a fictional history. It uses fixed districts with changing rulers, approximate age groups and economic indices. The industrial transition changes the time scale for all regions. Research tracks the years that pass, including fractional work carried into the next step. Industrial and [Modern](docs/modern.png) keep their established calendars.
 
 Use a separate absolute directory for a second world. For example, launch `MEANWHILE_HOME="$HOME/.meanwhile-talen" build/meanwhile` and enter `3751`. Use that same home in the terminal launching your agents. Previously saved worlds skip creation.
 
@@ -334,6 +352,12 @@ build/meanwhile --preview-ages build/ages.png
 build/meanwhile --preview-mixed build/mixed.png
 build/meanwhile --preview-mixed-small build/mixed-small.png
 build/meanwhile --preview-research build/research.png
+build/meanwhile --preview-rare build/rare.png
+build/meanwhile --preview-society build/society.png
+build/meanwhile --preview-land build/land.png
+build/meanwhile --preview-trade build/trade.png
+build/meanwhile --preview-minerals-small build/minerals-small.png
+build/meanwhile --preview-ideas-small build/ideas-small.png
 build/meanwhile --preview-modern build/modern.png
 build/meanwhile --preview-press build/press.png
 build/meanwhile --preview-records build/records.png
@@ -373,7 +397,7 @@ build/meanwhile --study-checkpoints
 build/meanwhile --verify-performance
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE until 300 years after the first mechanisation, checks population accounting and compares the restored world to the continuous run. The world study takes a starting seed and a count up to 100. It prints one CSV row per seed using the [survey columns](docs/origins-seeds.csv). The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE until 300 years after the first mechanisation, checks population accounting and compares the restored world to the continuous run. The world study takes a starting seed and a count up to 100. It follows each world for 300 years after mechanisation and prints one CSV row per seed using the [survey columns](docs/origins-seeds.csv). The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
