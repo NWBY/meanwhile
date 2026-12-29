@@ -46,6 +46,14 @@ priv fn tender(mut c: Society, id: u64) {
         let target = if r.a == id { r.b } else { r.a }
         ties[target] = if r.embargo > c.month { -1000 } else { r.trust / 5 + (if r.pact { 12i64 } else { 0i64 }) }
     }
+    if !c.banks.is_empty() {
+        let root = c.nations[id].ruler
+        for peer in 0..STATES {
+            let other = c.nations[peer].ruler
+            if other == root { ties[peer] += 14 }
+            else { ties[peer] += (c.banks[root].exchange - c.banks[other].exchange) / 4 - c.banks[id].tariff }
+        }
+    }
     ties[id] = 24
     for slot in 0..CHARTERS {
         let f = c.power.firms[slot]

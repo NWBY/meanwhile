@@ -68,3 +68,18 @@ test "unions incorporate every district without chains and secession keeps a lan
     assert c.independent(8) && c.roots[8].tongue == 8 && c.sovereigns == 15
     assert c.balanced(mission_sites())
 }
+
+test "a bank failure reduces deposits and damages hiring before recovery" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    refine_clock(mut c, 6)
+    c.exchange = Exchange.open()
+    c.begin_power(sites)
+    taught_through(mut c, 0, 10)
+    c.towns[0].savings = 400
+    c.banks[0].losses = 50
+    fiscal_year(mut c)
+    assert c.banks[0].panic == 3 && c.towns[0].savings < 400 && c.banks[0].jobless > 15
+    for _ in 0..8u64 { c.month += 12; fiscal_year(mut c) }
+    assert c.banks[0].panic == 0 && !c.banks[0].slump
+}

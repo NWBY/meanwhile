@@ -158,10 +158,15 @@ priv fn labour(mut c: Society, places: Vec<Place>) {
         let jobs = c.towns[i].jobs + c.towns[i].payroll
         if c.exchange.live() { jobs = jobs * (100 - c.power.states[j].stoppage) / 100 }
         if !c.people.is_empty() && c.people[j].ill > 0 { jobs = jobs * 9 / 10 }
+        if !c.banks.is_empty() { jobs = jobs * (102 - c.banks[j].jobless) / 100 }
         let work = std.num.min(100, jobs * 100 / n)
         let housing = std.num.min(100, c.towns[i].housing * 100 / n)
         let price = 100 + (100 - meal) * 2 - std.num.min(20, c.nations[j].grain * 10 / std.num.max(1, c.nations[j].population))
         if !c.power.states.is_empty() { price += c.power.states[j].markup }
+        if !c.banks.is_empty() {
+            let b = c.banks[j]
+            price += b.inflation + b.tariff / 3 + std.num.max(0, b.concentration - 45) / 3
+        }
         let happiness = std.num.clamp((meal * 4 + work * 3 + housing * 3) / 10 - 12 - c.nations[j].unrest / 8, 0, 100)
         if meal < 80 { c.hunger += n }
         c.towns[i].meal = meal
@@ -296,6 +301,7 @@ priv fn census(mut c: Society, places: Vec<Place>) {
         }
         let prior = c.towns[i].savings
         let funding = if marginal { -10i64 } else { bonus }
+        if !c.banks.is_empty() { funding += (c.banks[j].living - 90) / 6 - c.banks[j].panic * 4 }
         if build_town(mut c.towns[i], funding, tech, potential) {
             c.nations[j].roads += 1
             if people > most { most = people; road = i }
@@ -343,6 +349,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
         for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }
         power_month(mut c)
         realm_year(mut c, places)
+        fiscal_year(mut c)
         if !c.roots.is_empty() {
             c.sovereigns = 0
             for id in 0..STATES { if c.independent(id) && c.nations[id].population > 0 { c.sovereigns += 1 } }

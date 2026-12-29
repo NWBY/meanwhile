@@ -111,6 +111,7 @@ priv fn shipment(mut c: Society, src: u64, dst: u64, m: u64, capacity: i64) {
 priv fn overland(mut c: Society, a: u64, b: u64) {
     if a == b || c.nations[a].invader == b || c.nations[b].invader == a { return }
     let capacity = 2 + std.num.min(c.nations[a].roads, c.nations[b].roads) / 5
+    if c.banks[a].tariff > 0 || c.banks[b].tariff > 0 { capacity /= 2 }
     for m in 0..MINERALS {
         shipment(mut c, a, b, m, capacity)
         shipment(mut c, b, a, m, capacity)

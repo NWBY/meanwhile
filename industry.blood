@@ -146,6 +146,15 @@ priv fn liquidation(mut c: Society, slot: u64) {
     let hq = f.hq
     let key = f.key
     let jobs = f.workers
+    if !c.banks.is_empty() {
+        let id = slot % STATES
+        c.banks[id].losses += if f.sector == 9 { 38 } else { 8 }
+        if f.sector == 9 {
+            for k in 0..STATES {
+                if c.exchange.deals[k * SERVICES + CREDIT].lead == slot { c.banks[k].losses += 22 }
+            }
+        }
+    }
     if c.exchange.live() {
         c.exchange.producers[f.sector] -= 1
         resolution(mut c, slot)
@@ -231,6 +240,8 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let shortfall = (100 - g.ration) / 5
     let loss = c.towns[hq].disruption / 4 + hardship + distress + shortfall
     if !c.mines.is_empty() {
+        let bank = c.banks[id]
+        loss += bank.panic * 2 + (if bank.slump { 2i64 } else { 0 })
         if (f.sector == 3 || f.sector == 11 || f.sector == 14) && !available(c, id, IRON) { loss += 8 }
         if f.sector == 6 && !available(c, id, OIL) { loss += 10 }
         if f.sector == 7 && !available(c, id, EARTHS) && !available(c, id, BLOODINIUM) { loss += 10 }

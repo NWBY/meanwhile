@@ -1,0 +1,103 @@
+namespace meanwhile
+
+// Index values are per resident, with one common basket for foreign trade.
+// Consolidated provinces settle in the sovereign's currency.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Treasury {
+    debt: i64 = 0
+    exchange: i64 = 100
+    inflation: i64 = 0
+    output: i64 = 100
+    jobless: i64 = 4
+    tariff: i64 = 0
+    panic: i64 = 0
+    arrears: i64 = 0
+    losses: i64 = 0
+    slump: bool = false
+    tribute: i64 = 0
+    living: i64 = 100
+    failures: i64 = 0
+    concentration: i64 = 0
+}
+
+priv fn currency(c: Society, id: u64) -> str {
+    let root = c.nations[id].ruler
+    if skill(c, root, 8) < 5 { return "Barter" }
+    let unit = ["mark", "crown", "dinar", "florin", "peso", "talent", "pound", "sol"][(root + c.seed) % 8]
+    "${c.country(root)} $unit"
+}
+
+priv fn fiscal_year(mut c: Society) {
+    if c.banks.is_empty() || elapsed_months(c, c.month) % 12 != 0 { return }
+    let jobs = Vec.filled<i64>(STATES, 0)
+    let foreign = Vec.filled<i64>(STATES, 0)
+    for i in 0..c.banks.len() { c.banks[i].tribute = 0 }
+    for id in 0..STATES {
+        let owner = c.nations[id].ruler
+        if owner != id {
+            let rent = if c.roots[id].colony { 8i64 } else { 2i64 }
+            c.banks[id].tribute -= rent
+            c.banks[owner].tribute += rent
+        }
+        let credit = c.exchange.deals[id * SERVICES + CREDIT]
+        if credit.lead < CHARTERS && c.banks[credit.lead % STATES].panic > 0 { foreign[id] = 12 }
+        for slot in [id, id + STATES] {
+            let firm = c.power.firms[slot]
+            if firm.active { jobs[id] += firm.workers }
+        }
+    }
+    for id in 0..STATES {
+        let g = c.nations[id]
+        if g.population == 0 || skill(c, id, 8) < 5 { continue }
+        let b = c.banks[id]
+        let p = c.people[id]
+        let resources = c.basins[id]
+        let war = g.invader < STATES || c.power.states[id].order == .Campaign
+        let trade = std.num.clamp((resources.exports - resources.imports) / 6 + b.tribute, -22, 22)
+        let credit = impediment(c, id, CREDIT) + foreign[id]
+        let supply = std.num.min(28, resources.shortfall + c.power.states[id].stoppage / 2)
+        let shock = supply + credit / 2 + (100 - g.ration) / 2 + (if war { 17i64 } else { 0 })
+        let leverage = std.num.max(0, b.debt - 80) / 12
+        let spending = (if war { 26i64 } else { 0 }) + c.power.states[id].budget / 2 + b.jobless / 3 + leverage
+        let revenue = 6 + trade / 3 + resources.imports * b.tariff / 300 + b.output / 24
+        b.debt = std.num.clamp(b.debt + spending - revenue, 0, 300)
+        let stress = b.losses + credit + leverage + shock / 2
+        if b.panic == 0 && skill(c, id, 8) >= 8 && stress >= 36 {
+            b.panic = 3
+            b.failures += 1
+            let haircut = std.num.min(45, stress / 2)
+            b.debt = b.debt * (100 - haircut) / 100
+            c.towns[id].savings = c.towns[id].savings * (100 - haircut) / 100
+            c.record(.BankRun, id, 0, haircut)
+        } else { b.panic = std.num.max(0, b.panic - 1) }
+        let confidence = if b.panic > 0 { -24i64 } else { 0i64 }
+        let activity = std.num.min(20, jobs[id] * 80 / g.population)
+        let productive = 64 + g.tech * 11 + activity + g.roads / 24 + trade + confidence
+        let old = b.output
+        b.output = std.num.clamp((old + productive - shock) / 2, 15, 240)
+        let change = b.output - old
+        b.jobless = std.num.clamp(5 + shock / 4 - change / 2 - confidence / 2 + b.losses / 4 - activity / 3, 2, 66)
+        b.arrears = if b.output < 55 || b.jobless >= 17 { b.arrears + 1 } else { 0 }
+        if !b.slump && b.arrears >= 2 {
+            b.slump = true
+            c.record(.Slump, id, 0, b.jobless)
+        } else if b.slump && b.arrears == 0 && b.panic == 0 {
+            b.slump = false
+            c.record(.Rebound, id, 0, b.output)
+        }
+        let tariff = if (b.slump || g.policy == 1) && !g.treaty { 20i64 } else { 0i64 }
+        if tariff != b.tariff { c.record(.Tariffs, id, 0, tariff) }
+        b.tariff = tariff
+        b.inflation = std.num.clamp((b.inflation + shock / 3 + leverage - change / 3 + tariff / 5 - 2) / 2, -8, 48)
+        b.exchange = std.num.clamp((b.exchange * 2 + 100 + trade - b.inflation + confidence) / 3, 25, 160)
+        b.living = std.num.clamp((b.output + g.ration) / 2 - b.inflation - b.jobless / 2, 0, 180)
+        b.losses = 0
+        b.concentration = 0
+        for service in 0..SERVICES {
+            let slot = c.exchange.deals[id * SERVICES + service].lead
+            if slot < CHARTERS { b.concentration = std.num.max(b.concentration, c.power.firms[slot].share) }
+        }
+        if b.living < 48 { c.nations[id].unrest = std.num.min(100, g.unrest + 8) }
+        c.banks[id] = b
+    }
+}

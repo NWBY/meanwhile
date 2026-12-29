@@ -143,6 +143,7 @@ priv fn first_camps(mut c: Society, sites: Vec<Place>) {
     c.schools = Vec.filled<Discipline>(STATES * FIELDS, Discipline {})
     c.leads = Vec.filled<u64>(FIELDS, 0)
     for id in 0..STATES { c.roots.push(Heritage { tongue: id, custom: (id + c.seed) % 5 }) }
+    c.banks = Vec.filled<Treasury>(STATES, Treasury {})
     geology(mut c, sites)
     c.people = Vec.filled<Population>(STATES, Population {})
     c.cultures = Vec.filled<Culture>(STATES, Culture {})
