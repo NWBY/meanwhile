@@ -28,7 +28,7 @@ pub fn headline(w: World, h: Story) -> str {
         .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
         .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
         .Rebuilt => "$place finishes repairs"
-        .Census => "Orra records $amount residents"
+        .Census => "${planet(w.seed)} records $amount residents"
         .Drought => "Drought hits ${w.civil.country(h.at)}"
         .Rain => "Rain returns to ${w.civil.country(h.at)}"
         .Relief => "${w.civil.country(h.at)} imports grain from ${w.civil.country(h.other)}"
@@ -190,7 +190,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
         if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
     }
-    ui.kit.slider(mut v, "scrub", "Month in Orra's history", month.to_f32(),
+    ui.kit.slider(mut v, "scrub", "Month in ${planet(w.seed)}'s history", month.to_f32(),
         ui.kit.SliderSpec { width: PANEL - 56.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
         .Dark, |x| .Scrub(x.to_u64()))
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>

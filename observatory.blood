@@ -310,7 +310,7 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
     v.row("dock", ui.Box { h: .Fixed(DOCK - 1.0), pad: ui.Insets.xy(if short { 14.0 } else { 32.0 }, 0.0),
         gap: if short { 4.0 } else { 14.0 }, align: .Center }) { mut v =>
         if error {
-            let note = if s.history_error { "Could not save history. Check the Orra journals." } else if s.save_error { "Could not save the reef survey." } else { "Reading the world archive…" }
+            let note = if s.history_error { "Could not save history. Check the world journals." } else if s.save_error { "Could not save the reef survey." } else { "Reading the world archive…" }
             v.text("notice", note, alert)
         } else if slots == 0 {
             v.text("status", "Agents idle", label)

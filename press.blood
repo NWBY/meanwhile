@@ -149,6 +149,10 @@ priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
     let small = v.style(lettering(MIST, 13.0, 0.0))
     v.text("seed", "${planet(c.seed)}   /   SEED ${c.seed}", mark)
     v.text("founding", "In 1842, 128 nations settled ${planet(c.seed)}.", small)
+    let origin = c.seed % STATES
+    let era = 1660 + c.seed % 165
+    v.text("origin", "${w.place_name(origin)} was founded in $era.", small)
+    v.text("tradition", "${c.country(origin)}   ·   ${tradition(c.seed, origin)}", small)
     if r.damage > 0 {
         let h = c.news[r.struck]
         detail(mut v, "storm", "Largest housing loss", grouped(r.damage.to_u64()))

@@ -82,6 +82,9 @@ pub fn World.place_name(w: World, id: u64) -> str {
     let ends = ["den", "ford", "bay", "mar", "ton", "stead", "wick", "well", "vale", "mere", "port", "holm", "bridge", "wood", "field", "moor",
         "crest", "by", "wicke", "hill", "dale", "bury", "mont", "view", "fell", "haven", "land", "brook", "ridge", "stone", "gate", "ley"]
     let k = (id * 7919 + 778 + w.seed * 43) % 16384
+    if w.seed > 0 && id < STATES {
+        return "${roots[id % 32]}${middles[id / 32]}${local_word(w.seed, id, 0)}"
+    }
     "${roots[k % 32]}${middles[k / 32 % 16]}${ends[k / 512]}"
 }
 

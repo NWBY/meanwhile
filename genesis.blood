@@ -41,6 +41,15 @@ priv fn language(seed: u64, country: u64) -> str {
     "${family(dialect % 32)}$suffix"
 }
 
+// Each language has a stable inventory of sounds. Nearby terms share
+// a root, so a word seen on the map can recur in the local glossary.
+priv fn local_word(seed: u64, country: u64, meaning: u64) -> str {
+    let dialect = (seed * 43 + country * 23) % 128
+    let roots = ["sa", "na", "vo", "tu", "ri", "ka", "ar", "li", "da", "mo", "el", "os", "tir", "un", "ha", "fe"]
+    let suffix = ["n", "ar", "ei", "o", "en", "is", "al", "a"]
+    "${roots[dialect % 16]}${suffix[(dialect / 16 + meaning) % 8]}"
+}
+
 priv fn genesis(s: Desk, mut v: ui.View<Action>) {
     let choice = parse_seed(s.seed_text)
     let title = v.style(typeset(INK, 56.0, ui.FACE_MEDIUM, -2.0))

@@ -58,7 +58,7 @@ priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
     let bounds = ui.Box { w: .Fixed(w), h: .Fixed(h) }
     v.stack("map", bounds) { mut v =>
         v.image("planet", ui.Size { w, h }, s.scene)
-        v.describe_image("Orra from orbit. Drag to turn the planet, scroll to zoom, click to select.")
+        v.describe_image("${planet(s.world.seed)} from orbit. Drag to turn the planet, scroll to zoom, click to select.")
         v.col("markers", bounds) { mut v => globe_labels(s, mut v) }
         v.on_input(globe_input)
         if s.hidden {
@@ -181,7 +181,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             v.text("location", "$kind   /   $jurisdiction", normal)
             detail(mut v, "pop", "Population", grouped(town.people.to_u64()))
             if w.seed > 0 {
-                detail(mut v, "language", "Language", language(w.seed, place.country))
+                detail(mut v, "language", language(w.seed, place.country), "“${local_word(w.seed, place.country, 0)}” means home")
                 detail(mut v, "culture", "Tradition", tradition(w.seed, place.country))
             }
             let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }

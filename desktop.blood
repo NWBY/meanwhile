@@ -870,7 +870,7 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
             let action = if e.installed { "Remove Meanwhile hooks" } else { "Add local activity hooks for all projects" }
             v.text("path", "$action   ·   ${e.path}", info)
             v.text("command", e.command, secondary)
-            v.text("privacy", "A local project ID comes from the working directory. Paths, prompts and tool contents stay out of Orra.", secondary)
+            v.text("privacy", "A local project ID comes from the working directory. Paths, prompts and tool contents stay out of the world.", secondary)
         } else {
             v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("title", "AGENT CONNECTIONS", title)
