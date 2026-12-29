@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          blood build -o build/meanwhile
+          blood build --release -o build/meanwhile
           blood run meanwhile.bundle.main
           codesign --force --sign - build/Meanwhile.app
           codesign --verify --strict build/Meanwhile.app
@@ -49,11 +49,14 @@ jobs:
           "$app" --verify-performance | tee build/frames.txt
           "$app" --study-checkpoints | tee build/archive.txt
           "$app" --study-ages | tee build/ages.txt
+          "$app" --study-worlds 0 2 | diff - <(sed -n '2,3p' docs/origins-seeds.csv)
           "$app" --study-projects | tee build/projects.txt
           "$app" --simulate 100 | tee build/century.txt
           "$app" --preview-press build/press.png
           "$app" --preview-create build/create.png
           "$app" --preview-origins build/origins.png
+          "$app" --preview-mixed-small build/mixed-small.png
+          "$app" --preview-research build/research.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

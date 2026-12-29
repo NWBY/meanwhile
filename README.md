@@ -42,15 +42,29 @@ Share the starting point and the number in **Chronicle → Newspaper → Records
 
 ### From campfires to orbit
 
-In Origins, the **World** age is the most advanced one currently present. Open **Peoples** to see how many occupied regions share each age. Select a row to visit its largest region. **Economy** shows food, trade, discoveries and progress towards the next breakthrough.
+In **Origins**, discoveries set the pace. Each of 128 regions can learn, lose and recover skills. The map gives them 12,288 possible settlement sites. The same seed and the same sequence of inputs reproduce a timeline on the same build.
 
-![The Peoples view of Talen showing Bronze Age, agricultural and Stone Age communities at the same time.](docs/ages.png)
+Click the age in **World** to open [**Peoples**](docs/ages.png). Each bar counts occupied regions and links to the largest region in that group. In **Atlas**, select a settlement and click **Local age** to see regional research, trading partners and lost discoveries. **Economy** also shows this view for places that have yet to mechanise.
 
-The geography defines 128 potential regions and 12,288 sites. Communities spread into vacant regions and found villages. Food, neighbours, trade, conquest and disasters change how quickly they learn or lose skills. New settlements inherit part of their founders’ knowledge. Early projects start at an inhabited hearth and contribute knowledge, food, roads or schools. Their identity, home and activity reports survive industrialisation.
+![All 11 ages in Talen, 150 years after the first region mechanised.](docs/mixed.png)
 
-Time advances by 100 years per step until 3000 BCE, then by ten years until 511 CE, five until 1201 CE and one until January 1842. Each early step samples a season and resolves its storms within that step. **Chronicle** follows these intervals. The world switches to monthly accounting and **Power** in 1842, even if some regions are still catching up. Later industries and missions have minimum dates and local requirements. The simulation uses fixed geography and a shared industrial transition, so the entire timeline is not emergent.
+On seed 3751 with no agent missions, Talen first mechanised in 2012. In January 2162, 22 regions were in the Stone Age and 10 had machine learning. [See the compact layout](docs/mixed-small.png) or [visit Novana’s research panel](docs/research.png). Regions that have both spaceflight and machine learning count once in the AI row. Their local panels show both discoveries.
 
-Look for campfires on the globe, trade shipments and local roads in **Economy**, and aircraft in **Atlas** from 1910 in Origins. Satellites appear from 1970 when space firms operate. [View a Modern start](docs/modern.png).
+Food, ore, roads, trade and population shape which discoveries a society can use. Water mills can drive the first machinery directly. Fuel deposits or trade can support steam engines. Merchants can establish trading houses before the first factory. Migrants, trading partners, rulers and spies spread knowledge. Damage, prolonged war, hunger and blackouts can cost a region a skill. Businesses that depend on it can close.
+
+After computing, two paths open independently. Spaceflight needs materials, transport, power and access to motors or a steel industry. Machine learning needs laboratories, power, network access and chips. A supplier can be local or abroad. Interruptions can stall research. Look for hearths and satellites together on the night side. Flights in **Atlas** need a working carrier and at least two powered cities in regions with electricity.
+
+| First discovery anywhere | Time per step from then on |
+| --- | --- |
+| Starting camps | 100 years |
+| Cultivation | 10 years |
+| Bronze casting | 5 years |
+| Water mills | 1 year |
+| Mechanisation | 1 month |
+
+Each early step samples one season and resolves its storms. The first mechanised region starts monthly accounting, detailed diplomacy and **Power** for the whole planet. Other regions keep their own knowledge. Later losses leave the clock at its finest scale so contracts and archived dates stay consistent. The sequence through computers and the possible inventions are defined in Blood. Their timing depends on the simulation.
+
+In [100 worlds without agent input](docs/performance.md#origins-experiment), the earliest mechanisation was in 581 and the latest in 3077. Industrial and [Modern](docs/modern.png) keep their established calendars.
 
 Use a separate absolute directory for a second world. For example, launch `MEANWHILE_HOME="$HOME/.meanwhile-talen" build/meanwhile` and enter `3751`. Use that same home in the terminal launching your agents. Previously saved worlds skip creation.
 
@@ -75,7 +89,7 @@ Use a separate absolute directory for a second world. For example, launch `MEANW
 
 Choose **Weather** at the top of the window. Click a storm in the list or click its eye. The view frames the storm and its destination. The orange dashes show the forecast track. Click land to inspect a nearby settlement's temperature, wind, precipitation and cloud cover.
 
-On a fresh Orra, **Hurricane Alba** forms in January 1842 over 34°C water. It reaches **Koresport** in May, about 80 seconds after the world starts at 1× speed. Leave the panel open at landfall to see how much housing the town must restore. **Local history** shows the warning, damage and eventual completion of repairs. You can revisit the same months in the Chronicle.
+On an Industrial start with seed 0, **Hurricane Alba** forms in January 1842 over 34°C water. It reaches **Koresport** in May, about 80 seconds after the world starts at 1× speed. Leave the panel open at landfall to see how much housing the town must restore. **Local history** shows the warning, damage and eventual completion of repairs. You can revisit the same months in the Chronicle.
 
 ![Hurricane Alba approaching Koresport in February 1842, with a forecast track and other active systems.](docs/weather.png)
 
@@ -83,7 +97,7 @@ Compare [six hurricanes at the same scale](docs/hurricanes.png). Galen is compac
 
 [Thunderstorms, blizzards, wildfires and eruptions](docs/fronts.png) have their own cloud shapes and motion. Look for lightning along the storm front, windblown snow and ash drifting away from a vent. The width of the visible clouds is separate from the distance used to calculate damage.
 
-The atmosphere updates once per simulated month on a 128 × 64 grid. The renderer moves storms and clouds between updates. This is a stylised climate model. A hurricane takes four simulated months to cross the ocean so there is time to follow it. The global temperature anomaly reflects long-term warming, technological development, climate cycles and temporary cooling after eruptions or impacts.
+In monthly play the atmosphere updates once per simulated month on a 128 × 64 grid. The renderer moves storms and clouds between updates. This is a stylised climate model. A hurricane takes four simulated months to cross the ocean so there is time to follow it. The global temperature anomaly reflects long-term warming, technological development, climate cycles and temporary cooling after eruptions or impacts.
 
 - Warm, humid oceans can produce hurricanes. Thunderstorms bring lightning, and blizzards form in snowy, windy regions. When a country's last port freezes, its grain shipments stop until a thaw.
 - Dry forests can ignite. Wind spreads fire, rain can extinguish it and burn scars reduce harvests. Soil moisture, snow, heat and ash also affect food production.
@@ -108,7 +122,7 @@ Choose **Power** and pick a country on the globe, or follow a row in the ranking
 
 ## Follow a company across centuries
 
-A fresh world with no agent interventions produced this history. The same run can be inspected with `build/meanwhile --simulate 258`.
+An Industrial start with seed 0 and no agent interventions produced this history. The same run can be inspected with `build/meanwhile --simulate 258`.
 
 | January | Most valuable firm | Employees | Active industries |
 | --- | --- | ---: | ---: |
@@ -127,10 +141,10 @@ The preview finds the first attack on a grid provider that interrupts demand equ
 
 ## Watch civilisation evolve
 
-- A step takes 20 seconds at **1×**. Click the speed by the date to cycle through **1×**, **5×**, **20×** and **0.1×**. Origins adds **100×** after 20× and starts each session at **5×**. At 5× the first 1,200 steps take about 80 minutes and reaching 2100 takes about 4 hours 46 minutes of continuous play. Other worlds start at 1×. **Pause** also stops offline progress.
+- A step takes 20 seconds at **1×**. Click the speed by the date to cycle through **1×**, **5×**, **20×** and **0.1×**. Origins adds **100×** after 20× and starts each session at **5×**. At 5×, 1,200 steps take about 80 minutes. The date you reach depends on what the world has discovered. Other worlds start at 1×. **Pause** also stops offline progress.
 - Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
 - **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
-- Drag the Chronicle's slider to choose an earlier date and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
+- Drag the Chronicle's slider to choose an earlier date and press **View**, or jump by an early step or a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
 
 ![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
 
@@ -148,7 +162,7 @@ Drag the Chronicle slider, then choose **Play** to follow a political time lapse
 
 ### How the simulation works
 
-The economy uses a monthly census of groups of people. A unit of grain feeds one resident for a month. Latitude, local farmland, workforce, seasons, drought and technology affect each harvest. Reserves lose grain to spoilage. Neighbouring markets exchange surpluses, subject to available roads, ports and trade pacts. In **Economy**, gold dotted lines show shipments. Faint lines show roads in the selected district at high zoom.
+After the first region mechanises, the economy uses a monthly census of groups of people. A unit of grain feeds one resident for a month. Latitude, local farmland, workforce, seasons, drought and technology affect each harvest. Reserves lose grain to spoilage. Neighbouring markets exchange surpluses, subject to available roads, ports and trade pacts. In **Economy**, gold dotted lines show shipments. Faint lines show roads in the selected district at high zoom.
 
 Households move towards open jobs and housing. The simulation reserves places before anyone moves, so a new arrival cannot migrate twice in one month. Prosperity funds homes, jobs and transport. A town earns a city charter at 80,000 people. Shrinking communities can lose their last residents. Night lights respond to population, roads and electrification.
 
@@ -160,7 +174,7 @@ Military budgets draw labour from farms. Readiness, troop strength, technology, 
 
 ### Companies and their customers
 
-Each district can host two company headquarters. The first opens at settlement and research unlocks the second. The 29 industries have different labour needs, minimum technologies, earliest dates and demand curves. Firms weigh local resources, trade access, skills, competition and prospects against the capital and customers they would lose by switching. Established industries can survive for centuries. Three weak quarters close a foreign office. Governments can nationalise or privatise a firm. Rivals can buy contracts from a bankrupt company.
+Each district can host two company headquarters. In Origins, a trading house can carry its registration into the monthly economy. Local discoveries and resources determine which of the 29 industries can operate. Industrial and Modern also apply minimum dates and historical demand curves. Firms weigh local resources, trade access, skills, competition and prospects against the capital and customers they would lose by switching. Established industries can survive for centuries. Three weak quarters close a foreign office. Governments can nationalise or privatise a firm. Rivals can buy contracts from a bankrupt company.
 
 Accounts use abstract credits. Estimated value combines assets, earnings, sales, growth, industry margins and operating capacity. Orra estimates the worth of a business without simulating a stock exchange. Sales and earnings cover the trailing twelve months, or the available history for a new business. Growth compares two complete years. Ownership, employment and contracts can change independently.
 
@@ -170,25 +184,27 @@ A strike, damaged headquarters, war, operational failure or simulated cyberattac
 
 ![Greyhaven's economy and the surrounding road network.](docs/economy.png)
 
-Beyond the solar age, further research can unlock water recycling from 2100, grid storage from 2150, orbital logistics from 2240 and regenerative medicine from 2380. These affect grain preservation, electricity reserves, transport and medical supplies.
+In Industrial and Modern, further research can unlock water recycling from 2100, grid storage from 2150, orbital logistics from 2240 and regenerative medicine from 2380. These affect grain preservation, electricity reserves, transport and medical supplies. In Origins, advanced research can unlock them in any year. Orbital logistics also requires local spaceflight.
 
 ### Saves and offline time
 
-The app writes the seed, calendar, pause state, migration dates, grants and mission inputs to `~/.meanwhile/orra-v6.json` using atomic replacement. It keeps a last-known-good `.bak` on startup, annually and ahead of new live contributions. If the main journal is unreadable and the backup passes validation, the app saves the damaged bytes separately before restoring the backup. If both fail it leaves the files alone and shows a warning. Copy the whole directory before editing anything.
+The app writes the seed, calendar, pause state, migration dates, grants and mission inputs to `orra-v6.json` using atomic replacement. The default directory is `~/.meanwhile-origins` for Meanwhile Origins and `~/.meanwhile` for the standard build. It keeps a last-known-good `.bak` on startup, annually and ahead of new live contributions. If the main journal is unreadable and the backup passes validation, the app saves the damaged bytes separately before restoring the backup. If both fail it leaves the files alone and shows a warning. Copy the whole directory before editing anything.
 
 The worker compresses each complete batch of 128 missions and grants. The latest incomplete batch stays readable as JSON. Completed batches stay inside the same file and survive restarts without recompression. Each save still replaces the whole file atomically. Both the journal and its backup can be read independently.
 
 Existing v6 journals upgrade on save once they reach 128 inputs. The filename stays `orra-v6.json` and the compressed journal uses a version 7 wrapper. **Use this build or newer for compressed worlds.** Older builds may try to restore an earlier backup. When no journal or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. This branch rebuilds incompatible binary checkpoints from journal inputs. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. This branch rebuilds incompatible binary checkpoints from journal inputs. **Earlier experimental Origins saves can produce different dates and outcomes on replay.** Start a fresh world to see the new progression from the first camp. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
-Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
+Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million steps. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
 
 ## Follow your projects
 
 Connect Claude Code or Codex, then ask it to do something that uses a tool. The first tool result of a turn gives your project one mission. Click the project in the footer or choose **Projects** to see its headquarters and activity. Use **All** to find older projects. The arrows beside the title switch projects, and the arrows beside **Activity** turn the pages of the log.
 
 ![High Peak, a relief agency based in Camisbrook, with four reconstruction missions and an investment in a startup.](docs/projects.png)
+
+In Origins, a project starts at an inhabited hearth and can gather food, trade seeds, make tools, build schools and help spread printing. A project keeps its identity, home and reports as its own region industrialises. Projects in an industrialised region can take on work such as railway construction, research grants and peace talks. Computing opens startup and medical work. Spaceflight opens satellite launches, orbital construction and probes.
 
 In monthly play each new project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
 
@@ -198,11 +214,10 @@ Missions build reputation. After five qualifying runs, the host community gets a
 
 ### What a turn can change
 
-The simulation chooses a mission from the date, local technology, project history and conditions on Orra. Your prompt and code play no part in the choice.
+Missions depend on local discoveries, project history and conditions in the world. Your prompt and code play no part in the choice. The following earliest dates apply only to Industrial and Modern.
 
 | Earliest year | New opportunities as local technology advances |
 | --- | --- |
-| 10,000 BCE in Origins | Foraging, seed exchange, bronze workshops, iron tools, schools and printing as local discoveries allow |
 | 1842 | Expeditions and mining ventures |
 | 1848 | Rail construction |
 | 1900 | Factory expansion, research grants and peace talks |
@@ -316,6 +331,9 @@ build/meanwhile --preview-create build/create.png
 build/meanwhile --preview-origins build/origins.png
 build/meanwhile --preview-origins-small build/origins-small.png
 build/meanwhile --preview-ages build/ages.png
+build/meanwhile --preview-mixed build/mixed.png
+build/meanwhile --preview-mixed-small build/mixed-small.png
+build/meanwhile --preview-research build/research.png
 build/meanwhile --preview-modern build/modern.png
 build/meanwhile --preview-press build/press.png
 build/meanwhile --preview-records build/records.png
@@ -349,12 +367,13 @@ Run these against a release build. These commands use fresh worlds.
 build/meanwhile --simulate 100
 build/meanwhile --benchmark
 build/meanwhile --study-ages
+build/meanwhile --study-worlds 0 100
 build/meanwhile --study-projects
 build/meanwhile --study-checkpoints
 build/meanwhile --verify-performance
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE to 2100, checks population accounting and compares the restored world to the continuous run. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The age study follows one project from 10,000 BCE until 300 years after the first mechanisation, checks population accounting and compares the restored world to the continuous run. The world study takes a starting seed and a count up to 100. It prints one CSV row per seed using the [survey columns](docs/origins-seeds.csv). The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -366,6 +385,8 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `orbit.blood`, `traffic.blood` | Projection, lighting, picking, labels, flights and agent links |
 | `observatory.blood`, `latitude.blood` | World overview, population chart, navigation and agent activity |
 | `atlas.blood` | Globe input, directory and inspection panel |
+| `ages.blood`, `prehistory.blood`, `discoveries.blood` | Calendar changes, settlement, regional knowledge and its spread |
+| `peoples.blood`, `age_study.blood` | Age comparisons, local research and simulation studies |
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
 | `civic.blood`, `diplomacy.blood` | Leaders, public pressure, treaties, armed forces and campaigns |
 | `industry.blood`, `enterprise.blood` | Company strategy, investment, valuation, jobs, lobbying and branches |

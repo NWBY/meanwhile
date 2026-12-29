@@ -4,16 +4,33 @@ Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally sig
 
 ## Origins experiment
 
-The experimental build adds two paired frame tests to `--verify-performance`. Each view alternates groups of ten idle and ten busy frames. The worker receives one full simulation step per busy frame, far more than during ordinary play. Each row uses 120 samples per condition after warmup. The second pair opens Peoples before 1842 and continues into Power after the switch to monthly accounts.
+### Discoveries across 100 worlds
 
-| View | Idle median | Busy median | Busy p95 | Busy maximum |
-| --- | ---: | ---: | ---: | ---: |
-| Origins globe | 10.99 ms | 11.54 ms | 13.73 ms | 19.55 ms |
-| Peoples to Power | 11.45 ms | 11.76 ms | 13.45 ms | 15.46 ms |
+[Download the observations](origins-seeds.csv). Run `build/meanwhile-origins --study-worlds 0 100` to produce the rows without the header. Each seed uses the desktop terrain, weather, settlements, trade and politics with no agent inputs. The study checks the census every 120 steps and on the final step. It runs to the first mechanisation plus 150 years, or stops at 8,000 steps if no region mechanises. All 100 seeds mechanised.
 
-The UI adopted Origins updates in 8 µs at the median and 17 µs at p95 over 258 publications. The globe occasionally exceeded 16.67 ms. These numbers describe one local offscreen run and do not guarantee a physical frame rate. The separate hurricane close-up at 18× zoom took 18.41 ms at p95.
+- 99 distinct years of first mechanisation ranged from 581 (seed 64) to 3077 (seed 77). Water power led in 27 worlds and steam in 73.
+- Only one or two regions had mechanised at the transition. After 150 years, between 17 and 56 of 128 regions per world were industrial or further along.
+- Within that window, 77 worlds discovered both spaceflight and machine learning, 22 only spaceflight, and one only machine learning. Of the 77, 11 discovered machine learning first. These are first discoveries anywhere in each world. Regions can lose the skills later.
 
-Run `build/meanwhile-origins --study-ages` to reproduce the simulation check. On seed 3751 the first 1,200 steps took 383 µs each at the median and 481 µs at p95. The next 3,096 months took 1.03 ms at the median and 1.09 ms at p95. The study checked the census every 12 steps and verified the compressed 1842 checkpoint, journal and restored 2100 simulation state. One project kept all 108 missions. The world went from 837 people at 16 sites to 3,902,785,524 people at 9,676 sites, with 33 space firms and 15 AI firms in 2100.
+The ten year columns use astronomical numbering, so 0 means 1 BCE and −1 means 2 BCE. The app displays BCE and CE dates without a year zero. A dash means the technology had yet to appear when the study ended. Region IDs start at 0. Drive 1 is water power and 2 is steam. The last four columns count regions below mechanisation at the transition, regions at or above it after 150 years, individual discoveries lost across all regions over the whole run, and the final population.
+
+### Replay with an agent project
+
+On seed 3751, `build/meanwhile-origins --study-ages` sends the same project a mission every 40 steps from the opening camps. The first cultivation happened in 3,100 BCE, bronze casting in 1,580 BCE, water mills in 1156 CE and mechanisation in January 1618. In a separate run of `build/meanwhile-origins --study-worlds 3751 1` with no missions, the same planet first mechanised in 2012. The 394-year difference is specific to this seed and input sequence. In the project run, 21 regions were still using stone tools as the first workshops mechanised. In January 1918, 19 regions were in the Stone Age and 25 had machine learning. The world had 2,333,851,408 residents, 7,360 inhabited sites, 12 AI firms and 4 space firms.
+
+The study checked the census every 12 steps, compared compressed checkpoints on both sides of the transition and verified that restoring from the journal and checkpoints produced exactly the same final simulation state. The project kept all 121 missions. On the signed release under heavy CPU load, the first 1,230 steps took 1.69 ms at the median and 3.51 ms at p95. The following 3,600 months took 3.94 ms at the median and 6.88 ms at p95. A preceding run of the same simulation before the flight display change measured 0.30 ms and 0.85 ms at the median respectively.
+
+### Frame times under load
+
+The signed release ran `--verify-performance` on the same shared Mac with other CPU-intensive work in progress. Each view alternates groups of ten idle and ten busy frames. Each busy frame requests a full step from the worker, well above the usual rate. Each condition has 120 samples after warmup. The second pair begins 65 steps before the first mechanisation and continues into monthly accounting.
+
+| View | Idle median | Busy median | Idle p95 | Busy p95 | Busy max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Origins globe | 27.12 ms | 28.10 ms | 32.54 ms | 33.92 ms | 47.03 ms |
+| Peoples to Power | 27.85 ms | 29.63 ms | 33.52 ms | 36.53 ms | 62.07 ms |
+| Industrial globe | 25.82 ms | 27.90 ms | 30.00 ms | 32.42 ms | 36.66 ms |
+
+The window adopted 258 Origins updates in 24 µs at the median and 52 µs at p95. The paired worker checks passed. Both idle and busy frames exceeded the 16.67 ms budget for 60 fps under this load. On the two Origins views the median cost of running a step every busy frame was 0.98 ms and 1.78 ms respectively. The figures below were captured under different machine loads.
 
 The remaining tables document the earlier industrial baseline.
 
