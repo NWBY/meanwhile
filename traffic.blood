@@ -216,7 +216,23 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
     if atlas && aviation(world.civil) { air_traffic(mut frame, world, cam, time, route) }
     if economy && !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
     if atlas || panel == WORLD { uplinks(mut frame, world, cam, fleet, now, time) }
-    if quiet && !tour { return move labels }
+    if panel == MINES_PAGE || panel == LODES_PAGE {
+        for id in 0..STATES {
+            for ore in BLOODINIUM..MINERALS {
+                if raw(world.civil, id, ore).reserve == 0 { continue }
+                let p = cam.place(world.places[id].pos)
+                if p.z < 0.06 { continue }
+                let shade = ore_colour(ore)
+                if panel == LODES_PAGE && p.x >= 0 && p.x < frame.w && p.y >= 38 && p.y < frame.h - 32 {
+                    let anchor = if p.x > frame.w - 124 { p.x - 116 } else { p.x + 13 }
+                    if label_fits(labels, anchor, p.y) { labels.push(MapLabel { id, x: anchor, y: p.y }) }
+                }
+                frame.light(p.x, p.y, 16, shade, 0.88)
+                ring(mut frame, p.x, p.y, 9, shade)
+            }
+        }
+    }
+    if panel == LODES_PAGE || (quiet && !tour) { return move labels }
     let limit = if quiet || weather { 1u64 } else if o.zoom > 2.0 { 10u64 } else { 5u64 }
     for j in 0..SETTLEMENTS + 2 {
         let i = if j == 0 { selected } else if j == 1 { world.home } else { j - 2 }

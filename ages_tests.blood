@@ -136,6 +136,22 @@ test "the Origins atlas and Peoples panel show inhabited places at compact size"
     let links = screen.rect_of(panel.child("links")) ?? missing
     assert links.h > 0.0 && links.y + links.h <= floor.y + 1.0
     assert screen.rect_of(panel.child("flight")).is_some() && screen.rect_of(panel.child("compute")).is_some()
+    screen.input_with(mut s, .Activate { id: panel.child("links").child("details") }, draw, on)
+    assert s.panel == PEOPLE_PAGE
+    for page in [PEOPLE_PAGE, TRADE_PAGE, LAND_PAGE, MINES_PAGE, IDEAS_PAGE, LODES_PAGE] {
+        show_page(mut s, page)
+        screen.invalidate()
+        let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+        let end = screen.rect_of(panel.child(if page == LODES_PAGE { "back" } else { "links" })) ?? missing
+        assert end.h > 0.0 && end.y + end.h <= floor.y + 1.0
+    }
+    for id in 0..STATES {
+        if raw(s.world.civil, id, BLOODINIUM).reserve == 0 { continue }
+        screen.input_with(mut s, .Activate { id: panel.child("place-5-$id") }, draw, on)
+        assert s.panel == MINES_PAGE && s.selected == id && s.ore == BLOODINIUM
+        break
+    }
+    assert s.panel == MINES_PAGE
 }
 
 test "Origins flights need an operating carrier and two powered cities" {

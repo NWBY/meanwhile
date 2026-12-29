@@ -20,7 +20,7 @@ priv fn globe_input(move e: ui.InputEvent) -> ui.Reply<Action> {
 }
 
 priv fn label_name(s: Desk, label: MapLabel) -> str {
-    if (is_power(s.panel) || s.panel == PEOPLES) && s.panel != COMPANIES {
+    if (is_power(s.panel) || s.panel == PEOPLES || s.panel == LODES_PAGE) && s.panel != COMPANIES {
         if s.panel == LEADERS && !s.world.civil.power.states.is_empty() {
             let o = s.world.civil.power.states[s.world.places[label.id].country]
             return "${family(o.leader)}  ${o.approval}%"
@@ -119,6 +119,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets { left: 32.0, top: 16.0, right: 24.0, bottom: 16.0 }, gap, style: bg }) { mut v =>
+        if regional(s.panel) && s.panel != DISCOVERIES && !w.civil.roots.is_empty() {
+            regional_panel(s, mut v, height)
+            return
+        }
         if s.panel == PEOPLES { peoples_panel(s, mut v, height); return }
         if s.panel == DISCOVERIES { subsistence(s, mut v, height); return }
         if s.panel == PRESS { press_panel(s, mut v, height); return }
@@ -201,6 +205,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             }
             v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
                 control(mut v, "locate", "Focus", .Locate(s.selected), false)
+                if !w.civil.roots.is_empty() { control(mut v, "profile", "Region", .Panel(PEOPLE_PAGE), true) }
                 if s.selected == w.home && !ancient(w.civil) {
                     control(mut v, "enter", "Visit harbour", .Harbour, true)
                 } else {

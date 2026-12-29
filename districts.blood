@@ -1,0 +1,206 @@
+namespace meanwhile
+
+priv const PEOPLE_PAGE: u64 = 13
+priv const TRADE_PAGE: u64 = 14
+priv const LAND_PAGE: u64 = 15
+priv const MINES_PAGE: u64 = 16
+priv const IDEAS_PAGE: u64 = 17
+priv const LODES_PAGE: u64 = 18
+
+priv fn regional(page: u64) -> bool { page >= DISCOVERIES && page <= LODES_PAGE }
+
+priv fn heritage_name(k: u64) -> str {
+    ["Harvest festivals", "Merchant guilds", "Royal patronage", "Civic assemblies", "Martial arts"][k].clone()
+}
+
+priv fn census_page(c: Society, id: u64, mut v: ui.View<Action>, height: f32) {
+    let g = c.nations[id]
+    let h = c.roots[id]
+    let p = c.people[id]
+    let status = if g.ruler == id { "Independent" } else if h.colony { "Colony" }
+        else if h.union { "Federation" } else { "Occupied" }
+    detail(mut v, "control", status, "${c.country(g.ruler)}   ↗")
+    v.on_click(.Locate(g.ruler))
+    if h.claim < STATES {
+        detail(mut v, "claim", "Claimed by", "${c.country(h.claim)}   ↗")
+        v.on_click(.Locate(h.claim))
+    }
+    detail(mut v, "language", "Language", language(c.seed, h.tongue))
+    detail(mut v, "custom", "Tradition", heritage_name(h.custom))
+    detail(mut v, "belief", "Faith", faith_name(h.faith))
+    line(mut v, "sep")
+    detail(mut v, "pop", "Residents", grouped(g.population.to_u64()))
+    gauge(mut v, "young", "Under 16", p.young / 10, false)
+    gauge(mut v, "elders", "65 and older", p.elders / 10, false)
+    gauge(mut v, "urban", "Urban", p.urban, false)
+    detail(mut v, "life", "Life expectancy", "${p.life} years")
+    detail(mut v, "rates", "Births / deaths per 1,000", "${p.fertility} / ${p.mortality}")
+    if height > 505.0 { detail(mut v, "net", "Net migration", signed_count(p.migration)) }
+    if height >= 600.0 {
+        detail(mut v, "alert", "Health", if p.famine { "Famine" } else if p.ill > 0 { "Epidemic" } else { "Stable" })
+    }
+}
+
+priv fn trade_page(c: Society, id: u64, mut v: ui.View<Action>, height: f32) {
+    let b = c.banks[id]
+    let place = c.basins[id]
+    detail(mut v, "currency", "Currency", currency(c, id))
+    detail(mut v, "sold", "Mineral exports", "${place.exports} credits")
+    detail(mut v, "paid", "Mineral imports", "${place.imports} credits")
+    detail(mut v, "balance", "Trade balance", signed_count(place.exports - place.imports))
+    line(mut v, "sep")
+    if ancient(c) || skill(c, id, 8) < 5 {
+        detail(mut v, "food", "Grain stores", grouped(c.nations[id].grain.to_u64()))
+        detail(mut v, "business", "Finance", technique(8, skill(c, id, 8)))
+        let key = c.cultures[id].guild
+        if key != 0 { detail(mut v, "house", "Merchant", company_name(key)) }
+        return
+    }
+    let status = if b.panic > 0 { "Bank run" } else if b.slump { "Depression" } else if b.jobless > 12 { "Slowdown" } else { "Stable" }
+    detail(mut v, "market", "Economy", status)
+    detail(mut v, "living", "Living standards index", "${b.living}")
+    detail(mut v, "production", "Output index", "${b.output}")
+    detail(mut v, "fx", "Currency index", "${c.banks[c.nations[id].ruler].exchange}")
+    detail(mut v, "cost", "Inflation", "${signed_count(b.inflation)}%")
+    detail(mut v, "debt", "Debt index", "${b.debt}")
+    gauge(mut v, "work", "Unemployment", b.jobless, true)
+    if height > 500.0 { detail(mut v, "barrier", "Import duty", "${b.tariff}%") }
+    if height > 625.0 {
+        detail(mut v, "monopoly", "Largest supplier share", "${b.concentration}%")
+        detail(mut v, "crises", "Bank runs", "${b.failures}")
+    }
+}
+
+priv fn landscape_page(c: Society, id: u64, mut v: ui.View<Action>) {
+    let l = c.land[id]
+    let h = v.style(micro(ICE))
+    v.text("local", "LOCAL CONDITIONS", h)
+    gauge(mut v, "water", "Fresh water", l.wet, false)
+    gauge(mut v, "woods", "Forest cover", l.forest, false)
+    gauge(mut v, "loss", "Degraded land", l.degraded, true)
+    gauge(mut v, "dirt", "Pollution", l.pollution, true)
+    gauge(mut v, "clean", "Clean energy", l.clean, false)
+    detail(mut v, "coastal", "Coastal protection", "${l.shield} cm")
+    line(mut v, "sep")
+    v.text("planet", "PLANETARY CHANGE", h)
+    detail(mut v, "temp", "Current anomaly", climate_number(c.sky.anomaly))
+    detail(mut v, "forcing", "Long-term warming", climate_number(c.warming))
+    detail(mut v, "level", "Sea level rise", "${c.sea_mm / 10} cm")
+}
+
+priv fn mineral_use(m: u64) -> str {
+    ["Machinery and steel", "Steam power and industry", "Bullion and trade", "Fuel and aviation", "Chips and computing",
+        "Advanced computing", "Water power and shipping", "Solar power"][m].clone()
+}
+
+priv fn mineral_page(s: Desk, id: u64, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let h = v.style(micro(ICE))
+    let cta = v.style(hover_surface())
+    let m = s.ore
+    let r = raw(c, id, m)
+    v.row("lineup", ui.Box { align: .Center }) { mut v =>
+        v.text("title", "RESERVES   /   LOTS", h)
+        v.space()
+        link(mut v, "find", "Rare deposits  ↗", .Panel(LODES_PAGE), true)
+    }
+    let muted = v.style(lettering(MIST, 13.0, 0.0))
+    let regular = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
+    let lit = v.style(typeset(ICE, 14.0, ui.FACE_SEMIBOLD, 0.0))
+    let bar = v.style(ui.Style { bg: .Some(tint(BLOOD)), radius: 2.0 })
+    let track = v.style(ui.Style { bg: .Some(tint(RULE)), radius: 2.0 })
+    v.col("minerals", ui.Box { gap: if height > 550.0 { 10.0 } else { 5.0 } }) { mut v =>
+        for i in 0..MINERALS {
+            let x = raw(c, id, i)
+            v.row_ix(i, ui.Box { align: .Center, style: cta }) { mut v =>
+                v.text("mineral", mineral(i), if m == i { lit } else if x.endowment > 0 { regular } else { muted })
+                v.space()
+                if x.endowment > 0 {
+                    v.row("bar", ui.Box { style: track, w: .Fixed(92.0), h: .Fixed(4.0) }) { mut v =>
+                        if x.reserve > 0 {
+                            v.rect("left", ui.Box { style: bar, w: .Fixed(92.0 * x.reserve.to_f32() / x.endowment.to_f32()), h: .Fixed(4.0) })
+                        }
+                    }
+                }
+                v.row("value", ui.Box { w: .Fixed(65.0), justify: .End }) { mut v =>
+                    v.text("number", if x.endowment > 0 { grouped(x.reserve.to_u64()) } else if x.received > 0 { "Import" } else { "—" }, if m == i { lit } else { regular })
+                }
+            }
+            v.on_click(.Ore(i))
+        }
+    }
+    line(mut v, "sep")
+    detail(mut v, "use", mineral(m), mineral_use(m))
+    if height > 525.0 { detail(mut v, "mine", "Mined to date", grouped(r.mined.to_u64())) }
+    detail(mut v, "provide", "Mined / exported", "${r.output} / ${r.shipped}")
+    detail(mut v, "consume", "Used / needed", "${r.used} / ${r.demand}")
+    if r.supplier < STATES {
+        detail(mut v, "source", "Last supplier", "${c.country(r.supplier)}   ↗")
+        v.on_click(.Deposit { id: r.supplier, ore: m })
+    } else if height > 520.0 { detail(mut v, "store", "In storage", "${r.stock} lots") }
+}
+
+priv fn ore_colour(m: u64) -> u64 {
+    [0xff3d5cu64, 0x59d9df, 0xffb65c][m - BLOODINIUM]
+}
+
+priv fn rare_page(c: Society, mut v: ui.View<Action>) {
+    page_title(mut v, "Rare deposits")
+    for m in BLOODINIUM..MINERALS {
+        let muted = v.style(micro(ore_colour(m)))
+        line(mut v, "ore-$m")
+        v.text("type-$m", std.text.ascii_upper_str(mineral(m)), muted)
+        v.text("use-$m", mineral_use(m), v.style(lettering(MIST, 13.0, 0.0)))
+        for id in 0..STATES {
+            let r = raw(c, id, m)
+            if r.endowment == 0 { continue }
+            detail(mut v, "place-$m-$id", "${c.country(id)}   ↗", "${grouped(r.reserve.to_u64())} lots")
+            v.on_click(.Deposit { id, ore: m })
+        }
+    }
+    v.space()
+    control(mut v, "back", "All peoples", .Panel(PEOPLES), false)
+}
+
+priv fn regional_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let id = s.world.places[s.selected].country
+    if s.panel == LODES_PAGE { rare_page(c, mut v); return }
+    v.row("head", ui.Box { align: .Center }) { mut v =>
+        page_title(mut v, c.country(id))
+        v.space()
+        link(mut v, "back", "Atlas  ↗", .Panel(0), true)
+    }
+    v.row("topics", ui.Box { justify: .SpaceBetween }) { mut v =>
+        let names = ["People", "Trade", "Land", "Mines", "Ideas"]
+        for i in 0..5u64 {
+            let page = PEOPLE_PAGE + i
+            let style = v.style(ui.Style {
+                pad: ui.Insets.xy(8.0, 7.0), radius: 2.0,
+                bg: .Some(tint(if s.panel == page { BLOOD } else { 0x222020 })),
+                hover_bg: .Some(tint(if s.panel == page { 0xf12843 } else { 0x383030 })),
+                ..typeset(INK, 13.0, ui.FACE_SEMIBOLD, 0.0)
+            })
+            v.button_styled("tab-$i", names[i], style, .Panel(page))
+        }
+    }
+    line(mut v, "section")
+    if s.panel == PEOPLE_PAGE { census_page(c, id, mut v, height) }
+    else if s.panel == TRADE_PAGE { trade_page(c, id, mut v, height) }
+    else if s.panel == LAND_PAGE { landscape_page(c, id, mut v) }
+    else if s.panel == MINES_PAGE { mineral_page(s, id, mut v, height) }
+    else {
+        let count = c.cultures[id].techniques
+        v.text("scope", "LOCAL DISCOVERIES   /   $count OF 216", v.style(micro(ICE)))
+        v.col("fields", ui.Box { gap: if height >= 580.0 { 12.0 } else { 6.0 } }) { mut v =>
+            for f in 0..FIELDS {
+                detail(mut v, "branch-$f", discipline(f), technique(f, skill(c, id, f)))
+            }
+        }
+    }
+    v.space()
+    v.row("links", ui.Box { gap: 8.0 }) { mut v =>
+        control(mut v, "history", "Local history", .Panel(2), false)
+        control(mut v, "knowledge", "Research", .Panel(DISCOVERIES), true)
+    }
+}

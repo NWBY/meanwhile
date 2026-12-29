@@ -75,7 +75,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
         v.space()
         if !local {
             nav_tab(mut v, "world", "World", WORLD, s.panel == WORLD, tight)
-            nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0 || s.panel == DISCOVERIES, tight)
+            nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0 || regional(s.panel), tight)
             nav_tab(mut v, "weather", "Weather", 4, s.panel == 4, tight)
             nav_tab(mut v, "economy", "Economy", 3, s.panel == 3, tight)
             nav_tab(mut v, "power", if ancient(s.world.civil) { "Peoples" } else { "Power" }, POWER, is_power(s.panel) || s.panel == PEOPLES, tight)

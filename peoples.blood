@@ -42,6 +42,7 @@ priv fn peoples_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("title", ui.Box { align: .Center }) { mut v =>
         page_title(mut v, "Peoples")
         v.space()
+        link(mut v, "lodes", "Rare ores  ↗", .Panel(LODES_PAGE), true)
         if !ancient(c) { link(mut v, "back", "Power  ↗", .Panel(POWER), true) }
     }
     v.text("scope", "REGIONS BY AGE   /   $inhabited", h)
@@ -104,7 +105,10 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     if k < 8 {
         let pct = std.num.min(100, 100 * culture.knowledge / learning_cost(c, id, k))
         gauge(mut v, "next", breakthrough(k + 1), pct, false)
-        if pct == 100 {
+        if pct == 100 && !foundation(c, id, k) {
+            detail(mut v, "fields", "Needs", "Related discoveries  ↗")
+            v.on_click(.Panel(IDEAS_PAGE))
+        } else if pct == 100 {
             let missing = ["Food or population", "Ore or population", "Ore or population", "Roads or surplus",
                 "Cities or trade", "Materials, energy or surplus", "Ore, roads or surplus", "Power or equipment"][k]
             detail(mut v, "waiting", "Needs", missing)
@@ -114,12 +118,12 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
         if culture.space { detail(mut v, "flight", "Spaceflight", "Established") }
         else {
             gauge(mut v, "flight", "Spaceflight", std.num.min(100, 100 * culture.propulsion / cost), false)
-            if !launch_ready(c, id) { detail(mut v, "launch", "Needs", "Engines and materials") }
+            if !launch_ready(c, id) { detail(mut v, "launch", "Needs", "Flight tech and supplies") }
         }
         if culture.ai { detail(mut v, "compute", "Machine learning", "Established") }
         else {
             gauge(mut v, "compute", "Machine learning", std.num.min(100, 100 * culture.computing / (cost + 95)), false)
-            if !compute_ready(c, id) { detail(mut v, "chips", "Needs", "Chips, power and labs") }
+            if !compute_ready(c, id) { detail(mut v, "chips", "Needs", "Chips, labs and research") }
         }
     }
     if k >= 6 {
@@ -146,6 +150,7 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.space()
     v.row("links", ui.Box { gap: 8.0 }) { mut v =>
         control(mut v, "local", "Local history", .Panel(2), false)
-        control(mut v, "compare", "All peoples", .Panel(PEOPLES), true)
+        control(mut v, "compare", "All peoples", .Panel(PEOPLES), false)
+        control(mut v, "details", "Region", .Panel(PEOPLE_PAGE), true)
     }
 }
