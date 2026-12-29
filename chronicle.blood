@@ -123,6 +123,15 @@ pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
     move items
 }
 
+pub fn political_clips(w: World, selected: u64) -> Vec<u64> {
+    let items: Vec<u64> = []
+    for ix in clippings(w, true, selected) {
+        let story = w.civil.news[ix]
+        if story.topic is .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election { items.push(ix) }
+    }
+    move items
+}
+
 priv fn page_title(mut v: ui.View<Action>, name: str) {
     let heading = v.style(typeset(INK, 28.0, ui.FACE_SEMIBOLD, -0.7))
     v.text("title", name, heading)
@@ -138,7 +147,8 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     page_title(mut v, "Chronicle")
     v.row("scope", ui.Box { gap: 6.0, align: .Center }) { mut v =>
         control(mut v, "all", "World", .Panel(1), s.panel == 1)
-        control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2)
+        control(mut v, "here", w.place_name(s.selected), .Panel(2), s.panel == 2 && !s.power_history)
+        if !w.civil.power.states.is_empty() { control(mut v, "power", "Power", .PowerHistory, s.power_history) }
     }
     let month = s.scrub ?? w.civil.month
     let date = calendar(month)
@@ -155,7 +165,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
             v.text("story", headline(w, event), text)
             v.text("reason", byline(w, event), muted)
         }
-        v.on_click(.Locate(event.at))
+        v.on_click(power_event(s, event))
     }
     v.space()
     v.row("pages", ui.Box { gap: 6.0, align: .Center }) { mut v =>
@@ -179,7 +189,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
 }
 
 priv fn gauge(mut v: ui.View<Action>, key: str, name: str, percent: i64, inverse: bool) {
-    let low = if inverse { percent > 50 } else { (key == "mood" || key == "food" || key == "water") && percent < 60 }
+    let low = if inverse { percent > 50 } else { (key == "mood" || key == "food" || key == "water" || key == "approval" || key == "force") && percent < 60 }
     let label = v.style(lettering(MIST, 13.0, 0.0))
     let value = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.0))
     let bar = v.style(ui.Style { bg: .Some(tint(if low { EMBER } else { ICE })), radius: 2.0 })

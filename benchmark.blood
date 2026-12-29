@@ -76,12 +76,16 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         std.sys.Stdio.write_out("100-year catch-up on worker  ${history.compute_us / 1000} ms\n") ?? ()
         s.world.civil.adopt(move history)
         s.lead = front_page(s.world.civil)
-        for mode in 0..3u64 {
+        for mode in 0..6u64 {
             s.panel = if mode == 0 { WORLD } else { 0 }
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
             let busy: Vec<u64> = []
             s.orbit.zoom = zoom
+            if mode >= 3 {
+                let slot = s.world.civil.power.ranks[mode - 3][0] % CHARTERS
+                inspect_power(mut s, POWER + mode - 3, slot, true)
+            }
             for i in 0..260u64 {
                 let active = (i / 10) % 2 == 1
                 let begin = std.sys.Clock.now()
@@ -96,7 +100,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     s.lead = front_page(s.world.civil)
                     apply.push((std.sys.Clock.now() - swap) / 1000)
                 }
-                s.orbit.lon = if mode == 2 { 0.1 } else { i.to_f64() / 1500.0 }
+                if mode < 3 { s.orbit.lon = if mode == 2 { 0.1 } else { i.to_f64() / 1500.0 } }
                 s.time = i.to_f64() / 15.0
                 paint(mut s, mut frame, base, mut sky, mut window, mut scene, true)
                 let elapsed = (std.sys.Clock.now() - begin) / 1000
@@ -104,7 +108,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     if active { busy.push(elapsed) } else { control.push(elapsed) }
                 }
             }
-            let name = if mode == 0 { "Orbit" } else if mode == 1 { "Atlas pan" } else { "Atlas still" }
+            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies"][mode].clone()
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
         }
@@ -123,7 +127,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     timing("Atomic save", mut save)
     timing("Snapshot + weather texture", mut pack)
     timing("UI adoption", mut apply)
-    if failed || simulation.len() != 390 { return 1 }
+    if failed || simulation.len() != 780 { return 1 }
     0
 }
 

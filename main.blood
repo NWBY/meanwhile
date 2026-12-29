@@ -26,7 +26,7 @@ pub fn main() -> u8 {
                 return if weather_study(args[1], args[0] == "--preview-hurricanes") { 0 } else { 1 }
             }
             if args.len() == 1 && args[0] == "--benchmark" { return benchmark() }
-            if args.len() == 2 && (args[0] == "--preview" || args[0] == "--preview-compact" || args[0] == "--preview-demo" || args[0] == "--preview-hidden" || args[0] == "--preview-borders" || args[0] == "--preview-harbour" || args[0] == "--preview-chronicle" || args[0] == "--preview-economy" || args[0] == "--preview-weather" || args[0] == "--preview-recovery") {
+            if args.len() == 2 && (args[0] == "--preview" || args[0] == "--preview-compact" || args[0] == "--preview-demo" || args[0] == "--preview-hidden" || args[0] == "--preview-borders" || args[0] == "--preview-harbour" || args[0] == "--preview-chronicle" || args[0] == "--preview-power" || args[0] == "--preview-leaders" || args[0] == "--preview-companies" || args[0] == "--preview-power-small" || args[0] == "--preview-economy" || args[0] == "--preview-weather" || args[0] == "--preview-recovery") {
                 return if preview(args[1], args[0]) { 0 } else { 1 }
             }
             if args.is_empty() || (args.len() == 1 && args[0] == "--demo") {
@@ -35,7 +35,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [--simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
             2
         }
     }

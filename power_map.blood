@@ -1,0 +1,150 @@
+namespace meanwhile
+
+// Only Power draws these overlays. Sample a short great-circle path so a
+// campaign, a march or a firm's shipping lanes wrap around the globe.
+priv fn passage(mut frame: Canvas, w: World, cam: Camera, src: u64, dst: u64,
+    rgb: u64, time: f64, convoy: bool) {
+    if src == dst || src >= SETTLEMENTS || dst >= SETTLEMENTS { return }
+    let a = w.places[src].pos
+    let b = w.places[dst].pos
+    let arc = std.f64.acos(std.num.clamp(a.dot(b), -1.0, 1.0))
+    if arc < 0.0001 { return }
+    let n = std.num.clamp((arc * cam.radius).to_i64(), 12, 630)
+    let route = Flight { origin: src, destination: dst, duration: 1.0, angle: arc, progress: 0.0 }
+    let head = ((time * 0.12 + (src % 17).to_f64() / 17.0).rem_euclid(1.0) * n.to_f64()).to_i64()
+    for j in 0..n {
+        let p = cam.place(route.position(w, j.to_f64() / n.to_f64()))
+        if p.z < 0.035 || p.x < 0 || p.x >= frame.w || p.y < 0 || p.y >= frame.h { continue }
+        let lane = (head - j + n) % n
+        if convoy && lane < 22 && lane % 8 < 4 {
+            frame.box(p.x - 2, p.y - 2, 5, 5, 0x261d29)
+            frame.box(p.x - 1, p.y - 1, 3, 3, rgb)
+        } else if j % 9 < 6 {
+            frame.wash(p.x, p.y + 1, 0x081923, if convoy { 0.78 } else { 0.46 })
+            frame.wash(p.x, p.y, rgb, if convoy { 0.97 } else { 0.78 })
+        }
+        if lane == 0 {
+            frame.light(p.x, p.y, 7, rgb, 0.87)
+            frame.ink(p.x, p.y, 0xfff8e9)
+        }
+    }
+}
+
+priv fn activity(mut frame: Canvas, w: World, cam: Camera, id: u64, time: f64) {
+    let o = w.civil.power.states[id]
+    let naval = o.order is .Blockade | .Exercise
+    let far = o.target
+    if far < STATES && far != id {
+        let dest = if naval { w.civil.power.states[far].port } else { far }
+        let start = if naval { o.port } else { id }
+        let action = if o.order is .Blockade | .Campaign { FLARE } else { EMBER }
+        passage(mut frame, w, cam, start, dest, action, time, true)
+        if naval && dest < SETTLEMENTS {
+            let coast = cam.place(w.places[dest].pos)
+            if coast.z > 0.07 {
+                for i in 0..5i64 {
+                    let (s, c) = std.f64.sin_cos(i.to_f64() * PI * 0.40 + time * 0.36)
+                    let x = coast.x + (c * 14.0).to_i64()
+                    let y = coast.y + (s * 14.0).to_i64()
+                    frame.box(x - 3, y - 1, 6, 3, SPACE)
+                    frame.box(x - 2, y, 4, 1, action)
+                }
+            }
+        }
+    }
+    let capital = cam.place(w.places[id].pos)
+    if o.order == .Parade && capital.z > 0.05 {
+        for j in 0..10i64 {
+            let x = capital.x + (j * 5 + (time * 9.0).to_i64()) % 50 - 25
+            frame.box(x, capital.y - 11, 3, 3, EMBER)
+            frame.box(x, capital.y - 6, 3, 3, EMBER)
+        }
+    }
+    if o.mood == .Quiet { return }
+    if o.mood != .Protest { passage(mut frame, w, cam, o.rally, id, EMBER, time, false) }
+    let hot = o.mood is .Riot | .CivilWar
+    let rgb = if hot { FLARE } else { EMBER }
+    for site in [o.rally, id] {
+        let p = cam.place(w.places[site].pos)
+        if p.z < 0.065 { continue }
+        let width = 6.0 + std.num.min(11.0, cam.radius * 0.013)
+        let n = if hot { 34i64 } else { 17i64 }
+        frame.light(p.x, p.y, 20, rgb, 0.68)
+        for i in 0..n {
+            let (s, c) = std.f64.sin_cos(i.to_f64() * 2.40 + time * 0.19)
+            let r = width * (0.46 + 0.47 * i.to_f64() / n.to_f64() + 0.17 * std.f64.sin(time * 2.2 + i.to_f64()))
+            let x = p.x + (s * r).to_i64()
+            let y = p.y + (c * r).to_i64()
+            frame.box(x, y, 2, 3, 0x281a22)
+            frame.box(x, y, 2, 2, rgb)
+        }
+        if o.mood == .Protest || o.rally == id { break }
+    }
+}
+
+priv fn power_pin(mut frame: Canvas, mut labels: Vec<MapLabel>, w: World, cam: Camera,
+    site: u64, rgb: u64, selected: bool, caption: bool) {
+    let p = cam.place(w.places[site].pos)
+    if p.z < 0.05 || p.x < 0 || p.x >= frame.w || p.y < 0 || p.y >= frame.h { return }
+    let r = if selected { 3i64 } else { 2i64 }
+    frame.box(p.x - r - 1, p.y - r - 1, r * 2 + 3, r * 2 + 3, SPACE)
+    frame.box(p.x - r, p.y - r, r * 2 + 1, r * 2 + 1, rgb)
+    if selected { ring(mut frame, p.x, p.y, 9, rgb) }
+    if !caption || p.y < 32 || p.y > frame.h - 42 || labels.len() >= 7 { return }
+    let x = if p.x > frame.w - 140 { p.x - 124 } else { p.x + 16 }
+    if label_fits(labels, x, p.y) { labels.push(MapLabel { id: site, x, y: p.y }) }
+}
+
+priv fn power_map(mut frame: Canvas, w: World, orbit: Orbit, page: u64, selected: u64,
+    slot: u64, time: f64) -> Vec<MapLabel> {
+    let labels: Vec<MapLabel> = []
+    let cam = Camera.new(orbit, frame.w, frame.h)
+    let c = w.civil
+    if c.power.states.is_empty() { return move labels }
+    let id = w.places[selected].country
+    if page == COMPANIES {
+        let current = home_firm(c, id, slot)
+        if current == CHARTERS { return move labels }
+        let main = c.power.firms[current].hq
+        for branch in c.power.sites {
+            if branch.firm != current || branch.place == main { continue }
+            if cam.place(w.places[branch.place].pos).z < 0.05 { continue }
+            passage(mut frame, w, cam, main, branch.place, ICE, time + branch.place.to_f64(), false)
+        }
+        power_pin(mut frame, mut labels, w, cam, main, ICE, true, true)
+        for branch in c.power.sites {
+            if branch.firm == current && branch.place != main {
+                power_pin(mut frame, mut labels, w, cam, branch.place, EMBER, false, true)
+            }
+        }
+        return move labels
+    }
+    for r in c.power.links {
+        if r.a != id && r.b != id { continue }
+        let peer = if r.a == id { r.b } else { r.a }
+        if r.pact && page == POWER {
+            passage(mut frame, w, cam, id, peer, ICE, time, false)
+        }
+    }
+    for k in 0..STATES { activity(mut frame, w, cam, k, time) }
+    power_pin(mut frame, mut labels, w, cam, id, ICE, true, true)
+    for r in c.power.links {
+        if r.a != id && r.b != id { continue }
+        let peer = if r.a == id { r.b } else { r.a }
+        let rgb = if r.trust < -15 { FLARE } else if r.pact { ICE } else { 0xfaf6dfu64 }
+        power_pin(mut frame, mut labels, w, cam, peer, rgb, false, true)
+    }
+    for i in c.power.ranks[0] {
+        let k = i % CHARTERS
+        if k == id { continue }
+        let rank = urgency(c, k)
+        if rank < 100 && page != LEADERS { continue }
+        let score = c.power.states[k].approval
+        let hot = if page == LEADERS { score < 35 } else { rank > 500 }
+        let rgb = if hot { FLARE } else if page == LEADERS && score > 60 { ICE } else { EMBER }
+        let p = cam.place(w.places[k].pos)
+        if p.z > 0.04 && !label_fits(labels, p.x + 16, p.y) { continue }
+        power_pin(mut frame, mut labels, w, cam, k, rgb, false, hot)
+    }
+    move labels
+}

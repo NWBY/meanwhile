@@ -22,6 +22,7 @@ pub fn Society.prepare_display(mut c: Society, places: Vec<Place>) {
 }
 
 pub fn Society.prepare_cached(mut c: Society, places: Vec<Place>, mut cache: CloudCache) {
+    c.rank_power()
     c.sky.bake()
     c.sky.prepare_clouds(mut cache)
     c.bands = Vec.filled<Band>(BANDS, Band {})

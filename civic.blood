@@ -68,6 +68,7 @@ pub struct Accord {
 }
 
 pub struct Affairs {
+    ranks: Vec<Vec<u64>> = []
     states: Vec<Office> = []
     links: Vec<Accord> = []
     firms: Vec<Firm> = []

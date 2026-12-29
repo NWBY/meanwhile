@@ -52,7 +52,7 @@ priv fn insignia(mut v: ui.View<Action>) {
 
 priv fn nav_tab(mut v: ui.View<Action>, key: str, name: str, page: u64, active: bool, tight: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(if tight { 9.0 } else { 15.0 }, 9.0), radius: 7.0,
+        pad: ui.Insets.xy(if tight { 7.0 } else { 14.0 }, 9.0), radius: 7.0,
         bg: .Some(if active { tint(0x162e31) } else { ui.Color.clear() }),
         hover_bg: .Some(tint(if active { 0x1b383b } else { 0x152330 })),
         pressed_bg: .Some(tint(0x273945)), hover_color: .Some(tint(INK)),
@@ -77,6 +77,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
             nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0, tight)
             nav_tab(mut v, "weather", "Weather", 4, s.panel == 4, tight)
             nav_tab(mut v, "economy", "Economy", 3, s.panel == 3, tight)
+            nav_tab(mut v, "power", "Power", POWER, is_power(s.panel), tight)
             nav_tab(mut v, "news", "Chronicle", 1, s.panel == 1 || s.panel == 2, tight)
         } else {
             control(mut v, "visit", "Back to world", .Harbour, true)
@@ -208,7 +209,7 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
         } else { byline(w, story) }
         v.text("note", detail, note)
     }
-    if storm is .Some(i) { v.on_click(.Track(i)) } else { v.on_click(.Locate(story.at)) }
+    if storm is .Some(i) { v.on_click(.Track(i)) } else { v.on_click(power_event(s, story)) }
 }
 
 priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {

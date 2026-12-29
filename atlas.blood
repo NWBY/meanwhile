@@ -20,7 +20,14 @@ priv fn globe_input(move e: ui.InputEvent) -> ui.Reply<Action> {
 }
 
 priv fn label_name(s: Desk, label: MapLabel) -> str {
-    if s.orbit.political && label.id < STATES { return std.text.ascii_upper_str(country_name(label.id)) }
+    if is_power(s.panel) && s.panel != COMPANIES {
+        if s.panel == LEADERS && !s.world.civil.power.states.is_empty() {
+            let o = s.world.civil.power.states[label.id]
+            return "${family(o.leader)}  ${o.approval}%"
+        }
+        return std.text.ascii_upper_str(country_name(label.id))
+    }
+    if s.orbit.political && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(country_name(label.id)) }
     s.world.place_name(label.id)
 }
 
@@ -112,6 +119,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets { left: 32.0, top: 16.0, right: 24.0, bottom: 16.0 }, gap, style: bg }) { mut v =>
+        if is_power(s.panel) {
+            power_panel(s, mut v, height)
+            return
+        }
         if s.panel == 1 || s.panel == 2 {
             chronicle(s, mut v, height)
             return
