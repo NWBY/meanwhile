@@ -1,0 +1,190 @@
+namespace meanwhile
+pub fn Society.restore(mut c: Society, id: u64) {
+    let owner = c.nations[id].ruler
+    c.nations[id].ruler = id
+    c.nations[id].truce = c.month + 120
+    c.sovereigns += 1
+    c.record(.Freedom, id, owner, 0)
+}
+
+// A rolling relationship belongs to one pair, including when both capitals
+// choose each other. Trade helps, but its influence saturates each quarter.
+pub fn Accord.revise(mut r: Accord, diplomacy: i64, shock: i64) {
+    let drift = if r.trust > 0 { -1i64 - r.trust / 20 } else if r.trust < 0 { 1i64 - r.trust / 20 } else { 0i64 }
+    r.trust = std.num.clamp(r.trust + drift + std.num.min(5, r.shipments * 2) + diplomacy - shock, -100, 100)
+    r.shipments = 0
+}
+
+priv fn deploy(mut c: Society, id: u64, to: u64, order: Posture, length: u64) {
+    c.power.states[id].target = to
+    c.power.states[id].order = order
+    c.power.states[id].until = c.month + length
+    let event = match order {
+        .Parade => Incident.Parade
+        .Exercise => Incident.Exercise
+        .Blockade => Incident.Blockade
+        _ => Incident.Mobilise
+    }
+    let count = c.power.states[id].troops
+    c.report(id, event, to, count)
+}
+
+priv fn defence(mut c: Society, id: u64) {
+    let g = c.nations[id]
+    let o = c.power.states[id].clone()
+    if c.month >= o.until && o.order != .Campaign {
+        o.order = .Home
+        o.target = STATES
+    }
+    let busy = g.invader < STATES || o.order == .Campaign || o.mood == .CivilWar
+    let hawk = o.agenda() == 4 || o.agenda() == 3
+    let budget = 3 + (if hawk || g.policy == 4 { 4i64 } else { 0 }) +
+        (if busy { 6i64 } else { 0 }) + std.num.min(5, o.pressure / 10)
+    if c.month % 6 == id % 6 {
+        if budget >= o.budget + 3 && o.pressure >= 28 { c.report(id, .Arms, o.leader, budget) }
+        o.budget = if g.ruler != id { 1 } else { budget }
+    }
+    o.pressure = std.num.max(0, o.pressure - 3)
+    o.troops = g.population * (o.budget + 1) / 1000
+    let target = std.num.clamp(22 + g.tech * 4 + o.budget * 5 - g.unrest / 2, 0, 100)
+    let change = if busy { -3i64 } else { std.num.clamp(target - o.readiness, -2, 2) }
+    o.readiness = std.num.clamp(o.readiness + change, 0, 100)
+    o.allies = 0
+    let parade = o.order == .Home && !busy && g.ruler == id && (hawk || o.despot) &&
+        (c.month + id) % 12 == 0 && jitter(id.to_i64(), c.month.to_i64() + 743) < 123
+    c.power.states[id] = move o
+    if parade {
+        deploy(mut c, id, id, .Parade, 2)
+        c.power.states[id].approval = std.num.min(100, c.power.states[id].approval + 4)
+    }
+}
+
+priv fn military_weight(c: Society, id: u64) -> i64 {
+    let o = c.power.states[id]
+    o.troops * (25 + o.readiness) * (10 + c.nations[id].tech) / 100
+}
+
+priv fn resolve_campaign(mut c: Society, id: u64) {
+    let enemy = c.nations[id].invader
+    if enemy == STATES || c.month < c.power.states[id].battle_end { return }
+    let unrest = c.nations[id].unrest
+    let resistance = military_weight(c, id) * (128 - unrest) / 100 + c.power.states[id].allies
+    let offence = military_weight(c, enemy) * (100 - c.nations[enemy].unrest) / 100
+    c.nations[id].invader = STATES
+    c.nations[id].truce = c.month + 60
+    c.nations[enemy].truce = c.month + 48
+    c.power.states[enemy].order = .Home
+    c.power.states[enemy].target = STATES
+    // Occupied districts cannot hold other countries as vassals.
+    let overlord = for k in 0..STATES {
+        if k != id && c.nations[k].ruler == id { break true }
+    } else { false }
+    if c.independent(enemy) && !overlord && offence > resistance && c.power.states[enemy].mood != .CivilWar {
+        c.nations[id].ruler = enemy
+        c.sovereigns -= 1
+        c.power.states[id].dissent = 30
+        c.record(.Annexation, id, enemy, unrest)
+    } else {
+        c.power.states[enemy].approval = std.num.max(0, c.power.states[enemy].approval - 18)
+        c.record(.Ceasefire, id, enemy, 0)
+    }
+}
+
+priv fn attempt_campaign(mut c: Society, from: u64, to: u64, index: u64) {
+    let general = c.power.states[from].clone()
+    let crisis = general.order is .Mobilise | .Blockade && general.target == to
+    if !crisis || c.month + 1 != general.until || !c.free_army(from) || !c.free_army(to) { return }
+    let rival = c.power.links[index].trust
+    let hawk = general.agenda() == 3 || general.agenda() == 4 || general.despot
+    let opportunity = c.nations[to].unrest >= 26 || rival < -35
+    if !hawk || !opportunity || general.readiness < 40 || c.nations[from].unrest > 38 { return }
+    if military_weight(c, from) + general.bold() * 300 < military_weight(c, to) * 3 / 4 { return }
+    // War breaks promises even on a former partner's route.
+    c.power.links[index].trust = -80
+    c.power.links[index].pact = false
+    c.power.links[index].alliance = false
+    c.nations[to].invader = from
+    c.power.states[to].battle_end = c.month + 12
+    c.power.states[from].order = .Campaign
+    c.power.states[from].until = c.month + 12
+    c.power.states[to].order = .Home
+    c.power.states[to].target = STATES
+    let anger = c.nations[to].unrest
+    c.record(.Conflict, to, from, anger)
+}
+
+priv fn relations(mut c: Society, i: u64) {
+    let r = c.power.links[i]
+    let a = r.a
+    let b = r.b
+    if c.month % 3 == i % 3 {
+        let x = c.power.states[a].clone()
+        let y = c.power.states[b].clone()
+        let diplomat = x.agenda() == 2 || y.agenda() == 2
+        let hostile = c.nations[a].invader == b || c.nations[b].invader == a
+        let posing = (x.target == b && x.order != .Home) || (y.target == a && y.order != .Home)
+        let shock = if hostile { 15i64 } else if posing || r.embargo > c.month { 7i64 }
+            else if x.corruption + y.corruption >= 100 { 3i64 } else { 0i64 }
+        r.revise(if diplomat { 2 } else { 0 }, shock)
+        let die = jitter(i.to_i64() + 2304, c.month.to_i64())
+        let from = if x.bold() + jitter(i.to_i64(), c.month.to_i64()) % 55 > y.bold() + 27 { a } else { b }
+        let to = if from == a { b } else { a }
+        if die < 9 && !hostile && c.independent(from) && c.independent(to) {
+            let spy = c.power.states[from].bold()
+            if spy > 34 {
+                r.trust = std.num.max(-100, r.trust - 33)
+                c.nations[from].science += std.num.max(1, c.nations[to].tech * 3)
+                c.power.states[from].corruption += 6
+                c.report(to, .Spy, from, 0)
+            }
+        }
+        if r.trust >= 36 && !r.pact && !hostile {
+            r.pact = true
+            c.record(.Treaty, a, b, 0)
+        } else if r.pact && r.trust < 16 {
+            r.pact = false
+            r.alliance = false
+            c.report(a, .PactEnds, b, 0)
+        }
+        if r.trust >= 56 && !r.alliance && r.pact {
+            r.alliance = true
+            c.report(a, .Alliance, b, 0)
+        }
+        let o = c.power.states[from].clone()
+        let hawk = o.agenda() == 3 || o.agenda() == 4 || o.despot
+        let risk = 3 + o.bold() / 6 + (if hawk { 33i64 } else { 0 }) + c.nations[to].unrest / 3
+        if r.trust < -24 && r.embargo <= c.month && die < 70 && !hostile {
+            r.embargo = c.month + 12
+            c.report(from, .Sanctions, to, 12)
+        } else if die >= 9 && die < 9 + risk && c.free_army(from) && c.free_army(to) && o.order == .Home &&
+            (r.trust < 19 || c.nations[to].unrest > 35 || o.despot) {
+            let naval = o.port != SETTLEMENTS && c.power.states[to].port != SETTLEMENTS
+            let order = if naval && hawk && (r.trust < 0 || c.nations[to].unrest > 30) { Posture.Blockade }
+                else if naval && die % 2 == 0 { Posture.Exercise } else { Posture.Mobilise }
+            deploy(mut c, from, to, order, 4)
+            c.power.states[to].pressure = 58
+            r.trust = std.num.max(-100, r.trust - (if order == .Exercise { 9 } else { 18 }))
+        }
+        c.power.links[i] = r
+    }
+    attempt_campaign(mut c, a, b, i)
+    attempt_campaign(mut c, b, a, i)
+}
+
+pub fn power_month(mut c: Society) {
+    for id in 0..STATES {
+        civic_month(mut c, id)
+        succession(mut c, id)
+        defence(mut c, id)
+    }
+    for i in 0..c.power.links.len() { relations(mut c, i) }
+    for r in c.power.links {
+        if !r.alliance || !c.independent(r.a) || !c.independent(r.b) { continue }
+        if c.nations[r.a].invader != r.b { c.power.states[r.a].allies += military_weight(c, r.b) / 4 }
+        if c.nations[r.b].invader != r.a { c.power.states[r.b].allies += military_weight(c, r.a) / 4 }
+    }
+    for id in 0..STATES {
+        resolve_campaign(mut c, id)
+        if !c.independent(id) && c.nations[id].truce <= c.month && c.nations[id].unrest < 16 { c.restore(id) }
+    }
+}

@@ -1,0 +1,99 @@
+namespace meanwhile
+
+pub fn Incident.business(e: Incident) -> bool {
+    e is .Founded | .Expansion | .Bankrupt | .Takeover | .Lobby | .PriceRise | .Breakthrough
+}
+
+pub fn Incident.foreign(e: Incident) -> bool {
+    e is .Spy | .PactEnds | .Alliance | .Sanctions | .Exercise | .Mobilise | .Blockade
+}
+
+pub fn Incident.cabinet(e: Incident) -> bool {
+    e is .Ballot | .Victory | .Resign | .Death | .Heir | .Dictator | .Coup | .Revolt | .Scandal | .Emergency | .Arms
+}
+
+pub fn section(h: Story) -> str {
+    if h.topic != .Power { return story_tag(h.topic) }
+    if h.event.business() { return "BUSINESS" }
+    if h.event is .Parade | .Exercise | .Arms | .Mobilise | .Blockade | .CivilWar { return "MILITARY" }
+    if h.event.foreign() { return "DIPLOMACY" }
+    if h.event.cabinet() { return "POLITICS" }
+    "SOCIETY"
+}
+
+pub fn power_head(w: World, h: Story) -> str {
+    let nation = country_name(w.places[h.at].country)
+    let k = h.other
+    match h.event {
+        .Protest => "Protests in ${w.place_name(h.at)}"
+        .March => "March reaches ${w.place_name(h.at)}"
+        .Walkout => "General strike in $nation"
+        .Riot => "Riots erupt in $nation"
+        .Settlement => if h.amount > 0 { "$nation grants concessions" } else { "Calm returns to $nation" }
+        .Emergency => "${family(k)} deploys troops"
+        .CivilWar => if k == 6 { "Separatists rise in $nation" } else { "Civil war in $nation" }
+        .Revolt => "Revolution in $nation"
+        .Coup => "Army seizes power in $nation"
+        .Ballot => "${person(k)} wins another term"
+        .Victory => "${person(k)} takes office"
+        .Resign => "${person(h.amount.to_u64())} resigns"
+        .Death => "${person(k)} dies at ${h.amount}"
+        .Heir => "${person(k)} inherits the throne"
+        .Dictator => "${family(k)} suspends elections"
+        .Scandal => "Graft scandal hits ${family(k)}"
+        .Spy => "$nation uncovers a spy ring"
+        .PactEnds => "$nation loses a trade pact"
+        .Alliance => "$nation signs a defence pact"
+        .Sanctions => "$nation imposes sanctions"
+        .Parade => "Military parade in $nation"
+        .Exercise => "$nation holds naval drills"
+        .Mobilise => "$nation mobilises troops"
+        .Blockade => "$nation imposes a blockade"
+        .Arms => "$nation raises military spending"
+        .Founded => "${company_name(k)} opens"
+        .Expansion => "${company_name(k)} expands"
+        .Bankrupt => "${company_name(k)} folds"
+        .Takeover => "$nation nationalises a firm"
+        .Lobby => "${company_name(k)} lobbies cabinet"
+        .PriceRise => "${company_name(k)} raises prices"
+        .Breakthrough => "${company_name(k)} launches"
+    }
+}
+
+pub fn power_note(w: World, h: Story) -> str {
+    let nation = country_name(w.places[h.at].country)
+    let k = h.other
+    match h.event {
+        .Protest => "${demand_name(k)} bring residents out"
+        .March => "From ${w.place_name(k)} over ${std.text.ascii_lower_str(demand_name(h.amount.to_u64()))}"
+        .Walkout => "Factories slow over ${std.text.ascii_lower_str(demand_name(k))}"
+        .Riot => "Approval falls to ${h.amount}%"
+        .Settlement => if h.amount > 0 { "Farm aid and a smaller military budget" } else { "Protesters leave the streets" }
+        .Emergency => "$nation orders an emergency deployment"
+        .CivilWar => "Fighting disrupts farms and employers"
+        .Coup | .Revolt => "${person(k)} takes power"
+        .Ballot => "$nation   ·   ${h.amount}% approval"
+        .Victory => "$nation   ·   Replaces ${person(h.amount.to_u64())}"
+        .Resign => "${person(k)} takes over in $nation"
+        .Death => "End of an era in $nation"
+        .Heir => "$nation   ·   House of ${family(k)}"
+        .Dictator => "$nation   ·   ${h.amount}% approval"
+        .Scandal => "Public support drops in $nation"
+        .Spy => "${country_name(k)} steals research"
+        .PactEnds => "Relations cool with ${country_name(k)}"
+        .Alliance => "Mutual defence with ${country_name(k)}"
+        .Sanctions => "Trade with ${country_name(k)} suspended"
+        .Parade => "${grouped(h.amount.to_u64())} in active service"
+        .Exercise => "Fleet off the coast of ${country_name(k)}"
+        .Mobilise => "Forces move towards ${country_name(k)}"
+        .Blockade => "Grain route to ${country_name(k)} closed"
+        .Arms => "Defence rises to ${h.amount}% of the budget"
+        .Founded => "Headquartered in ${w.place_name(h.at)}"
+        .Expansion => "New branch in ${w.place_name(h.at)}"
+        .Bankrupt => "${grouped(h.amount.to_u64())} jobs lost"
+        .Takeover => "${company_name(k)} enters state hands"
+        .Lobby => "$nation   ·   Influence ${h.amount}%"
+        .PriceRise => "$nation   ·   ${h.amount}% above base price"
+        .Breakthrough => "${company_name(h.amount.to_u64())} changes industry"
+    }
+}

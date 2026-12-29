@@ -200,11 +200,15 @@ pub fn clock_text(p: Place, time: f64) -> str {
 // Show the actual grain exchanged this month and the local road network.
 // Limit roads to the selected district to keep the planet readable in orbit.
 priv fn commerce(mut frame: Canvas, w: World, cam: Camera, time: f64, selected: u64) {
-    for id in 0..STATES {
-        let g = w.civil.nations[id]
-        if g.freight == 0 { continue }
-        let source = if g.freight > 0 { id } else { g.neighbour }
-        let dest = if source == id { g.neighbour } else { id }
+    let modern = !w.civil.power.states.is_empty()
+    let count = if modern { w.civil.power.links.len() } else { STATES }
+    for id in 0..count {
+        let a = if modern { w.civil.power.links[id].a } else { id }
+        let b = if modern { w.civil.power.links[id].b } else { w.civil.nations[id].neighbour }
+        let cargo = if modern { w.civil.power.links[id].freight } else { w.civil.nations[id].freight }
+        if cargo == 0 { continue }
+        let source = if cargo > 0 { a } else { b }
+        let dest = if cargo > 0 { b } else { a }
         let angle = std.f64.acos(std.num.clamp(w.places[source].pos.dot(w.places[dest].pos), -1.0, 1.0))
         let route = Flight { origin: source, destination: dest, duration: 1.0, angle, progress: 0.0 }
         let steps = std.num.clamp((cam.radius * angle).to_i64(), 2, 450)

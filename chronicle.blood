@@ -22,6 +22,7 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Power => power_head(w, h)
         .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
         .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
         .Rebuilt => "$place finishes repairs"
@@ -50,6 +51,7 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
+        .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"
         .Rebuilt => "Housing restored after $amount months"
@@ -86,6 +88,8 @@ pub fn front_page(c: Society) -> u64 {
         if !h.featured { continue }
         let weight = match h.topic {
             .Alert | .Strike | .Rebuilt => if h.cause == .Hurricane || h.cause == .Impact { 16i64 } else { 9i64 }
+            .Power => if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
+                else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
             .Charter | .Disaster | .Road => 8i64
@@ -108,7 +112,11 @@ pub fn clippings(w: World, local: bool, id: u64) -> Vec<u64> {
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
             let regional = story.at == country && story.topic is .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
-            if !direct && !regional && story.topic != .Census { continue }
+            let relevant = if story.topic == .Power {
+                w.places[story.at].country == country || (story.event.foreign() && story.other == country) ||
+                    (story.event == .Expansion && w.places[story.amount.to_u64()].country == country)
+            } else { story.other == country && story.topic is .Treaty | .Conflict | .Ceasefire | .Annexation | .Freedom }
+            if !direct && !regional && !relevant && story.topic != .Census { continue }
         } else if !story.featured || story.topic is .Growth | .Decline { continue }
         items.push(i)
     }
@@ -143,7 +151,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     for i in start..end {
         let event = w.civil.news[items[i]]
         v.col_ix(items[i], ui.Box { style: row, h: .Fixed(82.0), gap: 6.0, justify: .Center }) { mut v =>
-            v.text("tag", "${calendar(event.when_month)}   ·   ${story_tag(event.topic)}", h)
+            v.text("tag", "${calendar(event.when_month)}   ·   ${section(event)}", h)
             v.text("story", headline(w, event), text)
             v.text("reason", byline(w, event), muted)
         }
@@ -210,7 +218,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     v.text("people", "Residents", small)
     detail(mut v, "homes", "Housing capacity", grouped(t.housing.to_u64()))
-    detail(mut v, "jobs", "Jobs", grouped(t.jobs.to_u64()))
+    detail(mut v, "jobs", "Jobs", grouped((t.jobs + t.payroll).to_u64()))
     gauge(mut v, "mood", "Happiness", t.happiness, false)
     detail(mut v, "yield", "Grain produced", grouped(t.output.to_u64()))
     gauge(mut v, "food", "Food needs met", t.meal, false)

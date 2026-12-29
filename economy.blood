@@ -56,6 +56,9 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
             let growth = std.num.clamp(100 + (a.soil.to_i64() - 50) / 4 - std.num.max(0, a.heat.to_i64() - 33) * 2, 60, 111)
             crop = crop * growth * (100 - c.towns[i].disruption) / 10000
         }
+        if !c.power.states.is_empty() {
+            crop = crop * (100 + c.power.states[j].yield_change) / 100
+        }
         c.towns[i].output = crop
         c.nations[j].harvest += crop
     }
@@ -66,6 +69,10 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
 }
 
 priv fn ship_grain(mut c: Society, seller: u64, buyer: u64) -> i64 {
+    cargo_between(mut c, seller, buyer, if c.nations[buyer].treaty { 10 } else { 0 })
+}
+
+priv fn cargo_between(mut c: Society, seller: u64, buyer: u64, pact: i64) -> i64 {
     if c.nations[seller].invader == buyer || c.nations[buyer].invader == seller { return 0 }
     let surplus = c.nations[seller].grain - c.nations[seller].population * 13 / 10
     let need = c.nations[buyer].population * 13 / 10 - c.nations[buyer].grain
@@ -74,9 +81,16 @@ priv fn ship_grain(mut c: Society, seller: u64, buyer: u64) -> i64 {
     let access = c.nations[seller].ports + c.nations[buyer].ports - c.nations[seller].frozen - c.nations[buyer].frozen
     let roads = c.nations[buyer].roads + c.nations[seller].roads
     let trade = if c.nations[buyer].policy == 1 || c.nations[seller].policy == 1 { 8i64 } else { 0i64 }
-    let pact = if c.nations[buyer].treaty { 10i64 } else { 0i64 }
+
     let union = if c.nations[buyer].ruler == c.nations[seller].ruler { 22i64 } else { 0i64 }
     let rate = union + 6 + std.num.min(20, access + roads / 20) + trade + pact
+    if !c.power.states.is_empty() {
+        let x = c.power.states[seller]
+        let y = c.power.states[buyer]
+        if (x.order == .Blockade && x.target == buyer) || (y.order == .Blockade && y.target == seller) { return 0 }
+        if x.mood == .Walkout || y.mood == .Walkout { rate /= 2 }
+        rate = std.num.max(1, rate + x.port_bonus + y.port_bonus - (x.markup + y.markup) / 5)
+    }
     let capacity = c.nations[buyer].population * rate / 100
     let cargo = std.num.min(capacity, std.num.min(surplus, need))
     c.nations[seller].grain -= cargo
@@ -91,17 +105,28 @@ priv fn markets(mut c: Society) {
     let largest = 0i64
     let from_id = 0u64
     let to_id = 0u64
-    for j in 0..STATES {
-        let near = c.nations[j].neighbour
+    let modern = !c.power.states.is_empty()
+    let count = if modern { c.power.links.len() } else { STATES }
+    for i in 0..count {
+        let j = if modern { c.power.links[i].a } else { i }
+        let near = if modern { c.power.links[i].b } else { c.nations[j].neighbour }
         // Clear a shared route once even if two capitals are mutual neighbours.
-        if near < j && c.nations[near].neighbour == j { continue }
+        if !modern && near < j && c.nations[near].neighbour == j { continue }
         let seller = if c.nations[j].grain * 10 >= c.nations[j].population * 13 { j } else { near }
         let buyer = if seller == j { near } else { j }
-        let cargo = ship_grain(mut c, seller, buyer)
+        let cargo = if modern {
+            let link = c.power.links[i]
+            if link.embargo > c.month { 0i64 }
+            else { cargo_between(mut c, seller, buyer, if link.pact { 10 } else { 0 }) }
+        } else { ship_grain(mut c, seller, buyer) }
+        if modern { c.power.links[i].freight = if seller == j { cargo } else { -cargo } }
         if cargo > 0 {
-            c.nations[j].freight = if seller == j { cargo } else { -cargo }
-            c.nations[j].trust += 1
-            c.nations[near].trust += 1
+            if modern { c.power.links[i].shipments += 1 }
+            else {
+                c.nations[j].freight = if seller == j { cargo } else { -cargo }
+                c.nations[j].trust += 1
+                c.nations[near].trust += 1
+            }
             if cargo > largest { largest = cargo; from_id = seller; to_id = buyer }
         }
     }
@@ -126,15 +151,17 @@ priv fn labour(mut c: Society, places: Vec<Place>) {
         let access = std.num.min(100, 78 + c.towns[i].works * 5 + c.nations[j].tech * 2 + (if p.coastal { 14 } else { 0 }))
         let local = std.num.min(100, c.towns[i].output * 100 / n)
         let meal = (access * ratio + (100 - access) * local) / 100
-        let work = std.num.min(100, c.towns[i].jobs * 100 / n)
+        let jobs = c.towns[i].jobs + c.towns[i].payroll
+        let work = std.num.min(100, jobs * 100 / n)
         let housing = std.num.min(100, c.towns[i].housing * 100 / n)
         let price = 100 + (100 - meal) * 2 - std.num.min(20, c.nations[j].grain * 10 / std.num.max(1, c.nations[j].population))
+        if !c.power.states.is_empty() { price += c.power.states[j].markup }
         let happiness = std.num.clamp((meal * 4 + work * 3 + housing * 3) / 10 - 12 - c.nations[j].unrest / 8, 0, 100)
         if meal < 80 { c.hunger += n }
         c.towns[i].meal = meal
         c.towns[i].price = price
         c.towns[i].happiness = happiness
-        let open = std.num.min(c.towns[i].housing, c.towns[i].jobs) - n
+        let open = std.num.min(c.towns[i].housing, jobs) - n
         if open > c.nations[j].vacancies && happiness >= 72 {
             c.nations[j].destination = i
             c.nations[j].vacancies = open
@@ -154,7 +181,7 @@ priv fn resettle(mut c: Society, places: Vec<Place>) {
         let j = places[i].country
         let near = c.nations[j].neighbour
         let distress = std.num.max(0, 82 - c.towns[i].happiness)
-        let displaced = std.num.max(0, n - std.num.min(c.towns[i].housing, c.towns[i].jobs))
+        let displaced = std.num.max(0, n - std.num.min(c.towns[i].housing, c.towns[i].jobs + c.towns[i].payroll))
         let demand = n * distress / 1500 + displaced / 13
         if demand == 0 { continue }
         let abroad = c.nations[near].ration > c.nations[j].ration + 10 || c.nations[j].vacancies == 0
@@ -266,6 +293,7 @@ priv fn census(mut c: Society, places: Vec<Place>) {
 pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     c.month += 1
     if c.sky.field.is_empty() { climate(mut c) } else { c.weather_month(places) }
+    if !c.power.states.is_empty() { industry_month(mut c, places) }
     harvest(mut c, places)
     markets(mut c)
     labour(mut c, places)
@@ -273,6 +301,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     resettle(mut c, places)
     census(mut c, places)
     council(mut c)
+    if !c.power.states.is_empty() { power_month(mut c) }
 }
 
 pub fn Government.icebound(g: Government) -> bool { g.ports > 0 && g.frozen >= g.ports }

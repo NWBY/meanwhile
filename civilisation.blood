@@ -3,6 +3,7 @@ namespace meanwhile
 // One ration feeds a resident for a month. Use integers throughout so that
 // one month from a save and the same month in a long replay agree exactly.
 pub struct Community {
+    payroll: i64 = 0
     repairs: i64 = 0
     workplaces: i64 = 0
     disruption: i64 = 0
@@ -60,11 +61,12 @@ pub struct Government {
 @derive(Copy, Eq)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
-    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election
+    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power
 }
 
 @derive(Copy)
 pub struct Story {
+    event: Incident = .Protest
     cause: Hazard = .Thunder
     featured: bool = true
     when_month: u64
@@ -75,6 +77,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    power: Affairs = Affairs {}
     bands: Vec<Band> = []
     change: i64 = 0
     sky: Atmosphere = Atmosphere {}
@@ -114,6 +117,7 @@ pub fn invention(level: i64) -> str {
 pub fn Society.found(places: Vec<Place>) -> Society {
     let c = Society.settle(places)
     c.begin_weather(places)
+    c.begin_power(places)
     move c
 }
 

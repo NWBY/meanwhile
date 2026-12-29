@@ -157,6 +157,9 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     let free = 0u64
     let treaties = 0u64
     let elections = 0u64
+    let conflicts = 0u64
+    let later = 0u64
+    let events = Vec.filled<u64>(64, 0)
     let strikes = Vec.filled<u64>(8, 0)
     let rebuilt = 0u64
     for h in c.news {
@@ -165,8 +168,25 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
         if h.topic == .Annexation { conquests += 1 }
         if h.topic == .Freedom { free += 1 }
         if h.topic == .Treaty { treaties += 1 }
-        if h.topic == .Election { elections += 1 }
+        if h.topic == .Election || (h.topic == .Power && h.event is .Victory | .Ballot) { elections += 1 }
+        if h.topic == .Conflict {
+            conflicts += 1
+            if h.when_month > years * 6 { later += 1 }
+        }
+        if h.topic == .Power { events[incident_index(h.event)] += 1 }
     }
+    let lowest = 100i64
+    let highest = -100i64
+    let allies = 0u64
+    for link in c.power.links {
+        lowest = std.num.min(lowest, link.trust)
+        highest = std.num.max(highest, link.trust)
+        if link.alliance { allies += 1 }
+    }
+    std.sys.Stdio.write_out("Diplomacy  links=${c.power.links.len()}  trust=$lowest..$highest  alliances=$allies  wars=$conflicts  latter_half=$later\n") ?? ()
+    std.sys.Stdio.write_out("Politics  protests=${events[0]}  marches=${events[1]}  strikes=${events[2]}  riots=${events[3]}  civil_wars=${events[6]}  revolts=${events[7]}  coups=${events[8]}  resignations=${events[11]}  deaths=${events[12]}  heirs=${events[13]}  dictators=${events[14]}  scandals=${events[15]}\n") ?? ()
+    std.sys.Stdio.write_out("Security  spying=${events[16]}  pacts_lost=${events[17]}  sanctions=${events[19]}  parades=${events[20]}  drills=${events[21]}  mobilisations=${events[22]}  blockades=${events[23]}  arms=${events[24]}\n") ?? ()
+    std.sys.Stdio.write_out("Business  startups=${events[25]}  expansions=${events[26]}  failures=${events[27]}  nationalised=${events[28]}  lobbying=${events[29]}  price_rises=${events[30]}  new_sectors=${events[31]}  offices=${c.power.sites.len()}\n") ?? ()
     let n = c.sky.events
     std.sys.Stdio.write_out("Events  hurricanes=${n[0]}  thunder=${n[1]}  blizzards=${n[2]}  fires=${n[3]}  eruptions=${n[4]}  quakes=${n[5]}  tsunamis=${n[6]}  impacts=${n[7]}\n") ?? ()
     std.sys.Stdio.write_out("Settlement strikes  hurricanes=${strikes[0]}  thunder=${strikes[1]}  blizzards=${strikes[2]}  fires=${strikes[3]}  eruptions=${strikes[4]}  quakes=${strikes[5]}  tsunamis=${strikes[6]}  impacts=${strikes[7]}  repairs completed=$rebuilt\n") ?? ()

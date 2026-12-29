@@ -1,0 +1,358 @@
+namespace meanwhile
+
+// A compact record of an event contains stable IDs, never a pointer into a
+// mutable cabinet or company. Historic headlines survive a change of owner.
+@derive(Copy, Eq)
+pub enum Incident {
+    Protest, March, Walkout, Riot, Settlement, Emergency, CivilWar, Revolt, Coup,
+    Ballot, Victory, Resign, Death, Heir, Dictator, Scandal, Spy,
+    PactEnds, Alliance, Sanctions, Parade, Exercise, Mobilise, Blockade, Arms,
+    Founded, Expansion, Bankrupt, Takeover, Lobby, PriceRise, Breakthrough
+}
+
+pub fn Society.report(mut c: Society, at: u64, event: Incident, other: u64, amount: i64) {
+    let minor = event is .Ballot | .Settlement | .Parade | .Lobby | .March | .Expansion | .Arms
+    c.news.push(Story { topic: .Power, when_month: c.month, at, event, other, amount, featured: !minor })
+}
+
+@derive(Copy, Eq)
+pub enum Posture { Home, Parade, Exercise, Mobilise, Blockade, Campaign }
+
+@derive(Copy, Eq)
+pub enum Movement { Quiet, Protest, March, Walkout, Riot, CivilWar }
+
+pub struct Office {
+    leader: u64
+    since: u64
+    age: u64
+    election: u64
+    approval: i64 = 62
+    corruption: i64 = 5
+    despot: bool = false
+    votes: u64 = 0
+    // Local centres of civic activity and industrial employment.
+    city: u64
+    port: u64 = SETTLEMENTS
+    rally: u64 = 0
+    mood: Movement = .Quiet
+    demand: u64 = 0
+    months: u64 = 0
+    respite: u64 = 0
+    dissent: i64 = 0
+    relief: u64 = 0
+    budget: i64 = 4
+    readiness: i64 = 46
+    troops: i64 = 0
+    target: u64 = STATES
+    order: Posture = .Home
+    until: u64 = 0
+    battle_end: u64 = 0
+    allies: i64 = 0
+    lobby: i64 = 0
+    markup: i64 = 0
+    yield_change: i64 = 0
+    port_bonus: i64 = 0
+    pressure: i64 = 0
+}
+
+@derive(Copy)
+pub struct Accord {
+    a: u64
+    b: u64
+    trust: i64
+    pact: bool = false
+    alliance: bool = false
+    embargo: u64 = 0
+    freight: i64 = 0
+    shipments: i64 = 0
+}
+
+pub struct Affairs {
+    states: Vec<Office> = []
+    links: Vec<Accord> = []
+    firms: Vec<Firm> = []
+    sites: Vec<Branch> = []
+    since: u64 = 0
+}
+
+// The low seven bits identify a dynasty. A successor can keep a family
+// name without inheriting the predecessor's priorities or temperament.
+pub fn leader_key(id: u64, month: u64, house: u64) -> u64 {
+    (month * STATES + id) * STATES + house
+}
+
+pub fn family(key: u64) -> str {
+    let roots = ["Var", "On", "Vel", "Kor", "Ser", "Mir", "Hal", "Nor", "Cad", "Tal", "Far", "Lor", "Ver", "Sol", "Mar", "Rov"]
+    let ends = ["en", "in", "an", "is", "ell", "as", "ov", "ik"]
+    "${roots[key % 16]}${ends[key / 16 % 8]}"
+}
+
+pub fn person(key: u64) -> str {
+    let first = ["Mira", "Tomas", "Iria", "Soren", "Asha", "Elias", "Lea", "Orin", "Zara", "Niko", "Eva", "Arno",
+        "Amara", "Kian", "Nadia", "Io", "Anya", "Dara", "Nora", "Idris", "Ona", "Joan", "Otto", "Reva",
+        "Kira", "Tala", "Sana", "Kai", "Ana", "Mika", "Wren", "Samir"]
+    "${first[jitter(key.to_i64(), 413).to_u64() % 32]} ${family(key)}"
+}
+
+pub fn Office.agenda(o: Office) -> u64 { jitter(o.leader.to_i64(), 221).to_u64() % 6 }
+pub fn Office.bold(o: Office) -> i64 { jitter(o.leader.to_i64(), 41) / 10 }
+pub fn Office.charm(o: Office) -> i64 { jitter(o.leader.to_i64(), 322) / 10 }
+pub fn Office.years(o: Office, month: u64) -> u64 { o.age + (month - o.since) / 12 }
+
+pub fn Office.title(o: Office, policy: u64) -> str {
+    if o.despot { return "Supreme leader" }
+    ["President", "Chancellor", "Monarch", "Premier", "Marshal"][policy].clone()
+}
+
+pub fn platform_name(id: u64) -> str {
+    ["Farm reform", "Industry", "Diplomacy", "Nationalism", "Military rule", "Science"][id].clone()
+}
+
+pub fn Office.focus(o: Office) -> str {
+    if o.mood == .CivilWar { return "Hold the capital" }
+    if o.order == .Campaign { return "Win the campaign" }
+    if o.relief > 0 { return "Restore food security" }
+    ["Cut food prices", "Expand domestic industry", "Secure trade agreements",
+        "Extend national influence", "Build up the army", "Fund new technologies"][o.agenda()].clone()
+}
+
+pub fn Society.begin_power(mut c: Society, places: Vec<Place>) {
+    c.power = Affairs { since: c.month }
+    for id in 0..STATES {
+        let g = c.nations[id]
+        let key = leader_key(id, c.month, (id * 73 + 31) % STATES)
+        let age = 32 + jitter(key.to_i64(), 181).to_u64() % 41
+        c.power.states.push(Office { leader: key, since: c.month, age, city: id, rally: id,
+            election: c.month + 8 + id * 17 % 41, budget: if g.policy == 4 { 8 } else { 4 },
+            troops: g.population / 180, battle_end: if g.invader < STATES { c.month + 12 } else { 0 } })
+    }
+    for i in 0..places.len() {
+        let p = places[i]
+        let id = p.country
+        if c.towns[i].people == 0 { continue }
+        if i >= STATES && i < CITIES && c.power.states[id].city == id { c.power.states[id].city = i }
+        if p.coastal && c.power.states[id].port == SETTLEMENTS { c.power.states[id].port = i }
+    }
+    for id in 0..STATES {
+        // Trade and diplomacy follow the two nearest capitals. Each pair
+        // settles cargo and adjusts its relationship exactly once.
+        let near = c.nations[id].neighbour
+        let second = id
+        let distance = -2.0f64
+        for k in 0..STATES {
+            if k == id || k == near { continue }
+            let score = places[id].pos.dot(places[k].pos)
+            if score > distance { second = k; distance = score }
+        }
+        for peer in [near, second] {
+            if peer == id { continue }
+            let exists = for link in c.power.links {
+                if link.a == peer && link.b == id { break true }
+            } else { false }
+            if exists { continue }
+            let treaty = (near == peer && c.nations[id].treaty) ||
+                (c.nations[peer].neighbour == id && c.nations[peer].treaty)
+            let trust = if treaty { 42i64 } else { jitter(id.to_i64(), peer.to_i64()) % 55 - 25 }
+            c.power.links.push(Accord { a: id, b: peer, trust, pact: treaty })
+        }
+        let attacker = c.nations[id].invader
+        if attacker < STATES {
+            c.power.states[attacker].order = .Campaign
+            c.power.states[attacker].target = id
+            c.power.states[attacker].until = c.month + 12
+        }
+    }
+    open_industry(mut c, places)
+}
+
+pub fn Society.independent(c: Society, id: u64) -> bool { c.nations[id].ruler == id }
+
+pub fn Society.free_army(c: Society, id: u64) -> bool {
+    let o = c.power.states[id]
+    c.independent(id) && c.nations[id].invader == STATES && c.nations[id].truce <= c.month &&
+        o.order != .Campaign && o.mood != .CivilWar
+}
+
+pub fn Society.new_leader(mut c: Society, id: u64, reason: Incident) {
+    let old = c.power.states[id].clone()
+    let family_id = if reason == .Heir { old.leader % STATES } else {
+        (old.leader % STATES + 1 + jitter(id.to_i64(), c.month.to_i64()).to_u64() % 127) % STATES
+    }
+    let key = leader_key(id, c.month, family_id)
+    let age = (if reason == .Heir { 19u64 } else { 32u64 }) + jitter(key.to_i64(), 181).to_u64() % 24
+    let prior = old.leader
+    let o = Office { leader: key, since: c.month, age, votes: 0, approval: 56, corruption: old.corruption / 3,
+        despot: reason == .Coup, election: c.month + 48, ..old }
+    if reason != .Heir {
+        c.nations[id].policy = if reason == .Coup { 4 } else if reason == .Revolt { 0 }
+            else if o.agenda() == 1 || o.agenda() == 2 { 1 } else if o.agenda() == 5 { 3 }
+            else if o.agenda() == 4 { 4 } else { 0 }
+    }
+    if reason is .Victory | .Resign && o.mood != .CivilWar && o.mood != .Quiet {
+        o.mood = .Quiet
+        o.respite = 18
+        o.dissent = 0
+        o.relief = 6
+        c.nations[id].unrest /= 2
+    }
+    c.power.states[id] = move o
+    c.report(id, reason, key, prior.to_i64())
+}
+
+pub fn demand_name(issue: u64) -> str {
+    ["Food prices", "Job losses", "Housing costs", "Corruption", "War fatigue", "Inequality", "Independence"][issue].clone()
+}
+
+// Update after the census. Conditions are read from the same towns shown
+// in Economy. The strongest grievance determines the movement's demand.
+priv fn grievances(c: Society, id: u64) -> (u64, i64) {
+    let g = c.nations[id]
+    let o = c.power.states[id]
+    let t = c.towns[o.city]
+    let n = std.num.max(1, t.people)
+    let food = std.num.max(100 - g.ration, (t.price - 110) / 2)
+    let war = if g.invader < STATES || o.order == .Campaign { 22i64 + o.budget } else { 0i64 }
+    let occupation = if g.ruler != id { 36i64 } else { 0i64 }
+    let issues = [food, 100 - (t.jobs + t.payroll) * 100 / n, 100 - t.housing * 100 / n,
+        o.corruption / 2, war, o.lobby / 3 + o.markup / 2, occupation]
+    let issue = 0u64
+    for i in 1..7u64 { if issues[i] > issues[issue] { issue = i } }
+    (issue, issues[issue])
+}
+
+priv fn civic_month(mut c: Society, id: u64) {
+    let g = c.nations[id].clone()
+    let (issue, pressure) = grievances(c, id)
+    let o = c.power.states[id].clone()
+    let charm = o.charm()
+    let bold = o.bold()
+    let strain = g.unrest + pressure + o.budget / 2
+    let target = std.num.clamp(72 + charm / 6 - strain * 2 / 3 - o.corruption / 3, 2, 98)
+    o.approval = (o.approval * 4 + target + 2) / 5
+    o.dissent = std.num.clamp(o.dissent + (if strain > 43 { 4 + strain / 20 } else { -5i64 }), 0, 100)
+    if o.relief > 0 { o.relief -= 1 }
+    if o.respite > 0 { o.respite -= 1 }
+    if o.mood == .Quiet {
+        if o.respite == 0 && (o.dissent >= 28 || strain >= 95) && g.population > 0 {
+            o.mood = .Protest
+            o.months = 0
+            o.demand = issue
+            o.rally = if c.towns[o.city].people > 0 { o.city } else { id }
+            c.report(o.rally, .Protest, issue, strain)
+        }
+    } else {
+        o.months += 1
+        if (strain < 36 && o.months >= 2) || o.months >= 21 {
+            o.mood = .Quiet
+            o.respite = 15
+            o.dissent = 0
+            c.report(id, .Settlement, o.demand, 0)
+        } else if o.mood == .Protest && o.months == 2 {
+            if (o.agenda() == 0 || o.agenda() == 2 || bold < 35) && o.demand != 6 {
+                o.relief = 12
+                o.corruption /= 2
+                o.budget = std.num.max(2, o.budget - 2)
+                c.nations[id].unrest = std.num.max(0, g.unrest - 22)
+                o.mood = .Quiet
+                o.respite = 15
+                o.dissent = 0
+                c.report(id, .Settlement, o.demand, 1)
+            } else {
+                o.mood = .March
+                c.report(id, .March, o.rally, o.demand.to_i64())
+            }
+        } else if o.mood == .March && o.months >= 4 {
+            o.mood = if strain >= 92 && bold >= 55 { .Riot } else { .Walkout }
+            c.report(id, if o.mood == .Riot { .Riot } else { .Walkout }, o.demand, o.approval)
+            if o.mood == .Riot { c.towns[id].savings = std.num.max(0, c.towns[id].savings - 80) }
+        } else if o.mood is .Walkout | .Riot && o.months == 6 {
+            if bold > 58 && o.readiness > 38 {
+                c.report(id, .Emergency, o.leader, o.readiness)
+                o.readiness -= 14
+                o.approval = std.num.max(0, o.approval - 12)
+                o.mood = .Riot
+            } else { o.election = c.month + 1 }
+        } else if o.months >= 8 && o.mood != .CivilWar && ((strain >= 98 && o.approval < 25) || o.demand == 6) {
+            o.mood = .CivilWar
+            c.report(id, .CivilWar, o.demand, o.readiness)
+        }
+    }
+    let rebellion = o.mood == .CivilWar && o.months >= 12
+    let coup = o.readiness > 26 && bold > 42
+    c.power.states[id] = move o
+    if rebellion {
+        if g.ruler != id {
+            c.restore(id)
+        } else if coup { c.new_leader(id, .Coup) }
+        else { c.new_leader(id, .Revolt) }
+        c.nations[id].unrest /= 2
+        c.power.states[id].mood = .Quiet
+        c.power.states[id].respite = 36
+        c.power.states[id].dissent = 0
+    }
+}
+
+priv fn succession(mut c: Society, id: u64) {
+    let o = c.power.states[id].clone()
+    if o.since == c.month || !c.independent(id) { return }
+    let monarch = c.nations[id].policy == 2
+    let age = o.years(c.month)
+    if age >= 92 || (age > 61 && jitter(o.leader.to_i64(), c.month.to_i64()) < (age.to_i64() - 61) / 4) {
+        c.report(id, .Death, o.leader, age.to_i64())
+        c.new_leader(id, if monarch { .Heir } else { .Victory })
+    } else if !monarch && !o.despot && o.mood != .CivilWar {
+        if o.approval < 21 && o.bold() < 40 && o.since + 8 < c.month {
+            c.new_leader(id, .Resign)
+        } else if c.month >= o.election {
+            let vote = o.approval + jitter(o.leader.to_i64(), c.month.to_i64()) % 39 - 18 - o.votes.to_i64() * 6
+            if vote < 50 {
+                if o.agenda() == 4 && o.bold() > 65 && o.readiness >= 55 {
+                    c.power.states[id].despot = true
+                    c.power.states[id].corruption += 12
+                    c.report(id, .Dictator, o.leader, o.approval)
+                } else { c.new_leader(id, .Victory) }
+            } else {
+                c.power.states[id].election = c.month + 48
+                c.power.states[id].votes += 1
+                c.report(id, .Ballot, o.leader, o.approval)
+            }
+        }
+    }
+}
+
+pub fn incident_index(kind: Incident) -> u64 {
+    match kind {
+        .Protest => 0
+        .March => 1
+        .Walkout => 2
+        .Riot => 3
+        .Settlement => 4
+        .Emergency => 5
+        .CivilWar => 6
+        .Revolt => 7
+        .Coup => 8
+        .Ballot => 9
+        .Victory => 10
+        .Resign => 11
+        .Death => 12
+        .Heir => 13
+        .Dictator => 14
+        .Scandal => 15
+        .Spy => 16
+        .PactEnds => 17
+        .Alliance => 18
+        .Sanctions => 19
+        .Parade => 20
+        .Exercise => 21
+        .Mobilise => 22
+        .Blockade => 23
+        .Arms => 24
+        .Founded => 25
+        .Expansion => 26
+        .Bankrupt => 27
+        .Takeover => 28
+        .Lobby => 29
+        .PriceRise => 30
+        .Breakthrough => 31
+    }
+}

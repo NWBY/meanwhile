@@ -5,12 +5,21 @@ namespace meanwhile
 priv fn council(mut c: Society) {
     if c.month % 12 != 0 { return }
     for id in 0..STATES {
-        let g = c.nations[id]
+        let g = c.nations[id].clone()
         let j = g.neighbour
         let tension = g.unrest
         let authority = g.ruler
         let innovations = 4 + std.num.min(6, g.roads / 60) + (if g.policy == 3 { 4i64 } else { 0 })
-        let research = g.science + innovations
+        if !c.power.states.is_empty() {
+            let office = c.power.states[id]
+            if office.agenda() == 5 { innovations += 6 }
+            if office.lobby >= 48 {
+                // Business pressure redirects the annual industrial subsidy.
+                if g.policy != 2 && !office.despot { c.nations[id].policy = 1 }
+                innovations += 2
+            }
+        }
+        let research = c.nations[id].science + innovations
         let tier = g.tech
         let required = 95 + tier * 26
         let ally = g.trust
@@ -23,6 +32,9 @@ priv fn council(mut c: Society) {
             c.discoveries += 1
             c.record(.Invention, id, id, tier + 1)
         }
+        // Older editions keep the original council decisions. In a current
+        // edition the cabinet and bilateral accords below govern this state.
+        if !c.power.states.is_empty() { continue }
         if authority != id {
             if truce <= c.month && tension < 10 {
                 c.nations[id].ruler = id

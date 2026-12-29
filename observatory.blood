@@ -197,7 +197,7 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
     let hover = v.style(hover_surface())
     v.col("dispatch", ui.Box { gap: 8.0, style: hover }) { mut v =>
         v.row("section", ui.Box { align: .Center }) { mut v =>
-            v.text("kind", story_tag(story.topic), kicker)
+            v.text("kind", section(story), kicker)
             v.space()
             v.text("go", "↗", go)
         }
