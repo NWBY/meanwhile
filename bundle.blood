@@ -57,13 +57,20 @@ priv fn icon() -> Vec<u8> fails { image.Error } {
 
 pub fn main() fails { std.sys.IoError, image.Error } {
     provide { std.sys.Host } {
-        let app = "build/Meanwhile.app"
+        let origins = (std.sys.Env.var_non_empty("MEANWHILE_VARIANT") ?? "") == "origins"
+        let app = if origins { "build/Meanwhile Origins.app" } else { "build/Meanwhile.app" }
         let root = "$app/Contents"
-        let exe = "build/meanwhile"
+        let name = if origins { "meanwhile-origins" } else { "meanwhile" }
+        let exe = "build/$name"
+        let plist = if origins {
+            let named = std.text.replace(INFO, ">Meanwhile<", ">Meanwhile Origins<")
+            let binary = std.text.replace(named, ">meanwhile<", ">meanwhile-origins<")
+            std.text.replace(binary, "com.bodgelabs.meanwhile", "com.bodgelabs.meanwhile.origins")
+        } else { INFO.clone() }
         std.sys.Fs.make_dir_all("$root/MacOS")?
         std.sys.Fs.make_dir_all("$root/Resources")?
-        let _ = std.sys.Fs.copy_file(exe, "$root/MacOS/meanwhile")?
-        std.sys.write_text("$root/Info.plist", INFO)?
+        let _ = std.sys.Fs.copy_file(exe, "$root/MacOS/$name")?
+        std.sys.write_text("$root/Info.plist", plist)?
         std.sys.Fs.write("$root/Resources/Orra.icns", icon()?)?
         std.sys.Stdio.write_out("Built $app\n")?
     }

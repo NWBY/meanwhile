@@ -68,6 +68,12 @@ pub fn harbour_home() -> str needs { std.sys.Env } {
     if std.sys.Env.var_non_empty("MEANWHILE_HOME") is .Some(dir) { return dir }
     let home = std.sys.Env.var_non_empty("HOME") ?? ""
     if home.is_empty() { return "" }
+    if std.sys.Env.arg0_bytes() is .Some(bin) {
+        let path = bin.to_str() ?? ""
+        if path == "meanwhile-origins" || path.ends_with("/meanwhile-origins") {
+            return std.path.join(home, ".meanwhile-origins")
+        }
+    }
     std.path.join(home, ".meanwhile")
 }
 
