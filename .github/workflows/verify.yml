@@ -50,6 +50,7 @@ jobs:
           "$app" --study-checkpoints | tee build/archive.txt
           "$app" --study-ages | tee build/ages.txt
           "$app" --study-worlds 0 2 | diff - <(sed -n '2,3p' docs/origins-seeds.csv)
+          "$app" --study-worlds 13 1 | diff - <(sed -n '15p' docs/origins-seeds.csv)
           "$app" --study-projects | tee build/projects.txt
           "$app" --simulate 100 | tee build/century.txt
           "$app" --preview-press build/press.png
@@ -57,6 +58,9 @@ jobs:
           "$app" --preview-origins build/origins.png
           "$app" --preview-mixed-small build/mixed-small.png
           "$app" --preview-research build/research.png
+          "$app" --preview-rare build/rare.png
+          "$app" --preview-minerals-small build/minerals-small.png
+          "$app" --preview-ideas-small build/ideas-small.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
