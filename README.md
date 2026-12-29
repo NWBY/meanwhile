@@ -1,12 +1,12 @@
 # Meanwhile
 
-A fictional planet to watch on your second monitor while Claude Code and Codex work. **Orra** starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements.
+A fictional planet to watch on your second monitor while Claude Code and Codex work. **Orra** starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements. Each of [your projects](#follow-your-projects) can put down roots there and keep working between agent runs.
 
 ![World view with Orra, a census by latitude and the lead story about Hurricane Alba.](docs/planet.png)
 
 ## Try the Observatory interface
 
-This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v4 journal. The planet takes a few seconds to generate at launch.
+This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v5 journal. The planet takes a few seconds to generate at launch.
 
 **World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
 
@@ -75,14 +75,14 @@ A fresh world with no agent interventions produced this history. The same run ca
 
 ![Serik Solar offline in April 2063. Coral squares mark major shortages among the company's customers.](docs/outage.png)
 
-The preview finds the first attack on a grid provider that interrupts demand equivalent to more than half the population. It runs the ordinary simulation from 1842 in memory. No incident, firm or outcome is inserted. The starting geography and events are deterministic. Agent-funded research or importing a different history can change the result.
+The preview finds the first attack on a grid provider that interrupts demand equivalent to more than half the population. It runs the ordinary simulation from 1842 in memory. No incident, firm or outcome is inserted. The starting geography and events are deterministic. Agent missions or importing a different history can change the result.
 
 ## Watch civilisation evolve
 
 - The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×** and **20×**. Speed returns to 1× on launch. **Pause** also stops offline progress.
 - Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
 - **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
-- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Survey events still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
+- Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
 
 ![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
 
@@ -112,11 +112,47 @@ A strike, damaged headquarters, war, operational failure or simulated cyberattac
 
 ### Saves and offline time
 
-The app writes a versioned journal to `~/.meanwhile/orra-v4.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather, Power and the current company model begin and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+The app writes a versioned journal to `~/.meanwhile/orra-v5.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather, Power and the current company model begin and earlier research contributions. For each mission it records the month, a numeric project ID and a ticket for the turn. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
 
-When no v4 file exists, the app tries `orra-v3.json`, `orra-v2.json` and `orra-v1.json` in that order. It leaves the old files intact. Earlier months replay under their original rules. An existing v3 employer keeps its founding date, industry, sites and cash. The new contract and financial records start at the upgrade boundary. Progress in an older build after this point stays separate.
+When no v5 file exists, the app tries `orra-v4.json`, `orra-v3.json`, `orra-v2.json` and `orra-v1.json` in that order. It leaves the old files intact. Earlier months replay under their original rules. Previous research grants keep their original effects. Those saves lack project IDs, so a project's history starts with its first new mission. An existing v3 employer keeps its founding date, industry, sites and cash. For v3 and older worlds, the new contract and financial records start at the upgrade boundary. Progress in an older build after this point stays separate.
 
 While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
+
+## Follow your projects
+
+Connect Claude Code or Codex, then ask it to do something that uses a tool. The first tool result of a turn gives your project one mission. Click the project in the footer or choose **Projects** to see its headquarters and activity. Use **All** to find older projects. The arrows beside the title switch projects, and the arrows beside **Activity** turn the pages of the log.
+
+![High Peak, a relief agency based in Camisbrook, with four reconstruction missions and an investment in a startup.](docs/projects.png)
+
+Each project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
+
+In this example, High Peak restored housing for 3,304 people in Weniholm in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Mint marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+
+### What a turn can change
+
+The simulation chooses a mission from the date, local technology, project history and conditions on Orra. Your prompt and code play no part in the choice.
+
+| Earliest year | New opportunities as local technology advances |
+| --- | --- |
+| 1842 | Expeditions and mining ventures |
+| 1848 | Rail construction |
+| 1900 | Factory expansion, research grants and peace talks |
+| 1970 | Startup funding, satellite launches and medical research |
+| 2080 | Fusion trials, orbital construction and deep-space probes |
+
+Crises can take priority in any era. **Disaster relief** accelerates repairs in damaged settlements. **Food relief** adds a quarter of a month's grain to a hungry district. **Grid repairs** strengthen reserves and can help a struggling supplier recover sooner. Reports preserve the measured change at the time. You can follow those missions in the Chronicle and revisit the project at an earlier date.
+
+### Find the same project again
+
+Claude Code and Codex share a project when they run in the same Git checkout and use the same Orra. The hook resolves the working directory and looks up the nearest `.git` marker. Outside Git it uses the directory itself. If the provider omits a usable directory, the identity lasts for that conversation.
+
+From any directory, run the executable with `--project` to see its fictional name and number. This lookup leaves the world untouched.
+
+```sh
+~/code/bodgelabs/meanwhile/build/observatory --project
+```
+
+Moving a checkout or using a separate worktree normally creates another identity. To share one identity across directories, set the same `MEANWHILE_PROJECT` value in the environment of each agent and the lookup command **before the first mission**. For instance, run `export MEANWHILE_PROJECT=atlas` in each of the relevant terminals before starting the agents. This selects the same project within one world. It cannot merge old histories or synchronise separate saves.
 
 ## Watch agents from orbit
 
@@ -130,7 +166,7 @@ Click **Demo voyage** or press **D** in World view. Two research vessels light u
 
 ![Greyhaven at sunset. Petrel surveys the reef while Kestrel signals a permission request.](docs/greyhaven.png)
 
-The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and research journal. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/observatory --demo`.
+The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and project histories. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/observatory --demo`.
 
 ## Connect your agents
 
@@ -139,7 +175,7 @@ Keep the app in its intended location before connecting. Hooks refer to the abso
 1. Open **Connections** and select **Claude Code** or **Codex**.
 2. Review the settings file and command, then click **Connect**. This adds user-level hooks across your local projects.
 3. For Codex, review and trust the commands in its Hooks settings or the CLI's `/hooks` menu. Existing policy still applies.
-4. Send a normal prompt in a new local session. Select **Close** to watch the ship. Approve any requests in your coding tool.
+4. Start a new local session and ask the agent to use a tool. Select **Close**, then **Projects** to see its first mission. Approve any requests in your coding tool.
 5. Before moving or removing the app, open the same panel and choose **Disconnect**.
 
 You can use the standalone executable instead. Use the same executable to connect and disconnect. The CLI commands write settings immediately.
@@ -157,24 +193,24 @@ build/observatory disconnect codex
 
 The installer merges [Claude Code hooks](https://code.claude.com/docs/en/hooks) into `~/.claude/settings.json` and [Codex hooks](https://learn.chatgpt.com/docs/hooks) into `~/.codex/hooks.json`. It honours `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in its own environment. For a custom profile launch from the same shell as your agent. Changes can reformat JSON. The installer refuses invalid JSON, symlinked settings files and conflicting Meanwhile commands. A moved or manually edited command may need manual removal.
 
-### How to read the harbour
+### How to read live activity
 
 | Signal | Result |
 | --- | --- |
-| `UserPromptSubmit` | The conversation's vessel sets sail. |
-| `PostToolUse` | The first tool result in a turn funds research at the partner settlement and charts one reef area, up to three. |
-| `PermissionRequest` | An amber diamond marks a recent request. The host may have already resolved it. |
-| `Stop` | The ship heads home. A returned ship makes no claim about test results. |
-| `Interrupt` or Claude's `StopFailure` | The ship is recalled. |
-| Three minutes of silence during a voyage | The status shows when the last event arrived. |
+| `UserPromptSubmit` | A live slot opens for the conversation. |
+| `PostToolUse` | The first accepted result in the turn funds one mission. More tools in the same turn give no extra missions. |
+| `PermissionRequest` | Amber marks a recent request. The host may have already resolved it. |
+| `Stop` | The turn has finished. This says nothing about test results. |
+| `Interrupt` or Claude's `StopFailure` | The conversation shows an interruption or error. Completed contributions remain in the world. |
+| Three minutes of silence | The status shows when the last event arrived. |
 
-Six conversations fit in the harbour. When it's full, a new conversation can take the oldest inactive berth. Ships are session-local. The reef survey and scientific contributions survive a restart. Each accepted survey contributes 25 points towards the partner country's next technology and boosts the local building fund. The first survey establishes a field station.
+Six conversations fit in the footer. When it fills up, a new conversation can take the oldest inactive slot. Projects remain in the directory after their conversations leave. The first three qualifying turns also chart Greyhaven's reef.
 
 ### Local data and limits
 
-- The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. It extracts the provider, event kind and locally hashed session and turn identifiers. It never opens transcripts or saves the input. It replies with an empty JSON object.
+- The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. Only the provider, event kind and numeric identifiers for the project, session and turn reach the app. These IDs use local, deterministic hashes. They are pseudonyms and someone who guesses a directory can compute its ID. The hook checks for Git markers without opening project files or transcripts. It discards the input. It replies with an empty JSON object.
 - The window listens on a local Unix socket at `~/.meanwhile/fleet.sock`. This directory also holds a lock, the world journal and the reef survey count. Use the same absolute `MEANWHILE_HOME` for the window and hook processes to isolate another instance. No account or network service is required.
-- Delivery is best effort. Events sent while the window is closed are discarded. Background hooks can arrive late. Missing turn IDs limit how well the fleet can distinguish duplicate and overlapping voyages.
+- Delivery is best effort. Events sent while the window is closed are discarded. Background hooks can arrive late. A saved ticket prevents a retry with the same provider, session and turn IDs from duplicating a mission after restart. If the provider omits the turn ID, detection relies on the live conversation and can miss repeats across restarts.
 - Development checks cover synthetic payloads, native window controls, real Unix sockets and disposable settings files. Live client compatibility still needs testing. The first build targets local interactive sessions on Apple Silicon.
 
 ## Build from source
@@ -219,6 +255,8 @@ build/observatory --preview-power-small build/power-small.png
 build/observatory --preview-leaders build/leaders.png
 build/observatory --preview-companies build/companies.png
 build/observatory --preview-outage build/outage.png
+build/observatory --preview-projects build/projects.png
+build/observatory --preview-projects-small build/projects-small.png
 build/observatory --preview-weather build/weather.png
 build/observatory --preview-hurricanes build/hurricanes.png
 build/observatory --preview-fronts build/fronts.png
@@ -229,14 +267,15 @@ The postcard contains the harbour alone. The previews use Blood's native offscre
 
 ## Performance and simulation checks
 
-Run these against a release build. Neither command opens the user's world.
+Run these against a release build. These commands use fresh worlds.
 
 ```sh
 build/observatory --simulate 100
 build/observatory --benchmark
+build/observatory --study-projects
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -258,7 +297,9 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
 | `weather_panel.blood`, `weather_study.blood` | Tracking controls, forecasts and comparison images |
 | `benchmark.blood` | Performance and century checks |
-| `fleet.blood` | Ship identity, voyage transitions and survey progress |
+| `fleet.blood`, `identity.blood` | Conversation state, project names, turn tickets and reef progress |
+| `missions.blood`, `mission_study.blood` | Mission selection, effects, annual spending and replay checks |
+| `projects.blood` | Project directory, activity reports and map |
 | `hooks.blood`, `settings.blood` | Local event transport and reversible configuration |
 | `paint.blood`, `coast.blood`, `harbour.blood` | Procedural scenery, light, water and ship animation |
 | `desktop.blood`, `main.blood` | Window, controls, demo, persistence and CLI |
