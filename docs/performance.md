@@ -1,6 +1,6 @@
 # Performance checks
 
-Measured on an Apple M2 running macOS 26.6.2, using the locally signed release build with Blood 0.0.26. These are single-run measurements on a shared machine. They help track regressions. Actual frame delivery depends on display settings and machine load.
+Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally signed release build. These are single runs on a shared machine. Offscreen timing includes image upload, layout and presentation. Physical display refresh, input latency, intentional frame pacing and window resizing are outside the measurement.
 
 ## Reproduce the run
 
@@ -11,61 +11,88 @@ app="build/Meanwhile Observatory.app/Contents/MacOS/meanwhile"
 "$app" --benchmark
 ```
 
-The CLI simulation starts from the original geography without any player or agent inputs. The world generator runs before the simulation timer starts. The century run checks the population equation every month, then reconciles each country's census and global trade totals every decade.
+The commands start a new Orra without agent inputs. The benchmark uses a temporary journal and a 1,180 × 830 native offscreen window. The globe occupies 808 × 640 pixels. The full-window Hide UI mode can cost more.
 
-## Following a hurricane
+## Frame times with a century of history
 
-On a fresh Orra, the benchmark follows Hurricane Alba for its first month with the forecast track, Weather panel and planetary lighting visible. It repeats that month at maximum zoom with the eye's path centred. Each pass discards ten warm-up frames and times the following 120 offscreen frames with the month already loaded.
+The simulation, journal, cloud textures and Power rankings run on the worker. The window polls for completed editions and continues drawing while the worker runs. The benchmark first reconstructs 1,200 months, then alternates ten frames without commands and ten requesting a month plus an atomic save on **every frame**. Normally a month takes 20 seconds at 1×. Jobs can spill into the following frames. Each mode discards 20 warm-up frames and measures 120 frames per condition.
 
-| View | Median | p95 | Maximum |
-| --- | ---: | ---: | ---: |
-| Forecast tracker | 4.89 ms | 5.12 ms | 5.28 ms |
-| Hurricane at 18× | 12.20 ms | 12.82 ms | 13.61 ms |
-
-The previous Observatory build measured 4.86 ms at the median and 5.13 ms at p95 in the tracker on the same machine. The first close-up test with the new clouds took 23.29 ms at the median. The renderer now shares a cloud sample across a 2 × 2 block when the source is magnified and away from the limb. Rain, snow, lightning and the forecast still draw at full resolution. The cloud size and storm mix also affect these results.
-
-## Stress test with a century of history
-
-The worker handles the weather, economy, journal and replay. Once a month it prepares a new snapshot with the weather texture, the population in 60 latitude bands and the new Chronicle entries. The window polls for a result without waiting. Seeking to another date replaces the entire archive.
-
-The benchmark advances the worker by 1,200 months, then alternates ten frames without commands and ten frames requesting a simulated month plus an atomic save on every frame. It discards 20 warm-up frames per camera mode and measures 120 frames per condition. Jobs can spill into the following frames. The benchmark writes to a temporary directory. During regular playback at 1×, one month passes every 20 seconds.
-
-| Native 1,180 × 830 offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
+| Offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| World rotating | 9.38 ms | 10.29 ms | 10.45 ms | 10.82 ms | 11.30 ms |
-| Atlas panning at 4.2× | 8.38 ms | 8.69 ms | 8.81 ms | 9.37 ms | 15.06 ms |
-| Stationary atlas at 4.2× | 2.59 ms | 2.68 ms | 6.58 ms | 5.43 ms | 8.32 ms |
+| World rotating | 14.42 ms | 14.98 ms | 20.74 ms | 19.68 ms | 23.00 ms |
+| Atlas panning at 4.2× | 11.75 ms | 11.82 ms | 17.69 ms | 18.90 ms | 24.84 ms |
+| Stationary atlas at 4.2× | 4.18 ms | 4.60 ms | 15.48 ms | 15.65 ms | 17.23 ms |
+| Power · Nations | 5.22 ms | 6.44 ms | 14.19 ms | 14.78 ms | 17.98 ms |
+| Power · Leaders | 5.59 ms | 6.52 ms | 14.60 ms | 15.12 ms | 18.76 ms |
+| Power · Companies | 4.68 ms | 4.90 ms | 14.79 ms | 14.76 ms | 17.62 ms |
 
-In a separate run before the weather changes, the same three medians under stress were 13.64 ms, 12.07 ms and 2.98 ms. The scene and worker can fall into different phases between runs, particularly during the stationary test. The map occupies 808 × 640 pixels in this window. The full-window **Hide UI** mode draws a larger globe and is outside these timings.
+Each Power pass focuses on the top-ranked subject at the start of the pass. The camera stays still while the world, subject data and overlays animate. The three Power views stayed within 16.67 ms at p95 under stress. Some individual frames and the rotating and panning p95 exceeded that budget. A stationary camera spreads background updates over ten frames. Changing the camera requires a full repaint.
+
+The original weather build's rotating median under stress varied from 10.19 ms at the start of development to 14.31 ms on a control run shortly before signing the new build. The latter run measured 19.22 ms at p95. Scene changes and background load make small differences between builds hard to attribute. The new and original simulations also reach different states by the time the stress test starts.
+
+## Worker and adoption
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Worker simulation step | 390 | 840 µs | 882 µs | 901 µs | 1,554 µs |
-| Atomic journal write | 390 | 258 µs | 327 µs | 368 µs | 574 µs |
-| Worker snapshot, latitude chart and weather texture | 390 | 886 µs | 5,220 µs | 5,511 µs | 5,760 µs |
-| Window snapshot adoption | 387 | 8 µs | 23 µs | 25 µs | 29 µs |
+| Worker simulation step | 780 | 1,129 µs | 1,515 µs | 1,881 µs | 3,447 µs |
+| Atomic journal write | 780 | 295 µs | 467 µs | 577 µs | 7,475 µs |
+| Worker snapshot, rankings, census and weather | 780 | 1,097 µs | 5,762 µs | 6,571 µs | 9,670 µs |
+| Window snapshot adoption | 779 | 12 µs | 25 µs | 31 µs | 56 µs |
 
-The worker keeps a reusable field of turbulence and caches textures for active systems. Creating a hurricane involves more work than advancing one already in motion. Snapshot preparation previously took 1,398 µs at the median and 1,521 µs at p95. The new method reduces the median and raises the p95. Replay skips texture creation for intermediate months.
+The final report arrived after the last timed frame. Window adoption includes the snapshot swap, Chronicle append and lead-story selection. Opening a long Chronicle or seeking to a different date incurs additional work. An open Chronicle filters new stories incrementally on normal advances. Replay skips the intermediate cloud textures and rankings.
 
-Window adoption includes the snapshot swap, Chronicle append and lead-story selection after the channel delivers a result. Three remaining reports were collected after the timed frames. Frame times also include image upload and offscreen presentation. The benchmark excludes intentional waits between frames, display refresh, resizing, changes of camera tilt and OS input latency. An open Chronicle can also incur time filtering its list.
+World generation took 2.57 seconds. The worker caught up on 100 years in 1.20 seconds. Before Power, the control run's median simulation step was 993 µs and a century of catch-up took 1.05 seconds. Computing the harvest policy for each settlement individually initially cost 1.53 ms per simulated month in a headless run. Applying it once per country brought the median close to one millisecond with firms enabled.
 
-Rendering dominates the frame time. At high magnification, the renderer can interpolate alternate horizontal pixels when a source texel covers at least two pixels everywhere in the view. Markers and labels still draw at native resolution. In an earlier run before that optimisation the moving atlas took 30.59 ms at the median under stress. The improvement varies with zoom and latitude. A stationary view spreads lighting and cloud refreshes over ten frames. Camera changes repaint the full view.
+## Following a hurricane
 
-## What happened over a century?
+The benchmark follows Hurricane Alba with the forecast track, Weather panel and lighting visible. It repeats the first month at 18× zoom, centring the eye's path. Each pass discards ten warm-up frames and times 120 frames with the month loaded.
 
-World generation took 2.28 seconds. The worker caught up on 100 years in 0.89 seconds. The headless century took 0.89 seconds including census checks. Comparing the two century reports before and after the weather changes gave identical results after excluding timings. In January 1942 Orra had 3,239,007,586 residents, 4,320 cities and 312 abandoned sites. The Chronicle held 137,146 entries, including 29,101 completed reconstruction efforts.
+| View | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| Forecast tracker | 6.72 ms | 16.21 ms | 18.61 ms |
+| Hurricane at 18× | 14.67 ms | 23.25 ms | 27.92 ms |
 
-| Events formed | 100 years | 1,000 years |
+## Long-run checks
+
+The CLI verifies the population equation every month. At least once per decade it reconciles country populations, cities, trade, employee counts, branches and town payrolls. It also checks that each bilateral relationship is unique, trust is bounded and every defence pact has an active trade agreement.
+
+| Headless run | Total | Month median | p95 | p99 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 years | 1.309 s | 1,087 µs | 1,250 µs | 1,288 µs | 1,744 µs |
+| 1,000 years | 14.053 s | 1,148 µs | 1,265 µs | 1,569 µs | 17,300 µs |
+
+Both runs begin in January 1842 and exclude world generation from the timer. In January 1942 the world had 3,793,182,762 residents and 124 sovereign countries. The millennium produced 1,001,008 Chronicle entries and 4,880,253,722 residents. Longer seeks reconstruct earlier events from the journal while the window displays the last completed edition.
+
+| Events | 100 years | 1,000 years |
 | --- | ---: | ---: |
+| International wars | 90 | 855 |
+| Wars in the second half of the run | 50 | 393 |
+| Annexations | 65 | 602 |
+| Restorations of independence | 61 | 600 |
+| New trade pacts | 299 | 2,507 |
+| Pacts ended by falling trust | 247 | 2,379 |
+| Elections | 2,448 | 24,145 |
+| Protests | 1,443 | 8,322 |
+| General strikes | 325 | 1,816 |
+| Civil wars | 92 | 776 |
+| Revolutions | 35 | 233 |
+| Coups | 12 | 243 |
+| Naval drills | 323 | 3,130 |
+| Blockades | 225 | 2,408 |
+| Companies founded, including initial firms | 608 | 1,179 |
+| Bankruptcies | 354 | 923 |
+| Nationalisations | 128 | 349 |
+| Overseas openings | 6,272 | 57,949 |
+| Overseas closures after losses | 5,138 | 55,822 |
 | Hurricanes | 201 | 2,001 |
 | Thunderstorms | 1,200 | 12,000 |
 | Blizzards | 477 | 4,783 |
 | Wildfires | 311 | 3,009 |
 | Eruptions | 36 | 381 |
 | Earthquakes | 121 | 1,268 |
-| Tsunamis | 17 | 238 |
+| Tsunamis | 17 | 235 |
 | Asteroid impacts | 0 | 1 |
 
-The 1,000-year column comes from the original weather build. The Observatory century reproduced its population, weather events, story count and completed repairs. These counts include active systems at both endpoints, including the opening hurricane. A single event can strike many places. The one asteroid impact in the millennium damaged 142 settlements.
+These are event counts for a single deterministic world. A demonstration can become a strike or a civil war. The categories overlap. Across 160 bilateral links, trust ranged from −100 to 100 at both endpoints. In the earlier model, rising trust permanently protected 126 of 128 countries by year 100. The new rules allow former allies to go to war, and tests cover a betrayal at maximum trust.
 
-For reference, the millennium run on the original weather build took 13.67 seconds. A month took 1.11 ms at the median, 1.62 ms at p99 and 26.13 ms at worst. These are simulation steps in a separate headless run. Loading an old world and seeking through history take longer as the archive grows because the worker reconstructs the requested month from the original journal. The window can keep showing the last completed state during replay.
+The first company model opened 2,068 overseas branches in a millennium and ran out of suitable sites. After adding withdrawals for sustained local losses, firms opened 28,588 overseas branches in years 501–1,000.

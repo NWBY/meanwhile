@@ -6,7 +6,7 @@ A fictional planet to watch on your second monitor while Claude Code and Codex w
 
 ## Try the Observatory interface
 
-This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds share the same local world and agent socket. The planet takes a few seconds to generate at launch.
+This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v3 journal. The planet takes a few seconds to generate at launch.
 
 **World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
 
@@ -44,6 +44,19 @@ The atmosphere updates once per simulated month on a 128 × 64 grid. The rendere
 
 [See Koresport ten months after landfall.](docs/recovery.png)
 
+## Follow power across Orra
+
+Choose **Power** and pick a country on the globe, or follow a row in the rankings. Switch subjects to see the same country from different angles. The arrows page through the full lists.
+
+![The Nations view shows the separatist uprising in Irenne and trust in its neighbours.](docs/power.png)
+
+- **Nations** ranks flashpoints first. Look for red convoys during invasions and blockades, amber formations during drills and parades, and crowds at protests. Mint lines show the selected country's trade agreements. Click a neighbour to see the other side of a dispute. Click the neighbour heading to page through additional relationships.
+- **[Leaders](docs/leaders.png)** shows names, ages, terms, approval, corruption, temperament and priorities. Select a leader with low approval. Watch whether concessions, an early vote or a military response follows. Monarchs pass their family name to an heir. A leader facing defeat can suspend elections.
+- **[Companies](docs/companies.png)** ranks employers by workforce. The mint marker is the headquarters, amber markers are branches and lines link the business across borders. Click a second firm in the same country to compare them. Profit and cash are in abstract operating credits.
+- **History** opens the country's political and business coverage in the Chronicle. From a company it follows that registration through changes of industry. Use **Power** in the Chronicle to switch back to the local political record. A story opens the current profile for the edition you are viewing. Seek to the month of the story to see conditions at the time.
+
+[See the compact Power view.](docs/power-small.png)
+
 ## Watch civilisation evolve
 
 - The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×** and **20×**. Speed returns to 1× on launch. **Pause** also stops offline progress.
@@ -59,15 +72,21 @@ The economy uses a monthly census of groups of people. A unit of grain feeds one
 
 Households move towards open jobs and housing. The simulation reserves places before anyone moves, so a new arrival cannot migrate twice in one month. Prosperity funds homes, jobs and transport. A town earns a city charter at 80,000 people. Shrinking communities can lose their last residents. Night lights respond to population, roads and electrification.
 
-Governments respond to food shortages, trade and research. Wars interrupt trade and disrupt harvests. Occupation changes control of a whole district and recovery can restore independence. The 128 original districts keep their names and census records. The model uses aggregate decisions, fixed initial geography and deterministic weather. It does not model individual people or armies.
+Each capital maintains relationships with its two nearest capitals and those that chose it. The same pair shares one trust score between −100 and 100. Trust moves towards neutral each quarter. Shipments and diplomacy rebuild it. Spying, corruption, coercion and war erode it. A trade pact needs 36 trust, a defence pact needs 56, and agreements lapse below 16. Allies contribute to defence. High trust alone cannot prevent an invasion.
+
+Food prices, housing and job shortages, corruption, inequality, occupation and war fatigue can start a protest in a city. Marches can reach the capital. Walkouts cut employment and trade, and civil war disrupts production. Leaders respond according to their priorities and willingness to take risks. Unresolved crises can bring coups, revolutions or independence.
+
+Military budgets draw labour from farms. Readiness, troop strength, technology, allies and unrest influence a year-long campaign. Blockades and sanctions stop bilateral grain shipments. Occupation changes control of a whole district. The 128 original districts keep their names and census records. Forces, households and employment are modelled in aggregate. Animated formations show strategic orders.
+
+Each district can support two firms. Agriculture, shipping and mining come first. Research opens specialist industries from rail to pharmaceuticals, aviation, chips and space. Companies employ residents at their headquarters and branches, invest in towns and research, and can influence policy through lobbying. A firm can raise prices during shortages, face nationalisation or fail. Three consecutive weak quarters close a foreign branch. Each location then has room for other operators.
 
 ![Greyhaven's economy and the surrounding road network.](docs/economy.png)
 
 ### Saves and offline time
 
-The app writes a versioned journal to `~/.meanwhile/orra-v2.json` using atomic replacement. It contains the calendar, pause state, last save time, the month when weather begins and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+The app writes a versioned journal to `~/.meanwhile/orra-v3.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather and Power begin and the month and settlement of each research contribution. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
 
-On the first launch with an existing `orra-v1.json`, the app copies its progress into the new journal and leaves the original file intact. The earlier months use the original simulation rules. The Weather panel shows conditions from the date of the upgrade.
+When no v3 file exists, the app reads `orra-v2.json` first and falls back to `orra-v1.json` if v2 is absent. It leaves the old files intact. The earlier months replay under their original rules. Leaders and firms enter at the upgrade date. Progress in an older build after this point stays separate.
 
 While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
 
@@ -167,6 +186,10 @@ build/observatory --preview-borders build/atlas.png
 build/observatory --preview-harbour build/greyhaven.png
 build/observatory --preview-chronicle build/chronicle.png
 build/observatory --preview-economy build/economy.png
+build/observatory --preview-power build/power.png
+build/observatory --preview-power-small build/power-small.png
+build/observatory --preview-leaders build/leaders.png
+build/observatory --preview-companies build/companies.png
 build/observatory --preview-weather build/weather.png
 build/observatory --preview-hurricanes build/hurricanes.png
 build/observatory --preview-fronts build/fronts.png
@@ -184,7 +207,7 @@ build/observatory --simulate 100
 build/observatory --benchmark
 ```
 
-The first command advances a fresh Orra by 1 to 1,000 years. It counts events, settlement strikes and completed repairs. It checks the population equation every month and reconciles national totals, imports and exports at least every decade. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
+The first command advances a fresh Orra by 1 to 1,000 years. It reports political, business and weather events, settlement strikes and completed repairs. It checks the population equation every month. At least every decade it reconciles trade, national totals and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
@@ -197,6 +220,9 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `observatory.blood`, `latitude.blood` | World overview, population chart, navigation and agent activity |
 | `atlas.blood` | Globe input, directory and inspection panel |
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
+| `civic.blood`, `diplomacy.blood` | Leaders, public pressure, treaties, armed forces and campaigns |
+| `industry.blood` | Companies, employment, lobbying and foreign branches |
+| `power_panel.blood`, `power_map.blood`, `bulletin.blood` | Rankings, profiles, political map activity and headlines |
 | `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
 | `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
