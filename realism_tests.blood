@@ -126,3 +126,38 @@ test "the last resident leaves no city charter or working port behind" {
     assert c.towns[0].people == 0 && !c.towns[0].city && c.nations[0].ports == 0
     assert c.balanced(sites)
 }
+
+test "rare resources change local opportunities without being mandatory" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    let cell = air_index(sites[0].cell)
+    c.sky.field[cell].soil = 65
+    c.sky.field[cell].high = false
+    c.basins[0].water = 40
+    assert primary_drive(c, 0, sites) == 0
+    c.mines[TIDESTONE].stock = 1
+    assert primary_drive(c, 0, sites) == 1
+
+    c.month = 88
+    c.cultures[0].stage = 8
+    c.cultures[0].drive = 1
+    c.towns[0].station = 1
+    taught_through(mut c, 0, 17)
+    refine_clock(mut c, 6)
+    c.exchange = Exchange.open()
+    c.begin_power(sites)
+    local_technology(mut c, 0)
+    c.power.firms[0] = Firm { hq: 0, key: 7, sector: 7, born: 1, output: 100 }
+    assert !compute_ready(c, 0)
+    let ordinary = c.clone()
+    ordinary.mines[EARTHS].stock = 1
+    c.mines[BLOODINIUM].stock = 1
+    c.mines[SUNGLASS].stock = 1
+    assert compute_ready(c, 0) && compute_ready(ordinary, 0)
+    advanced_research(mut ordinary, 0, 15, false)
+    advanced_research(mut c, 0, 15, false)
+    assert c.cultures[0].computing > ordinary.cultures[0].computing
+    stewardship(mut ordinary, 1)
+    stewardship(mut c, 1)
+    assert c.land[0].clean > ordinary.land[0].clean
+}

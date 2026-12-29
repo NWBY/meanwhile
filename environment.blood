@@ -1,7 +1,7 @@
 namespace meanwhile
 
 // Stylised regional indices. Atmospheric carbon is a common stock, with
-// slow removal and a lagged coastal response. Sea level is in centimetres.
+// slow removal and a lagged coastal response. Sea level is in millimetres.
 @derive(Copy, std.Json, bind.Pack)
 pub struct Landscape {
     forest: i64 = 0

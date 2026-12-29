@@ -49,14 +49,16 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
         s.world.civil.adopt(move initial)
         s.lead = front_page(s.world.civil)
         s.selected = 0
-        for stage in 0..2u64 {
+        let transition = 0u64
+        for stage in 0..3u64 {
             if stage == 1 {
                 // First run requests 130 steps. Start the next run 65
                 // steps before the handover regardless of worker backlog.
                 let probe = seed.replay(s.world.places, 0)
                 while ancient(probe) && probe.month < 8000 { probe.advance(s.world.places) }
                 ok = ok && !ancient(probe) && probe.month > 195
-                let _ = tick.send(Work { months: std.num.max(196u64, probe.month) - 195 })
+                transition = probe.month
+                let _ = tick.send(Work { months: std.num.max(196u64, transition) - 195 })
                 while count < 131 {
                     let batch = changes.recv() ?? break
                     ok = ok && !batch.failed
@@ -65,6 +67,23 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
                 }
                 s.lead = front_page(s.world.civil)
                 s.panel = POWER
+            }
+            if stage == 2 {
+                // The handover sample finishes 65 months into industry.
+                // Advance to year 150 outside the timed frame loop.
+                let _ = tick.send(Work { months: 150 * 12 - 65 })
+                while count < 262 {
+                    let batch = changes.recv() ?? break
+                    ok = ok && !batch.failed
+                    count += 1
+                    s.world.civil.adopt(move batch)
+                }
+                ok = ok && !ancient(s.world.civil) && s.world.civil.month == transition + 1800
+                s.panel = MINES_PAGE
+                for id in 0..STATES {
+                    if raw(s.world.civil, id, BLOODINIUM).endowment > 0 { s.selected = id; break }
+                }
+                s.lead = front_page(s.world.civil)
             }
             let idle: Vec<u64> = []
             let busy: Vec<u64> = []
@@ -88,7 +107,7 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
                     if active { busy.push(elapsed) } else { idle.push(elapsed) }
                 }
             }
-            let name = if stage == 0 { "Origins" } else { "Peoples to Power" }
+            let name = if stage == 0 { "Origins" } else if stage == 1 { "Peoples to Power" } else { "Regional mines" }
             timing("$name idle", mut idle)
             timing("$name with worker", mut busy)
             if enforce && busy[59] > idle_budget(idle[59]) { ok = false }
@@ -100,7 +119,7 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
     std.sync.Channel.release(move tick)
     std.sync.Channel.release(move changes)
     timing("Origins UI adoption", mut adoption)
-    if !ok || count != 261 || adoption.is_empty() || (enforce && adoption[(95 * adoption.len() - 1) / 100] > 500) {
+    if !ok || count != 392 || adoption.is_empty() || (enforce && adoption[(95 * adoption.len() - 1) / 100] > 500) {
         std.sys.Stdio.eprintln("Origins worker or adoption exceeded its budget")
         return 1
     }
