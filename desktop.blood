@@ -818,26 +818,23 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
     let sky = Sky.empty()
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
     let events = Vec.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
-    let theme_path = std.path.join(dir, "theme-v1")
-    let s = Desk { theme: read_theme(theme_path) }
+    let s = opening_desk(dir, demo)
     let path_civil = std.path.join(dir, "orra-v6.json")
     let journal = read_history(path_civil) ?? Journal {}
     let seed = journal.seed
-    if !demo && fresh_home(dir) {
-        s.creating = true
+    if s.creating {
         s.seed_text = "${wall_ms() % WORLD_LIMIT + 1}"
         while s.creating {
             scene.invalidate()
             let kind = scene.step_host_with(s, mut window, draw)
             let _ = window.present(mut scene, kind, false)
-            let running = window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on)
-            save_theme(mut s, theme_path)
-            if !running { return 0 }
+            if !window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { return 0 }
         }
         seed = parse_seed(s.seed_text) ?? return 2
         journal = opening(seed, s.start_age)
         if !write_history(mut journal, path_civil) { return 2 }
     }
+    save_theme(mut s, dir)
     let watch_path = std.path.join(dir, "watch.json")
     s.watches = std.json.decode<Vec<Watch>>(std.sys.Fs.read_text(watch_path) ?? "[]") ?? []
     s.load_world(seed)
@@ -920,7 +917,7 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
                 else if s.harbour { 32u64 } else { 64u64 }
             let running = window.poll_inputs_with(wait, mut events, mut scene, mut s, ui.OutlineText {}, draw, on)
             if s.theme_dirty {
-                save_theme(mut s, theme_path)
+                save_theme(mut s, dir)
                 scene.invalidate()
             }
             if !running { break }

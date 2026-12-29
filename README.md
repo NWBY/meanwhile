@@ -4,30 +4,20 @@ Watch a fictional planet while Claude Code and Codex work. Follow a camp from it
 
 ![Talen in 10,000 BCE with 16 camps, campfires on the globe and a latitude census.](docs/origins.png)
 
-## Try Meanwhile Origins
-
-Choose a theme when you create a world or use the two buttons below the globe. Press **T** while watching to switch. The app remembers your choice in `theme-v1` in that world’s directory. You can change themes while paused or reviewing the archive.
-
-- [**Blood**](docs/origins.png) is the default on this branch. It uses the [Blood](https://blood-lang.org/) palette, crimson highlights and monospaced numbers.
-- [**Meanwhile**](docs/meanwhile.png) restores the original navy background, mint highlights, rounded controls and proportional type.
-
-Both themes share the same simulation. Terrain, weather and rare minerals keep their own colours.
-
-Open **Meanwhile Origins.app** from `build`. The experimental executable `meanwhile-origins` defaults to `~/.meanwhile-origins` for its journal, lock, inbox and socket. It can run alongside the normal app. An explicit `MEANWHILE_HOME` takes precedence. Leave that variable unset to keep the default directories separate. The experiment does not change agent settings on launch. **Connections** edits the same provider settings as the original app if you choose to apply a change.
-
-To build the isolated version, use the [toolchain setup](#build-from-source) below through the test step, then run
-
-```sh
-mkdir -p build
-blood build --release -o build/meanwhile-origins
-MEANWHILE_VARIANT=origins blood run meanwhile.bundle.main
-codesign --force --sign - "build/Meanwhile Origins.app"
-open "build/Meanwhile Origins.app"
-```
-
 ## Open Meanwhile
 
 The standard macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
+
+### Choose a theme
+
+Every new world starts with **Blood** selected, whether you choose Origins, Industrial or Modern. Pick **Meanwhile** on the creation screen to start with the original theme. The app saves the choice in `theme-v1` when you create the world and restores it when you reopen it.
+
+Switch with the buttons below the globe or press **T**, even while paused or reviewing the archive.
+
+- [**Blood**](docs/origins.png) uses the [Blood](https://blood-lang.org/) palette, crimson highlights and monospaced numbers.
+- [**Meanwhile**](docs/meanwhile.png) restores the original navy background, mint highlights, rounded controls and proportional type.
+
+Both themes share the same simulation. Terrain, weather and rare minerals keep their own colours.
 
 ### Create a world
 
@@ -217,7 +207,7 @@ The worker compresses each complete batch of 128 missions and grants. The latest
 
 Existing v6 journals upgrade on save once they reach 128 inputs. The filename stays `orra-v6.json` and the compressed journal uses a version 7 wrapper. **Use this build or newer for compressed worlds.** Older builds may try to restore an earlier backup. When no journal or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. This branch rebuilds incompatible binary checkpoints from journal inputs. **Earlier experimental Origins saves can produce different dates and outcomes on replay.** Start a fresh world to see the new progression from the first camp. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+Every 1,200 steps the worker packs the full simulation state and stores newspaper fields in matching columns before gzip compression. It keeps every story in order, including exact dates, signed amounts and links to project reports. Origins uses journal versions 8 and 9 in the same filename. Only open these saves with an Origins-aware build. Meanwhile rebuilds incompatible binary checkpoints from journal inputs. **Earlier experimental Origins saves can produce different dates and outcomes on replay.** Start a fresh world to see the new progression from the first camp. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
 
 Every five minutes away adds one step, up to 1,200 steps per absence. No service runs while the app is closed. The calendar guard is 120 million steps. Compression slows disk growth. The journal accepts up to 64 MiB on disk and 4,194,304 inputs. If a save would exceed either limit, the worker reports a save error and keeps the previous file. Project reports and mission inputs still grow in memory.
 
@@ -344,6 +334,20 @@ open "build/Meanwhile.app"
 ```
 
 Local ad-hoc signing is for development. The app has no distribution signature or notarisation. Rebuild the bundle after changing the executable.
+
+### Run a separate world with Meanwhile Origins
+
+All three starting eras are available in the standard app. For a second world alongside it, open **Meanwhile Origins.app** from `build`. The separate executable `meanwhile-origins` defaults to `~/.meanwhile-origins` for its journal, lock, inbox and socket. An explicit `MEANWHILE_HOME` takes precedence. Leave that variable unset to keep the default directories separate. Neither app changes agent settings on launch. **Connections** edits the same provider settings as the original app if you choose to apply a change.
+
+To build the isolated version, follow the [toolchain setup](#build-from-source) through the test step, then run
+
+```sh
+mkdir -p build
+blood build --release -o build/meanwhile-origins
+MEANWHILE_VARIANT=origins blood run meanwhile.bundle.main
+codesign --force --sign - "build/Meanwhile Origins.app"
+open "build/Meanwhile Origins.app"
+```
 
 ### Inspect a frame
 

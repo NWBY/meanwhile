@@ -1,12 +1,42 @@
 namespace meanwhile
 
-test "the two themes round trip independently of a world and its watchlist" {
+test "all starting eras default to Blood even if a previous game left its theme behind" {
+    provide { std.sys.Host } {
+        for age in 0..3u64 {
+            let dir = std.r#test.TempDir.new_in("/tmp", "new-world")?
+            defer dir.close_quiet()
+            let path = dir.join("theme-v1")?
+            std.sys.Fs.write_atomic(path, "Meanwhile")?
+            let s = opening_desk(dir.path(), false)
+            assert s.creating && s.theme.blood
+            let screen = ui.Scene.open<Action>(128, 944.0, 656.0)
+            let shell = ui.FakeShell {}
+            s.seed_text = "3751"
+            let intro = ui.key("create").child("spread").child("intro")
+            let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+            screen.input_with(mut s, .Activate { id: intro.index(age) }, draw, on)
+            assert s.start_age == age && s.theme.blood
+            let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+            screen.input_with(mut s, .Activate { id: intro.child("actions").child("start") }, draw, on)
+            assert !s.creating
+            let journal = opening(3751, s.start_age)
+            assert write_history(mut journal, dir.join("orra-v6.json")?)
+            save_theme(mut s, dir.path())
+            let resumed = opening_desk(dir.path(), false)
+            assert !resumed.creating && resumed.theme.blood && std.sys.Fs.read_text(path)? == "Blood"
+        }
+    }
+}
+
+test "an explicit theme persists only after world creation and never touches the watchlist" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.new_in("/tmp", "themes")?
         defer dir.close_quiet()
         let path = dir.join("theme-v1")?
-        assert read_theme(path).blood
-        let s = Desk { creating: true, seed_text: "3751", start_age: 2 }
+        let s = opening_desk(dir.path(), false)
+        assert s.creating && s.theme.blood
+        s.seed_text = "3751"
+        s.start_age = 2
         let screen = ui.Scene.open<Action>(128, 944.0, 656.0)
         let shell = ui.FakeShell {}
         let root = ui.key("create").child("spread")
@@ -15,17 +45,20 @@ test "the two themes round trip independently of a world and its watchlist" {
         screen.input_with(mut s, .Activate { id: picker.child("meanwhile") }, draw, on)
         assert !s.theme.blood && s.theme_dirty && s.creating
         assert s.seed_text == "3751" && s.start_age == 2 && !s.preferences_dirty
-        save_theme(mut s, path)
-        assert !s.theme_dirty && !s.theme_error && !read_theme(path).blood
-        assert fresh_home(dir.path()) && !std.sys.Fs.exists(dir.join("watch.json")?)?
+        save_theme(mut s, dir.path())
+        assert !std.sys.Fs.exists(path)? && opening_desk(dir.path(), false).theme.blood
         let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
-        screen.input_with(mut s, .Activate { id: picker.child("blood") }, draw, on)
-        assert s.theme.blood && s.theme_dirty
-        save_theme(mut s, path)
-        assert std.sys.Fs.read_text(path)? == "Blood"
+        screen.input_with(mut s, .Activate { id: root.child("intro").child("actions").child("start") }, draw, on)
+        assert !s.creating && !s.theme.blood
+        let journal = opening(3751, s.start_age)
+        assert write_history(mut journal, dir.join("orra-v6.json")?)
+        save_theme(mut s, dir.path())
+        let resumed = opening_desk(dir.path(), false)
+        assert !s.theme_dirty && !s.theme_error && !resumed.creating && !resumed.theme.blood
+        assert !std.sys.Fs.exists(dir.join("watch.json")?)?
         std.sys.Fs.write_atomic(path, "unknown")?
-        assert read_theme(path).blood
-        save_theme(mut s, path)
+        assert opening_desk(dir.path(), false).theme.blood
+        save_theme(mut s, dir.path())
         assert std.sys.Fs.read_text(path)? == "unknown"
     }
 }
