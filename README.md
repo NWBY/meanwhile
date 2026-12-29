@@ -1,6 +1,6 @@
 # Meanwhile
 
-A fictional planet to watch on your second monitor while Claude Code and Codex work. **Orra** starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements. Each of [your projects](#follow-your-projects) can put down roots there and keep working between agent runs.
+A fictional planet to watch on your second monitor while Claude Code and Codex work. Each world starts in January 1842 with 128 countries, 1,152 cities including capitals and 11,136 towns. Every month its residents grow food, change jobs, build infrastructure and move between settlements. Each of [your projects](#follow-your-projects) can put down roots there and keep working between agent runs.
 
 ![World view with Orra, a census by latitude and the lead story about Hurricane Alba.](docs/planet.png)
 
@@ -8,7 +8,19 @@ A fictional planet to watch on your second monitor while Claude Code and Codex w
 
 The macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
 
+### Create a world
+
+The first launch offers a new seed. Pick **Randomise**, enter a number from 1 to 999,999,999, or use **0** to follow the examples from classic Orra in this guide. Choose **Create world**, then open **Connections** to review and enable your agents. You can watch a world without connecting anything.
+
+![First launch with seed 3751 and the world Talen](docs/create.png)
+
+Share the number in **Chronicle → Newspaper → Records** to reproduce the initial planet on the same build. Different seeds change land, islands, mountains, rainfall, settlement patterns, names, resources, governments and ruling families. Atlas shows local traditions and languages. Each language has a small set of generated sounds used in local names. The founding date and national traditions are fictional background. The simulation begins in 1842.
+
+Use a separate absolute directory for a second world. For example, launch `MEANWHILE_HOME="$HOME/.meanwhile-talen" build/meanwhile` and enter `3751`. Use that same home in the terminal launching your agents. Previously saved worlds skip creation.
+
 **World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
+
+**Eco** lowers the redraw rate while the world keeps running. Minimising the window suspends painting. The menu bar button brings the window back. Dragging the globe takes priority over idle pacing.
 
 **Hide UI** or **H** expands the globe across the window. The return button fades after four seconds. Move the pointer to the upper left, press **H** again or use **Escape** to restore the controls. [See the globe on its own.](docs/quiet.png)
 
@@ -64,27 +76,39 @@ A fresh world with no agent interventions produced this history. The same run ca
 
 | January | Most valuable firm | Employees | Active industries |
 | --- | --- | ---: | ---: |
-| 1900 | Velov Bank | 175,537 | 14 |
-| 1925 | Sol Electric | 253,394 | 14 |
-| 1950 | Maran Foods | 432,273 | 15 |
-| 2000 | Sol Payments | 44,279 | 17 |
-| 2025 | Varan Cloud | 10,113 | 19 |
-| 2050 | Vector Robotics | 124,659 | 20 |
+| 1900 | Velov Bank | 183,796 | 14 |
+| 1925 | Solan Electric | 309,205 | 14 |
+| 1950 | Cadell Foods | 321,363 | 15 |
+| 2000 | Velov Solar | 245,583 | 17 |
+| 2025 | Veris Cloud | 24,251 | 18 |
+| 2050 | Veris Biotech | 233,299 | 20 |
 
-**Serik Aviation** opened in Merenne in 1923. It switched to solar power in 1977. By April 2063, Serik Solar held contracts for 74% of global electricity demand. A cyberattack that month halted its operations until July. It was the primary supplier for 109 districts and the backup for three. Grid shortfalls reached at least 25% in all 112 that April. By July, no district remained above that threshold. The total electricity deficit was equivalent to the demand of 2.60 billion people. A district can have partial service, so that figure measures missing supply.
+**Verov Rail** opened in Ulunbay in 1894. It switched to solar power in 1976. In September 2009, Verov Solar supplied 73% of contracted world electricity demand. A cyberattack interrupted operations through October. Of its 106 primary and five backup districts, 106 experienced shortages of at least 25%. The shortfall was equivalent to the demand of 2.33 billion people. By November, no district remained above the threshold.
 
-![Serik Solar offline in April 2063. Coral squares mark major shortages among the company's customers.](docs/outage.png)
+![Verov Solar offline in September 2009, with coral markers for large shortages.](docs/outage.png)
 
 The preview finds the first attack on a grid provider that interrupts demand equivalent to more than half the population. It runs the ordinary simulation from 1842 in memory. No incident, firm or outcome is inserted. The starting geography and events are deterministic. Agent missions or importing a different history can change the result.
 
 ## Watch civilisation evolve
 
-- The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×** and **20×**. Speed returns to 1× on launch. **Pause** also stops offline progress.
+- The calendar advances one month every 20 seconds. Click the speed beside the date to cycle through **1×**, **5×**, **20×** and **0.1×**. The slowest setting takes 40 minutes per year. Speed returns to 1× on launch. **Pause** also stops offline progress.
 - Choose **Economy** and click a marker to see changes in population, housing, jobs, happiness, grain production, food access, infrastructure and research. A price index of 100 is the baseline. Orange rings indicate drought, red rings show conflict and mint rings mark survey stations.
 - **Chronicle** opens the newspaper. Switch between world news and the selected place's timeline. Click a story to visit its location. **Tour** moves to each new lead story automatically. Dragging the map returns camera control to you.
 - Drag the Chronicle's slider to choose an earlier month and press **View**, or jump by a year. Reviewing history suspends the live calendar. **Live** returns to the present. Agent missions still reach the live world. The archive reconstructs civilisation and monthly weather. Lighting, flights and vessel animations use a separate ambient clock.
 
 ![The Chronicle in July 1848 with the time slider and a local research expedition.](docs/chronicle.png)
+
+### Read the local newspaper
+
+Open **Chronicle → Newspaper**. **Briefing** covers developments since the last session, bringing followed subjects and project stories to the front. Click the message in the idle footer after time away for a shortcut. **News** covers the past year. Click **Follow** in Atlas, Power or Projects to add a place, country, leader, firm or project to **Following**. Click **Following** on the same profile to remove it. The list is stored in `watch.json`.
+
+![A personalised edition of the Talen Times after five years away](docs/press.png)
+
+**Records** tracks the most housing lost in one settlement, the longest completed war, peak company value and a country with the longest continuous independence. **Houses** tracks generations of political office, hereditary succession and privately held business influence. Powerful commercial families can increase corruption when relatives hold office.
+
+![World records on seed 3751](docs/records.png)
+
+Drag the Chronicle slider, then choose **Play** to follow a political time lapse in annual steps. **Stop** holds a past edition. **Live** returns to the present.
 
 ### How the simulation works
 
@@ -110,13 +134,17 @@ A strike, damaged headquarters, war, operational failure or simulated cyberattac
 
 ![Greyhaven's economy and the surrounding road network.](docs/economy.png)
 
+Beyond the solar age, further research can unlock water recycling from 2100, grid storage from 2150, orbital logistics from 2240 and regenerative medicine from 2380. These affect grain preservation, electricity reserves, transport and medical supplies.
+
 ### Saves and offline time
 
-The app writes a versioned journal to `~/.meanwhile/orra-v5.json` using atomic replacement. It contains the calendar, pause state, last save time, the months when weather, Power and the current company model begin and earlier research contributions. For each mission it records the month, a numeric project ID and a ticket for the turn. The seeded simulation rebuilds earlier events from those inputs. The app leaves an unreadable journal untouched and shows a warning. Keep a copy of the journal before editing it.
+The app writes the seed, calendar, pause state, migration dates, grants and mission inputs to `~/.meanwhile/orra-v6.json` using atomic replacement. It keeps a last-known-good `.bak` on startup, annually and ahead of new live contributions. If the main journal is unreadable and the backup passes validation, the app saves the damaged bytes separately before restoring the backup. If both fail it leaves the files alone and shows a warning. Copy the whole directory before editing anything.
 
-When no v5 file exists, the app tries `orra-v4.json`, `orra-v3.json`, `orra-v2.json` and `orra-v1.json` in that order. It leaves the old files intact. Earlier months replay under their original rules. Previous research grants keep their original effects. Those saves lack project IDs, so a project's history starts with its first new mission. An existing v3 employer keeps its founding date, industry, sites and cash. For v3 and older worlds, the new contract and financial records start at the upgrade boundary. Progress in an older build after this point stays separate.
+When no v6 file or backup exists, Meanwhile tries v5 through v1 in descending order and leaves the original files intact. Earlier months retain their original simulation rules. Old surveys remain grants, and v5 projects retain their identities. New legacy effects begin after the saved month.
 
-While the app is closed, each five minutes away adds one simulated month, up to 100 years per absence. This is calculated at launch. No background service runs while the app is closed. A journal supports 120,000 simulated months. The original reef count remains in `reef-v1`.
+The worker writes compressed century checkpoints. The live paper keeps at least the latest century, project reports and historic records. Seek to a date to reopen an older edition. A stale, missing or damaged checkpoint falls back to earlier data or a full replay. These checkpoints are disposable. The journal is authoritative.
+
+Every five minutes away adds one month, up to 100 years per absence. No service runs while the app is closed. The calendar guard is 120 million months, or ten million simulated years. The journal still has a 64 MiB input limit. Project reports, mission inputs and archive storage grow with use.
 
 ## Follow your projects
 
@@ -126,7 +154,9 @@ Connect Claude Code or Codex, then ask it to do something that uses a tool. The 
 
 Each project starts as a field team. Its first three missions decide whether it becomes a **works company**, **research institute** or **relief agency**. The most frequent type of work wins, with a three-way tie going to business. Each January the organisation can draw on its funds to back a firm, sponsor research or supply food at home, even between agent runs.
 
-In this example, High Peak restored housing for 3,304 people in Weniholm in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Mint marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+In this example, High Peak restored housing for 3,500 people in Taluncrest in 1998. Four years later it invested 120 credits in Ilorbury. Select a report to visit that settlement. Mint marks headquarters and the selected destination. Amber marks other destinations on the current page. **Backed firm** opens the business in **Power**. A project can help start a new firm when a local registration is free, or invest in an existing one. The rankings track those firms separately from their sponsors. [See the compact view.](docs/projects-small.png)
+
+Missions build reputation. After five qualifying runs, the host community gets a named viaduct, academy or hospital. It can keep adding jobs, research or housing while funds last. The project earns national recognition at 70 reputation. Shared work in a district can produce an alliance or rivalry. These relationships can affect local investment, employment and trust between neighbouring governments. A startup founded by a project retains its link through industry changes. A project receives a historic entry if its firm reaches half of its market at an annual review.
 
 ### What a turn can change
 
@@ -210,7 +240,7 @@ Six conversations fit in the footer. When it fills up, a new conversation can ta
 
 - The `--hook` entry point reads the provider's JSON from standard input, up to 4 MiB. This can include private code and prompts. Only the provider, event kind and numeric identifiers for the project, session and turn reach the app. These IDs use local, deterministic hashes. They are pseudonyms and someone who guesses a directory can compute its ID. The hook checks for Git markers without opening project files or transcripts. It discards the input. It replies with an empty JSON object.
 - The window listens on a local Unix socket at `~/.meanwhile/fleet.sock`. This directory also holds a lock, the world journal and the reef survey count. Use the same absolute `MEANWHILE_HOME` for the window and hook processes to isolate another instance. No account or network service is required.
-- Delivery is best effort. Events sent while the window is closed are discarded. Background hooks can arrive late. A saved ticket prevents a retry with the same provider, session and turn IDs from duplicating a mission after restart. If the provider omits the turn ID, detection relies on the live conversation and can miss repeats across restarts.
+- Tool results also enter a private local inbox before socket delivery. While Meanwhile is closed, a qualifying turn waits for the next launch. It is credited in the resumed world. The worker also checks the inbox every five seconds and removes tickets after saving. The socket still carries transient status changes. One ticket per turn prevents duplicate credit. Where a provider omits turn IDs, the prompt event creates a local substitute. Missing or out-of-order prompts can still affect attribution. The inbox stores numeric IDs, provider, signal and timing. Temporary session associations expire after a day when the inbox is serviced.
 - Development checks cover synthetic payloads, native window controls, real Unix sockets and disposable settings files. Live client compatibility still needs testing. The first build targets local interactive sessions on Apple Silicon.
 
 ## Build from source
@@ -226,11 +256,11 @@ export BLOOD_CC="$(brew --prefix llvm@21)/bin/clang"
 export SDKROOT="$(xcrun --show-sdk-path)"
 
 blood pkg fetch
-blood check
-blood lint
-blood test
+blood check main.blood
+blood lint main.blood
+blood test --release
 mkdir -p build
-blood build -o build/meanwhile
+blood build --release -o build/meanwhile
 blood run meanwhile.bundle.main
 codesign --force --sign - "build/Meanwhile.app"
 open "build/Meanwhile.app"
@@ -243,6 +273,9 @@ Local ad-hoc signing is for development. The app has no distribution signature o
 ```sh
 build/meanwhile --postcard build/harbour.png
 build/meanwhile --preview build/planet.png
+build/meanwhile --preview-create build/create.png
+build/meanwhile --preview-press build/press.png
+build/meanwhile --preview-records build/records.png
 build/meanwhile --preview-demo build/agents.png
 build/meanwhile --preview-compact build/compact.png
 build/meanwhile --preview-hidden build/quiet.png
@@ -273,13 +306,15 @@ Run these against a release build. These commands use fresh worlds.
 build/meanwhile --simulate 100
 build/meanwhile --benchmark
 build/meanwhile --study-projects
+build/meanwhile --study-checkpoints
+build/meanwhile --verify-performance
 ```
 
 The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
 
 ## Inside the project
 
-All application and packaging code is Blood. The only direct packages are Blood's `ui`, `image` and `noise`. The first-party UI package supplies its native platform host. The standard library handles JSON, filesystem operations, IPC, clocks, hashing and tests.
+All application and packaging code is Blood. The only direct packages are Blood's `ui`, `image`, `noise` and `objc`. The first-party UI package supplies its native platform host. The standard library handles JSON, filesystem operations, IPC, clocks, hashing and tests.
 
 | Files | Responsibility |
 | --- | --- |
@@ -296,6 +331,9 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
 | `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
 | `weather_panel.blood`, `weather_study.blood` | Tracking controls, forecasts and comparison images |
+| `genesis.blood`, `legacy.blood` | World creation, cultural details and project relationships |
+| `press.blood`, `checkpoint.blood` | Briefings, houses, records, recovery and compressed archives |
+| `menubar.blood`, `inbox.blood` | Native Mac status button, window visibility and offline delivery |
 | `benchmark.blood` | Performance and century checks |
 | `fleet.blood`, `identity.blood` | Conversation state, project names, turn tickets and reef progress |
 | `missions.blood`, `mission_study.blood` | Mission selection, effects, annual spending and replay checks |
@@ -305,7 +343,7 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `desktop.blood`, `main.blood` | Window, controls, demo, persistence and CLI |
 | `bundle.blood` | Mac application bundle and icon |
 
-Live Claude Code and Codex event sequences and resource use over a full working day still need testing.
+[Contributing and release guide](CONTRIBUTING.md) covers the pinned compiler, native window checks, platform support and the protected signing workflow. Live provider sessions and resource use over an entire workday still need testing.
 
 ## Licence
 

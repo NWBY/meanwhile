@@ -11,20 +11,29 @@ app="build/Meanwhile.app/Contents/MacOS/meanwhile"
 "$app" --simulate 1000
 "$app" --benchmark
 "$app" --study-projects
+"$app" --study-checkpoints
+"$app" --verify-performance
+/usr/bin/time -l "$app" --soak 25
 ```
 
-Each command starts a fresh Orra. The long-run controls use no agents. Projects benchmarks use synthetic turns. The benchmark uses a temporary journal and a 1,180 × 830 native offscreen window. The globe occupies 808 × 640 pixels. The full-window Hide UI mode can cost more.
+The commands use isolated worlds. The checkpoint study uses seed 3751. The timed demo opens a real window. The long-run controls use no agents. Projects benchmarks use synthetic turns. The benchmark uses a temporary journal and a 1,180 × 830 native offscreen window. The globe occupies 808 × 640 pixels. The full-window Hide UI mode can cost more.
+
+## Real window and archive
+
+The final native run painted 309 frames over 25 seconds and advanced one simulated month. Including app startup, macOS reported 27.41 seconds elapsed, 7.08 seconds of user CPU, 0.15 seconds of system CPU and 157 MiB maximum resident memory. The longest paint took 24.24 ms. Normal mode intentionally waits between frames. The physical window test was short and does not measure battery life, memory growth over a working day or real provider sessions.
+
+On Talen, reconstructing a century took 1,178 ms. Saving the compressed checkpoint took 49 ms and reading it took 84 ms. The file occupied 2,673,895 bytes. The benchmark verified that the simulation after one more month matched the full replay. An earlier run on the same machine measured 4,052 ms for replay and 199 ms for loading the same checkpoint. Loading either way still requires the world geometry.
 
 ## Project missions
 
-The 300-year study alternates between Claude Code and Codex every 24 turns. It sends two tool events for each turn and requires the fleet to accept exactly one. All 24 projects reached 150 missions each. Six became works companies, five became research institutes and 13 became relief agencies. All 15 mission types occurred, including 1,055 disaster relief missions, 85 food deliveries and 34 grid repairs.
+The 300-year study alternates between Claude Code and Codex every 24 turns. It sends two tool events for each turn and requires the fleet to accept exactly one. All 24 projects reached 150 missions each. Six became works companies, five became research institutes and 13 became relief agencies. All 15 mission types occurred, including 1,056 disaster relief missions, 85 food deliveries and 40 grid repairs.
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Select and apply a mission | 3,600 | 1 µs | 20 µs | 23 µs | 43 µs |
-| Advance one month with the projects | 3,600 | 1,004 µs | 1,066 µs | 1,108 µs | 2,237 µs |
+| Select and apply a mission | 3,600 | 1 µs | 22 µs | 24 µs | 34 µs |
+| Advance one month with the projects | 3,600 | 1,027 µs | 1,070 µs | 1,102 µs | 1,742 µs |
 
-Mission timings round up to the next microsecond. They cover selection, the change to the world, the report and the journal append in memory. Hook startup, transport, disk writes and rendering are separate. The encoded journal occupied 202,070 bytes. Replaying the decoded journal took 3.773 seconds. Every original mission report matched by project, date, place, kind and measured outcome. The study also checked investment totals, population and trade.
+Mission timings round up to the next microsecond. They cover selection, the change to the world, the report and the journal append in memory. Hook startup, transport, disk writes and rendering are separate. The encoded journal occupied 202,093 bytes. Replaying the decoded journal took 3.696 seconds. Every original mission report matched by project, date, place, kind and measured outcome. The study also checked investment totals, population and trade.
 
 ## Frame times with a century of history
 
@@ -32,51 +41,43 @@ The simulation, journal, cloud textures and Power rankings run on the worker. Th
 
 | Offscreen frame | Idle median | Stress median | Idle p95 | Stress p95 | Stress max |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| World rotating | 11.59 ms | 11.77 ms | 13.39 ms | 13.50 ms | 16.25 ms |
-| Atlas panning at 4.2× | 8.63 ms | 8.97 ms | 9.31 ms | 9.98 ms | 15.60 ms |
-| Stationary atlas at 4.2× | 2.74 ms | 2.91 ms | 6.85 ms | 5.87 ms | 9.54 ms |
-| Power · Nations | 3.82 ms | 4.07 ms | 4.85 ms | 6.06 ms | 7.25 ms |
-| Power · Leaders | 3.92 ms | 4.02 ms | 6.15 ms | 6.26 ms | 7.14 ms |
-| Power · Companies | 3.35 ms | 3.92 ms | 4.74 ms | 5.16 ms | 5.45 ms |
-| Power · Supply | 3.69 ms | 3.92 ms | 4.61 ms | 5.15 ms | 5.68 ms |
-| Projects | 3.54 ms | 3.70 ms | 4.66 ms | 4.82 ms | 5.47 ms |
+| World rotating | 5.923 ms | 6.555 ms | 6.650 ms | 7.102 ms | 7.499 ms |
+| Atlas panning at 4.2× | 8.425 ms | 8.671 ms | 8.828 ms | 9.347 ms | 15.130 ms |
+| Stationary atlas at 4.2× | 2.616 ms | 2.673 ms | 6.790 ms | 5.525 ms | 8.913 ms |
+| Power · Nations | 3.353 ms | 3.640 ms | 4.962 ms | 5.000 ms | 6.240 ms |
+| Power · Leaders | 4.071 ms | 3.386 ms | 5.593 ms | 5.087 ms | 5.869 ms |
+| Power · Companies | 3.101 ms | 3.188 ms | 3.754 ms | 4.435 ms | 4.617 ms |
+| Power · Supply | 3.198 ms | 3.353 ms | 3.792 ms | 4.139 ms | 4.560 ms |
+| Projects | 3.187 ms | 3.229 ms | 3.930 ms | 3.995 ms | 4.428 ms |
 
-The Power views focus on the highest-ranked subject at the start of each pass. Supply follows the leading electricity provider by contracted share. A stationary camera spreads background updates over ten frames. The supply overlay shows customer sites and samples at most four paths per frame. Investment decisions, supplier bids, accounts and ranking sorts run outside the window thread.
+During automatic rotation below 0.34 pixels per frame, successive frames alternate halves of the globe. The full resolution texture stays in memory. A camera jump, pan, change of layer or the end of rotation refreshes the entire globe. Tests compare the settled image with a fresh render. Stationary views spread background updates across ten frames. The weather tracker measured 5.27 ms at p95 and the 18× hurricane view measured 13.28 ms.
 
-### How much did the results vary?
+### Variance on the shared Mac
 
-| Run | Orbit idle p95 | Orbit stress p95 | Projects stress p95 | Window adoption p95 |
+| Run | Orbit idle p95 | Orbit busy p95 | Projects busy p95 | Adoption p95 |
 | --- | ---: | ---: | ---: | ---: |
-| Before project integration | 11.15 ms | 11.01 ms | — | 25 µs |
-| Signed build, first run | 13.39 ms | 13.50 ms | 4.82 ms | 29 µs |
-| Signed build, repeat | 19.91 ms | 20.95 ms | 6.23 ms | 27 µs |
-| Earlier enterprise development build | 25.33 ms | 31.60 ms | — | 26 µs |
-| Signed build immediately afterwards | 16.74 ms | 12.83 ms | 4.27 ms | 22 µs |
+| Before this series | 10.25 ms | 10.89 ms | 4.05 ms | 26 µs |
+| Archive build under heavy load | 67.92 ms | 67.57 ms | 24.06 ms | 36 µs |
+| Full feature build before rotation change | 38.15 ms | 35.13 ms | 9.52 ms | 32 µs |
+| Repeated control, original build | 48.44 ms | 46.10 ms | 14.07 ms | 35 µs |
+| Repeated full build before rotation change | 18.57 ms | 20.14 ms | 4.56 ms | 30 µs |
+| Final release build | 6.65 ms | 7.10 ms | 4.00 ms | 25 µs |
 
-The Projects panel stayed within 16.67 ms at p95 in every run. Orbit sometimes exceeded that 60 Hz budget, including during idle frames. The last pair used the same rotating view and a different number of later benchmark modes. Machine conditions varied enough to obscure small differences between builds. The window spent at most 29 µs at p95 adopting a completed simulation update across these runs. This measures a small part of each frame and cannot guarantee smooth presentation on a physical display.
+The final offscreen p95s were inside a 16.67 ms frame budget. Several earlier runs exceeded it, including frames with no worker command. Differences in system load make a precise attribution to any single change unreliable.
 
 ## Worker and adoption
 
 | Operation | Samples | Median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Worker simulation step | 1,040 | 1,171 µs | 1,399 µs | 1,628 µs | 1,980 µs |
-| Steps that also applied a mission | 130 | 1,172 µs | 1,381 µs | 1,419 µs | 1,645 µs |
-| Atomic journal write | 1,040 | 297 µs | 509 µs | 622 µs | 1,633 µs |
-| Worker snapshot, rankings, census and weather | 1,040 | 1,114 µs | 5,387 µs | 5,643 µs | 5,857 µs |
-| Window snapshot adoption | 1,037 | 12 µs | 29 µs | 32 µs | 48 µs |
+| Compute | 1,040 | 1,125 µs | 1,187 µs | 1,221 µs | 1,972 µs |
+| Compute with mission | 130 | 1,115 µs | 1,182 µs | 1,202 µs | 1,204 µs |
+| Atomic save | 1,040 | 226 µs | 314 µs | 352 µs | 7,204 µs |
+| Snapshot + weather texture | 1,040 | 986 µs | 5,296 µs | 5,522 µs | 5,684 µs |
+| UI adoption | 1,037 | 10 µs | 25 µs | 31 µs | 40 µs |
 
-Three completed reports arrived after the final timed frame. Adoption includes the snapshot swap, Chronicle append and lead-story selection. An open Chronicle filters new stories incrementally on normal advances. Explicit time travel reconstructs the requested edition on the worker and skips intermediate textures and rankings.
+Three worker reports arrived after the last measured frame. The mission row is a subset of Compute. These times include warm-up commands. Generation took 2.28 s and the initial 100-year worker job took 1.17 s. Checkpoint timing is measured separately.
 
-World generation took 2.32 seconds. Reconstructing a century on the worker took 1.16 seconds. The worker totals include warm-up frames. Before Projects, the worker took 1,102 µs at the median and the window took 9 µs to adopt a result.
-
-## Following a hurricane
-
-The benchmark follows Hurricane Alba with the forecast track, Weather panel and lighting visible. It repeats the first month at 18× zoom, centring the eye's path. Each pass discards ten warm-up frames and times 120 frames with the month loaded.
-
-| View | Median | p95 | Maximum |
-| --- | ---: | ---: | ---: |
-| Forecast tracker | 4.98 ms | 5.73 ms | 6.62 ms |
-| Hurricane at 18× | 12.99 ms | 13.77 ms | 15.06 ms |
+The CI command `--verify-performance` requires the busy median for each view to stay within 1.5 times the idle median plus 1 ms. The worker median must stay at or below 8 ms and window adoption at or below 500 µs at p95. The normal benchmark reports timings without applying these budgets.
 
 ## Long-run checks
 
@@ -84,40 +85,40 @@ The CLI verifies the population equation every month. At least once per decade i
 
 | Headless run | Total | Month median | p95 | p99 | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 100 years | 1.161 s | 961 µs | 1,051 µs | 1,098 µs | 1,616 µs |
-| 258 years | 3.764 s | 1,200 µs | 1,339 µs | 1,976 µs | 5,145 µs |
-| 1,000 years | 12.314 s | 994 µs | 1,071 µs | 1,206 µs | 25,025 µs |
+| 100 years | 1.800 s | 1,466 µs | 1,733 µs | 2,294 µs | 3,885 µs |
+| 258 years | 4.214 s | 1,375 µs | 1,536 µs | 1,604 µs | 3,564 µs |
+| 1,000 years | 15.930 s | 1,330 µs | 1,426 µs | 1,475 µs | 4,437 µs |
 
-All runs begin in January 1842. The timer excludes generation. In January 1942 the world had 3,637,043,688 residents and 125 sovereign countries. The millennium produced 1,098,281 Chronicle entries and 4,825,793,044 residents.
+The headless controls used the same simulation before the final rendering change. All begin in January 1842, with generation excluded from the timer. January 1942 had 3,637,403,575 residents and 126 sovereign countries. The millennium ended with 4,771,885,293 people and 1,091,378 newspaper entries. These controls retain the complete history in memory to count events.
 
 | Events | 100 years | 1,000 years |
 | --- | ---: | ---: |
-| International wars | 87 | 897 |
-| Wars in the second half | 42 | 457 |
-| Annexations | 61 | 644 |
-| Restorations of independence | 58 | 642 |
-| New trade pacts | 303 | 2,716 |
-| Pacts ended by falling trust | 244 | 2,587 |
-| Elections | 2,541 | 24,060 |
-| Protests | 1,293 | 9,648 |
-| General strikes | 293 | 2,174 |
-| Civil wars | 98 | 918 |
-| Revolutions | 50 | 253 |
-| Coups | 6 | 283 |
-| Naval drills | 288 | 3,167 |
-| Blockades | 229 | 2,590 |
-| Companies founded, including initial firms | 639 | 4,091 |
-| Bankruptcies | 388 | 3,846 |
-| Nationalisations | 70 | 456 |
-| Privatisations | 9 | 314 |
-| Overseas openings | 7,316 | 44,564 |
-| Overseas closures after losses | 6,026 | 42,160 |
-| Changes of industry | 268 | 1,330 |
-| Acquisitions of failed companies’ contracts | 11 | 41 |
-| Operational shutdowns | 249 | 2,794 |
-| Cyberattacks | 0 | 1,358 |
-| District power shortages | 113 | 4,994 |
-| Other district service shortages | 1,272 | 36,516 |
+| International wars | 93 | 982 |
+| Wars in the second half | 43 | 493 |
+| Annexations | 70 | 681 |
+| Restorations of independence | 68 | 678 |
+| New trade pacts | 299 | 2,793 |
+| Pacts ended by falling trust | 245 | 2,646 |
+| Elections | 2,504 | 24,088 |
+| Protests | 1,282 | 10,149 |
+| General strikes | 273 | 2,424 |
+| Civil wars | 101 | 1,044 |
+| Revolutions | 36 | 278 |
+| Coups | 9 | 321 |
+| Naval drills | 302 | 3,247 |
+| Blockades | 227 | 2,668 |
+| Companies founded, including initial firms | 633 | 4,615 |
+| Bankruptcies | 379 | 4,371 |
+| Nationalisations | 59 | 457 |
+| Privatisations | 7 | 323 |
+| Overseas openings | 7,291 | 47,064 |
+| Overseas closures after losses | 5,972 | 44,575 |
+| Changes of industry | 269 | 1,307 |
+| Acquisitions of failed companies’ contracts | 12 | 45 |
+| Operational shutdowns | 248 | 2,781 |
+| Cyberattacks | 0 | 1,352 |
+| District power shortages | 109 | 1,317 |
+| Other district service shortages | 1,233 | 33,304 |
 | Hurricanes | 201 | 2,001 |
 | Thunderstorms | 1,200 | 12,000 |
 | Blizzards | 477 | 4,783 |
@@ -127,6 +128,6 @@ All runs begin in January 1842. The timer excludes generation. In January 1942 t
 | Tsunamis | 17 | 237 |
 | Asteroid impacts | 0 | 1 |
 
-These are event counts for one deterministic world. Categories overlap. A shortage is recorded when unmet district demand crosses 25%. One operator failure can therefore produce many district events. The largest grid breach through 2100 was the April 2063 [Serik Solar outage](outage.png). The provider resumed operations in July, when zero districts still met the 25% threshold. The millennium’s largest grid breach hit Serell Fusion in August 2664, with service resuming in September.
+These are event counts for one deterministic world. Categories overlap. A shortage is recorded when unmet district demand crosses 25%. One operator failure can therefore produce many district events. The largest grid breach in this run was the September 2009 [Verov Solar outage](outage.png). The provider resumed operations in November, when zero districts still met the 25% threshold.
 
 The controlled outage test holds the fault constant and varies the customer contracts. A primary provider responsible for 85% of demand goes offline. In the single-provider district, the immediate deficit is 85%. An alternate supplies 28 percentage points in a second district and reserves cover 20 more, leaving 37% unmet. A third district on a separate power supply stays lit. The next month it experiences a data shortfall because its telecom provider operates from the first district.
