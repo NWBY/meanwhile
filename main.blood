@@ -22,6 +22,9 @@ pub fn main() -> u8 {
             if Provider.parse(args[1]) is .Some(p) { return setup(p, args[0] == "connect") }
         }
         provide { ui.WindowHost, std.tasks.PoolTasks } {
+            if args.len() == 2 && (args[0] == "--preview-hurricanes" || args[0] == "--preview-fronts") {
+                return if weather_study(args[1], args[0] == "--preview-hurricanes") { 0 } else { 1 }
+            }
             if args.len() == 1 && args[0] == "--benchmark" { return benchmark() }
             if args.len() == 2 && (args[0] == "--preview" || args[0] == "--preview-compact" || args[0] == "--preview-demo" || args[0] == "--preview-hidden" || args[0] == "--preview-borders" || args[0] == "--preview-harbour" || args[0] == "--preview-chronicle" || args[0] == "--preview-economy" || args[0] == "--preview-weather" || args[0] == "--preview-recovery") {
                 return if preview(args[1], args[0]) { 0 } else { 1 }
@@ -32,7 +35,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [--simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-weather FILE | --preview-recovery FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
             2
         }
     }

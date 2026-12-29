@@ -1,0 +1,86 @@
+namespace meanwhile
+
+// Sample a fresh simulation without opening the user's journal. Capture
+// hurricanes at the same age, camera scale and local solar time.
+priv struct Plate { image: ui.ImageId, name: str, caption: str }
+priv struct Study { storms: bool, views: Vec<Plate> = [] }
+
+priv fn print_study(book: Study, mut v: ui.View<Action>) {
+    let ink = v.style(typeset(INK, 18.0, ui.FACE_SEMIBOLD, -0.35))
+    let note = v.style(typeset(0xb5c6d3, 13.0, ui.FACE_REGULAR, 0.0))
+    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
+    let heading = v.style(typeset(INK, 23.0, ui.FACE_MEDIUM, -0.45))
+    let mark = v.style(micro(ICE))
+    v.col("page", ui.Box { h: .Fill, style: bg, pad: ui.Insets.xy(24.0, 18.0), gap: 14.0 }) { mut v =>
+        v.row("intro", ui.Box { h: .Fixed(40.0), align: .Center, gap: 11.0 }) { mut v =>
+            insignia(mut v)
+            v.text("title", if book.storms { "Hurricanes of Orra" } else { "Weather across Orra" }, heading)
+            v.space()
+            v.text("key", "MEANWHILE    /    OBSERVATORY", mark)
+        }
+        for row in 0..2u64 {
+            v.row_ix(row, ui.Box { gap: 16.0 }) { mut v =>
+                for col in 0..3u64 {
+                    let plate = book.views[row * 3 + col]
+                    v.col_ix(col, ui.Box { w: .Fixed(400.0), gap: 6.0 }) { mut v =>
+                        v.image("photo", ui.Size { w: 400.0, h: 318.0 }, plate.image)
+                        v.text("name", plate.name, ink)
+                        v.text("caption", plate.caption, note)
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn weather_study(path: str, storms: bool) -> bool needs { ui.WindowHost } {
+    let window = ui.Window.open(1280.0, 872.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let w = World.generate()
+    w.civil = Society.found(w.places)
+    let sky = Sky.empty()
+    let frame = Canvas.sized(400, 318)
+    let cache = CloudCache {}
+    let book = Study { storms }
+    let examples = [Hazard.Thunder, Hazard.Blizzard, Hazard.Fire, Hazard.Thunder, Hazard.Blizzard, Hazard.Eruption]
+    w.phase = 0.34
+    for _ in 0..600u64 {
+        let slot = book.views.len()
+        if slot == 6 { break }
+        let found = for index in 0..w.civil.sky.systems.len() {
+            let s = w.civil.sky.systems[index]
+            if storms && s.kind == .Hurricane && s.age == 1 { break index }
+            if !storms && s.kind == examples[slot] && s.age == 0 { break index }
+        } else { w.civil.sky.systems.len() }
+        if found < w.civil.sky.systems.len() {
+            let storm = w.civil.sky.systems[found]
+            let eye = storm.eye(w.places, w.phase)
+            let zoom = if storms { 5.1f64 } else if storm.kind == .Fire { 9.0f64 } else { 6.8f64 }
+            let orbit = Orbit { lon: std.f64.atan2(eye.x, eye.z), lat: std.f64.asin(eye.y), zoom }
+            let noon = (-orbit.lon - 1.10).rem_euclid(PI * 2.0) / 0.004
+            w.civil.prepare_cached(w.places, mut cache)
+            // Expose thunderstorms at a real flash close to local noon.
+            let time = noon
+            if storm.kind == .Thunder {
+                let form = storm.form()
+                for i in 0..80i64 {
+                    time = noon + i.to_f64() / 7.0
+                    if flash_at(form, false, time) { break }
+                }
+            }
+            sky.render(mut frame, w, orbit, time, storm.target)
+            let id = window.replace_image(ui.ImageId.none(), frame.data.view_of(), 400, 318)
+            let name = storm.title()
+            let place = w.place_name(storm.target)
+            let line = if storms { "${storm.strength} km/h   ·   Towards $place" } else { "$place   ·   ${country_name(w.places[storm.target].country)}" }
+            book.views.push(Plate { image: id, name, caption: "${calendar(w.civil.month)}   ·   $line" })
+        }
+        w.civil.advance(w.places)
+    }
+    if book.views.len() != 6 { return false }
+    let scene = ui.Scene.open<Action>(128, 1280.0, 872.0)
+    let kind = scene.step_host_with(book, mut window, print_study)
+    let _ = window.present_offscreen(mut scene, kind, false)
+    window.screenshot(path)
+}
