@@ -75,10 +75,10 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
         v.space()
         if !local {
             nav_tab(mut v, "world", "World", WORLD, s.panel == WORLD, tight)
-            nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0, tight)
+            nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0 || s.panel == DISCOVERIES, tight)
             nav_tab(mut v, "weather", "Weather", 4, s.panel == 4, tight)
             nav_tab(mut v, "economy", "Economy", 3, s.panel == 3, tight)
-            nav_tab(mut v, "power", if ancient(s.world.civil) { "Peoples" } else { "Power" }, POWER, is_power(s.panel), tight)
+            nav_tab(mut v, "power", if ancient(s.world.civil) { "Peoples" } else { "Power" }, POWER, is_power(s.panel) || s.panel == PEOPLES, tight)
             nav_tab(mut v, "projects", "Projects", PROJECTS, s.panel == PROJECTS, tight)
             nav_tab(mut v, "news", "Chronicle", 1, s.panel == 1 || s.panel == 2, tight)
         } else {
@@ -237,11 +237,12 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
             let era = v.style(micro(ICE))
             let pace = v.style(typeset(MIST, 12.0, ui.FACE_MONO, 0.0))
             v.row("era", ui.Box { align: .Center }) { mut v =>
-                v.text("age", std.text.ascii_upper_str(age_name(vanguard(c))), era)
+                let rank = std.text.ascii_upper_str(age_name(vanguard(c)))
+                v.text("age", if c.cultures.is_empty() { rank.clone() } else { "$rank  ↗" }, era)
                 v.space()
                 v.text("pace", "${tick_label(c)} / step", pace)
             }
-            v.on_click(.Panel(POWER))
+            v.on_click(.Panel(if c.cultures.is_empty() || ancient(c) { POWER } else { PEOPLES }))
         }
         v.row("places", ui.Box { justify: .SpaceBetween }) { mut v =>
             statistic(mut v, "countries", if ancient(c) { "Peoples" } else { "Countries" }, c.sovereigns, .Directory)

@@ -106,4 +106,62 @@ test "the Origins atlas and Peoples panel show inhabited places at compact size"
     screen.input_with(mut s, .Activate { id: root.child("nav").child("economy") }, draw, on)
     let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
     assert screen.rect_of(panel.child("ideas")).is_some()
+
+    s.world.civil.month = 500
+    refine_clock(mut s.world.civil, 6)
+    s.world.civil.exchange = Exchange.open()
+    s.world.civil.begin_power(s.world.places)
+    for k in 0..11u64 {
+        let id = k * 8
+        s.world.civil.cultures[id].stage = std.num.min(8u64, k)
+        s.world.civil.cultures[id].space = k == 9
+        s.world.civil.cultures[id].ai = k == 10
+    }
+    s.world.civil.prepare_display(s.world.places)
+    s.selected = 64
+    s.world.civil.cultures[64].contact = 8
+    show_page(mut s, PEOPLES)
+    screen.invalidate()
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let missing = ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    let floor = screen.rect_of(root.child("floor")) ?? missing
+    let history = screen.rect_of(panel.child("history")) ?? missing
+    assert history.h > 0.0 && history.y + history.h <= floor.y + 1.0
+    for k in 0..11u64 { assert screen.rect_of(panel.index(k)).is_some() }
+    screen.input_with(mut s, .Activate { id: panel.index(8) }, draw, on)
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    screen.input_with(mut s, .Activate { id: panel.child("era") }, draw, on)
+    assert s.panel == DISCOVERIES && s.selected == 64
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let links = screen.rect_of(panel.child("links")) ?? missing
+    assert links.h > 0.0 && links.y + links.h <= floor.y + 1.0
+    assert screen.rect_of(panel.child("flight")).is_some() && screen.rect_of(panel.child("compute")).is_some()
+}
+
+test "Origins flights need an operating carrier and two powered cities" {
+    let w = World { tiles: [], places: mission_sites() }
+    let c = opening(0, 0).replay(w.places, 0)
+    c.month = 55
+    refine_clock(mut c, 6)
+    c.exchange = Exchange.open()
+    c.begin_power(w.places)
+    c.exchange.producers[6] = 1
+    c.power.firms[0] = Firm { sector: 6, hq: 0, key: 6, born: 2 }
+    for id in [0u64, 8, 16, 24] {
+        c.towns[id].city = true
+        if id != 16 { c.cultures[id].stage = 7 }
+    }
+    c.power.states[8].blackout = 60
+    c.prepare_display(w.places)
+    assert aviation(c) && route_count(c) == 1
+    w.civil = c.clone()
+    let f = w.flight(7, 0.0)
+    assert (f.origin == 0 && f.destination == 24) || (f.origin == 24 && f.destination == 0)
+    c.cultures[0].stage = 4
+    c.prepare_display(w.places)
+    assert !aviation(c)
+    c.power.states[8].blackout = 0
+    c.power.firms[0].until = c.month + 1
+    c.prepare_display(w.places)
+    assert !aviation(c)
 }

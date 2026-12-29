@@ -47,7 +47,7 @@ priv fn tick_label(c: Society) -> str {
 }
 
 priv fn aviation(c: Society) -> bool {
-    c.cultures.is_empty() || (c.exchange.live() && c.exchange.producers[6] > 0)
+    c.cultures.is_empty() || c.airports.len() >= 2
 }
 
 // The shared clock determines detail, never a region's capabilities.

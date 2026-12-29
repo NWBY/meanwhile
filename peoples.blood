@@ -1,5 +1,13 @@
 namespace meanwhile
 
+priv const PEOPLES: u64 = 11
+priv const DISCOVERIES: u64 = 12
+
+priv fn age_ink(age: u64) -> u64 {
+    [0xffbd83u64, 0xe9b187, 0xfda073, 0xfe895c, 0xff795d, 0xf85649,
+        0xff4258, 0xf273a0, 0xe88ec1, 0xdaaff7, 0xf7defa][age]
+}
+
 // Count occupied regions independently of their current rulers. A realm
 // can contain cultures at different stages of development.
 priv fn vanguard(c: Society) -> u64 {
@@ -12,13 +20,13 @@ priv fn vanguard(c: Society) -> u64 {
 
 priv fn peoples_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let c = s.world.civil
-    let counts = Vec.filled<u64>(6, 0)
-    let sample = Vec.filled<u64>(6, STATES)
+    let counts = Vec.filled<u64>(11, 0)
+    let sample = Vec.filled<u64>(11, STATES)
     let inhabited = 0u64
     let losses = 0u64
     for i in 0..STATES {
         if c.nations[i].population == 0 { continue }
-        let k = c.cultures[i].stage
+        let k = local_age(c, i)
         counts[k] += 1
         inhabited += 1
         losses += c.cultures[i].losses
@@ -27,33 +35,43 @@ priv fn peoples_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let h = v.style(micro(ICE))
     let text = v.style(typeset(INK, 15.0, ui.FACE_SEMIBOLD, -0.15))
     let small = v.style(lettering(MIST, 13.0, 0.0))
-    let rule = v.style(ui.Style { bg: .Some(tint(ICE)) })
+    let rows = 0u64
+    for n in counts { if n > 0 { rows += 1 } }
+    let dense = rows > (if height < 585.0 { 5u64 } else { 7u64 })
     let hover = v.style(hover_surface())
-    page_title(mut v, "Peoples")
+    v.row("title", ui.Box { align: .Center }) { mut v =>
+        page_title(mut v, "Peoples")
+        v.space()
+        if !ancient(c) { link(mut v, "back", "Power  ↗", .Panel(POWER), true) }
+    }
     v.text("scope", "REGIONS BY AGE   /   $inhabited", h)
     line(mut v, "top")
-    for i in 0..6u64 {
-        let k = 5 - i
+    for i in 0..11u64 {
+        let k = 10 - i
+        let rule = v.style(ui.Style { bg: .Some(tint(age_ink(k))) })
         let id = sample[k]
         if id == STATES { continue }
-        v.col_ix(k, ui.Box { gap: 5.0, style: hover }) { mut v =>
+        v.col_ix(k, ui.Box { gap: if dense { 2.0 } else { 5.0 }, style: hover }) { mut v =>
             v.row("stage", ui.Box { align: .Center }) { mut v =>
                 v.text("name", age_name(k), text)
                 v.space()
+                if dense { v.text("visit", "${c.country(id)}  ↗   ", small) }
                 v.text("count", "${counts[k]}", text)
             }
             v.rect("share", ui.Box { w: .Fixed(std.num.max(2.0f32, (PANEL - 56.0) * counts[k].to_f32() / inhabited.to_f32())), h: .Fixed(3.0), style: rule })
-            v.row("sample", ui.Box { align: .Center }) { mut v =>
-                v.text("idea", breakthrough(k), small)
-                v.space()
-                v.text("visit", "${c.country(id)}  ↗", small)
+            if !dense {
+                v.row("sample", ui.Box { align: .Center }) { mut v =>
+                    v.text("idea", breakthrough(k), small)
+                    v.space()
+                    v.text("visit", "${c.country(id)}  ↗", small)
+                }
             }
         }
         v.on_click(.Locate(id))
     }
     v.space()
-    if height > 585.0 { detail(mut v, "lost", "Discoveries lost to disasters", grouped(losses)) }
-    detail(mut v, "free", "Independent peoples", "${c.sovereigns}")
+    if height > 585.0 { detail(mut v, "lost", "Discoveries lost", grouped(losses)) }
+    if !dense || height > 585.0 { detail(mut v, "free", "Independent peoples", "${c.sovereigns}") }
     detail(mut v, "settled", "Inhabited places", grouped(SETTLEMENTS - c.ruins))
     control(mut v, "history", "Read chronicle", .Panel(1), false)
 }
@@ -66,14 +84,15 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     let t = c.towns[s.selected]
     let culture = c.cultures[id]
     let k = culture.stage
+    let age = local_age(c, id)
     let h = v.style(micro(ICE))
     page_title(mut v, w.place_name(s.selected))
     if t.people == 0 {
         v.text("empty", "NO CURRENT SETTLEMENT", h)
-        control(mut v, "others", "Find a people", .Panel(POWER), true)
+        control(mut v, "others", "Find a people", .Panel(PEOPLES), true)
         return
     }
-    v.text("kind", "${c.country(id)}   /   ${age_name(k)}", h)
+    v.text("kind", "${c.country(id)}   /   ${age_name(age)}", h)
     line(mut v, "top")
     detail(mut v, "people", "Residents", grouped(t.people.to_u64()))
     detail(mut v, "yield", if k == 0 { "Food gathered" } else { "Harvest" }, grouped(t.output.to_u64()))
@@ -81,19 +100,52 @@ priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
     if height > 570.0 { detail(mut v, "homes", "Shelter capacity", grouped(t.housing.to_u64())) }
     line(mut v, "middle")
     v.text("region", "REGIONAL KNOWLEDGE", h)
-    detail(mut v, "ideas", "Latest discovery", breakthrough(k))
-    if k < 5 {
-        gauge(mut v, "next", breakthrough(k + 1), std.num.min(100, 100 * culture.knowledge / learning_cost(c, id, k)), false)
+    detail(mut v, "ideas", "Milestone", breakthrough(age))
+    if k < 8 {
+        let pct = std.num.min(100, 100 * culture.knowledge / learning_cost(c, id, k))
+        gauge(mut v, "next", breakthrough(k + 1), pct, false)
+        if pct == 100 {
+            let missing = ["Food or population", "Ore or population", "Ore or population", "Roads or surplus",
+                "Cities or trade", "Materials, energy or surplus", "Ore, roads or surplus", "Power or equipment"][k]
+            detail(mut v, "waiting", "Needs", missing)
+        }
+    } else {
+        let cost = learning_cost(c, id, 8)
+        if culture.space { detail(mut v, "flight", "Spaceflight", "Established") }
+        else {
+            gauge(mut v, "flight", "Spaceflight", std.num.min(100, 100 * culture.propulsion / cost), false)
+            if !launch_ready(c, id) { detail(mut v, "launch", "Needs", "Engines and materials") }
+        }
+        if culture.ai { detail(mut v, "compute", "Machine learning", "Established") }
+        else {
+            gauge(mut v, "compute", "Machine learning", std.num.min(100, 100 * culture.computing / (cost + 95)), false)
+            if !compute_ready(c, id) { detail(mut v, "chips", "Needs", "Chips, power and labs") }
+        }
+    }
+    if k >= 6 {
+        detail(mut v, "drive", "Industrial power", if culture.drive == 1 { "Water" } else { "Steam" })
+    } else if culture.guild != 0 && ancient(c) {
+        detail(mut v, "guild", "Trading house", company_name(culture.guild))
+    }
+    if height >= 585.0 && culture.first_industry > 0 {
+        detail(mut v, "factory", "First mechanised", date_at(c, culture.first_industry))
+    }
+    if height >= 585.0 && culture.taught < STATES {
+        detail(mut v, "teacher", "Learned from", "${c.country(culture.taught)}  ↗")
+        v.on_click(.Locate(culture.taught))
     }
     detail(mut v, "losses", "Discoveries lost", "${culture.losses}")
     if culture.contact < STATES && k > 0 {
         detail(mut v, "contact", "Trading partner", "${c.country(culture.contact)}  ↗")
         v.on_click(.Locate(culture.contact))
     }
-    if height > 570.0 {
+    if height > 570.0 && k < 6 {
         detail(mut v, "reserves", "Food reserves", grouped(g.grain.to_u64()))
         detail(mut v, "roads", "Roads", "${g.roads}")
     }
     v.space()
-    control(mut v, "local", "Local history", .Panel(2), false)
+    v.row("links", ui.Box { gap: 8.0 }) { mut v =>
+        control(mut v, "local", "Local history", .Panel(2), false)
+        control(mut v, "compare", "All peoples", .Panel(PEOPLES), true)
+    }
 }

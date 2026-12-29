@@ -166,12 +166,12 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
     if target is .Some(id) {
         let panel = s.panel
         s.locate(id)
-        if panel == 4 || panel == 3 { s.panel = panel }
+        if panel == 4 || panel == 3 || panel == DISCOVERIES { s.panel = panel }
         return
     }
     if s.world.pick(cam, x, y, s.orbit.zoom) is .Some(id) {
         s.hidden = false
-        if s.panel != 3 && s.panel != 4 { show_page(mut s, 0) }
+        if s.panel != 3 && s.panel != 4 && s.panel != DISCOVERIES { show_page(mut s, 0) }
         s.selected = id
         s.orbit.spin = false
         s.find("")
@@ -414,7 +414,9 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             s.locate(if ancient(s.world.civil) && s.world.civil.towns[index].people == 0 { next } else { index })
         }
         .Flight => {
-            s.route = (s.route + 1) % ROUTES
+            let count = route_count(s.world.civil)
+            if count == 0 { return move commands }
+            s.route = (s.route + 1) % count
             let flight = s.world.flight(s.route, s.time)
             let point = flight.position(s.world, 0.0)
             s.orbit.lon = std.f64.atan2(point.x, point.z)
@@ -505,8 +507,9 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
 }
 
 pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
-    let origins = layer == "--preview-origins" || layer == "--preview-ages" || layer == "--preview-origins-small"
-    let compact = layer == "--preview-origins-small" || layer == "--preview-projects-small" || layer == "--preview-compact" || layer == "--preview-power-small"
+    let mixed = layer == "--preview-mixed" || layer == "--preview-research" || layer == "--preview-mixed-small"
+    let origins = mixed || layer == "--preview-origins" || layer == "--preview-ages" || layer == "--preview-origins-small"
+    let compact = layer == "--preview-mixed-small" || layer == "--preview-origins-small" || layer == "--preview-projects-small" || layer == "--preview-compact" || layer == "--preview-power-small"
     let width = if compact { 944.0f32 } else { 1180.0f32 }
     let height = if compact { 656.0f32 } else { 830.0f32 }
     let window = ui.Window.open(width, height, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
@@ -517,7 +520,7 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     s.ready = true
     if origins || layer == "--preview-modern" {
         let j = opening(s.world.seed, if origins { 0 } else { 2 })
-        let step = if layer == "--preview-ages" { 92u64 } else { j.through }
+        let step = if layer == "--preview-ages" { 456u64 } else { j.through }
         s.world.civil = j.replay(s.world.places, step)
         s.live_month = step
         s.rehearsing = false
@@ -525,6 +528,22 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
         s.lead = front_page(s.world.civil)
         if origins { s.speed = 5 }
         if layer == "--preview-ages" { show_page(mut s, POWER) }
+        if mixed {
+            while ancient(s.world.civil) && s.world.civil.month < 8000 { s.world.civil.advance(s.world.places) }
+            if ancient(s.world.civil) { return false }
+            for _ in 0..1800u64 { s.world.civil.advance(s.world.places) }
+            s.live_month = s.world.civil.month
+            show_page(mut s, PEOPLES)
+            if layer == "--preview-research" {
+                for id in 0..STATES {
+                    if s.world.civil.cultures[id].stage == 8 {
+                        s.locate(id)
+                        show_page(mut s, DISCOVERIES)
+                        break
+                    }
+                }
+            }
+        }
     }
     if layer == "--preview-create" { s.creating = true; s.seed_text = "3751" }
     if layer == "--preview-press" || layer == "--preview-records" {
@@ -650,6 +669,11 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             }
         }
         let previous = report.previous
+        // A rewind replaces simulation state. Keep the known clock scales
+        // for future slider labels on the display copy only.
+        if s.reviewing && report.civil.epochs.len() < s.world.civil.epochs.len() {
+            report.civil.epochs = s.world.civil.epochs.clone()
+        }
         s.world.civil.adopt(move report)
         s.lead = front_page(s.world.civil)
         if s.panel == 0 && (s.listing == "Cities" || s.listing == "Towns" || s.sovereigns_only) {

@@ -95,6 +95,7 @@ pub struct Society {
     exchange: Exchange = Exchange {}
     power: Affairs = Affairs {}
     bands: Vec<Band> = []
+    airports: Vec<u64> = []
     change: i64 = 0
     sky: Atmosphere = Atmosphere {}
     month: u64 = 0

@@ -296,7 +296,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
 pub fn World.kind(w: World, id: u64) -> str {
     if !w.civil.first_settled.is_empty() && w.civil.first_settled[id] == 0 { return "Unsettled" }
     if w.civil.towns[id].people == 0 { return "Abandoned" }
-    if ancient(w.civil) {
+    if !industrialised(w.civil, w.places[id].country) {
         if w.civil.towns[id].city { return "City" }
         if local_age(w.civil, w.places[id].country) == 0 { return "Camp" }
         return "Village"

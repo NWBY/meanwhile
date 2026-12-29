@@ -10,9 +10,22 @@ pub struct Flight {
     progress: f64, duration: f64, angle: f64
 }
 
+priv fn route_count(c: Society) -> u64 {
+    if c.cultures.is_empty() { return ROUTES }
+    let n = c.airports.len()
+    if n < 2 { return 0 }
+    std.num.min(ROUTES, std.num.min(n * 2, n * (n - 1) / 2))
+}
+
 pub fn World.flight(w: World, route: u64, time: f64) -> Flight {
     let a = (route * 73 + 17) % CITIES
     let b = (a + 1 + (route * 589 + 138) % (CITIES - 1)) % CITIES
+    let n = w.civil.airports.len()
+    if n >= 2 {
+        let r = route % route_count(w.civil)
+        a = w.civil.airports[r % n]
+        b = w.civil.airports[(r + 1 + r / n) % n]
+    }
     let angle = std.f64.acos(std.num.clamp(w.places[a].pos.dot(w.places[b].pos), -1.0, 1.0))
     let duration = 28.0 + 97.0 * angle
     let t = (time / duration + route.to_f64() * 0.61803398875).rem_euclid(2.0)
@@ -37,11 +50,12 @@ pub fn Flight.position(f: Flight, w: World, offset: f64) -> GlobePoint {
 }
 
 priv fn air_traffic(mut frame: Canvas, world: World, cam: Camera, time: f64, highlight: u64) {
-    for route in 0..ROUTES {
+    let count = route_count(world.civil)
+    for route in 0..count {
         let flight = world.flight(route, time)
         let pin = cam.place(flight.position(world, 0.0))
         if pin.z < 0.04 || pin.x < 0 || pin.y < 0 || pin.x >= frame.w || pin.y >= frame.h { continue }
-        let active = highlight == route
+        let active = highlight % count == route
         let length = if active { 86i64 } else { 9i64 }
         for n in 0..length {
             let tail = cam.place(flight.position(world, -n.to_f64() * 73.0 / cam.radius))
@@ -141,7 +155,7 @@ priv fn hearths(mut frame: Canvas, world: World, cam: Camera, time: f64) {
     let sun = solar(time)
     for i in 0..STATES {
         let t = world.civil.towns[i]
-        if t.people == 0 { continue }
+        if t.people == 0 || industrialised(world.civil, i) { continue }
         let centre = world.places[i].pos
         let night = centre.dot(sun) < 0.0
         if !night && world.civil.cultures[i].stage > 0 { continue }
@@ -196,8 +210,8 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
     let quiet = panel == WORLD && !o.political
     let early = ancient(world.civil)
     if (quiet || atlas) && !world.civil.towns.is_empty() {
-        if early { hearths(mut frame, world, cam, time) }
-        else { satellites(mut frame, world, cam, time) }
+        if !world.civil.cultures.is_empty() { hearths(mut frame, world, cam, time) }
+        if !early { satellites(mut frame, world, cam, time) }
     }
     if atlas && aviation(world.civil) { air_traffic(mut frame, world, cam, time, route) }
     if economy && !world.civil.nations.is_empty() { commerce(mut frame, world, cam, time, selected) }
@@ -215,6 +229,9 @@ pub fn Canvas.markers(mut frame: Canvas, world: World, o: Orbit, time: f64, sele
         let x = pt.x
         let y = pt.y
         let ink: u64 = if i == selected { ICE } else if i == world.home { 0xffbf76 } else { 0xffebbb }
+        if panel == PEOPLES || (panel == POWER && early) {
+            ink = age_ink(local_age(world.civil, world.places[i].country))
+        }
         let major = i < STATES || j < 2
         let t = world.civil.towns[i]
         let r = if j == 0 { 2i64 } else if major { 1i64 } else { 0i64 }

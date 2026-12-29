@@ -292,7 +292,7 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             // Stable load shedding. As supply recovers, neighbourhoods
             // come back online in the reverse order in which they went dark.
             let dark = cut > 0 && jitter(id.to_i64(), 1312) < cut * 10
-            sky.brightness.push(if dark { 0 } else if early { std.num.min(60, town.people / 180).to_u32() } else { std.num.min(512, size).to_u32() })
+            sky.brightness.push(if dark { 0 } else if !industrialised(w.civil, w.places[id].country) { std.num.min(60, town.people / 180).to_u32() } else { std.num.min(512, size).to_u32() })
         }
     }
     // With a stationary camera, wind and sunlight move very slowly. Refresh

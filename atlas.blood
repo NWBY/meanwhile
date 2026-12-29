@@ -20,12 +20,12 @@ priv fn globe_input(move e: ui.InputEvent) -> ui.Reply<Action> {
 }
 
 priv fn label_name(s: Desk, label: MapLabel) -> str {
-    if is_power(s.panel) && s.panel != COMPANIES {
+    if (is_power(s.panel) || s.panel == PEOPLES) && s.panel != COMPANIES {
         if s.panel == LEADERS && !s.world.civil.power.states.is_empty() {
-            let o = s.world.civil.power.states[label.id]
+            let o = s.world.civil.power.states[s.world.places[label.id].country]
             return "${family(o.leader)}  ${o.approval}%"
         }
-        return std.text.ascii_upper_str(s.world.civil.country(label.id))
+        return std.text.ascii_upper_str(s.world.civil.country(s.world.places[label.id].country))
     }
     if s.orbit.political && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(s.world.civil.country(label.id)) }
     s.world.place_name(label.id)
@@ -119,6 +119,8 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let town = w.civil.towns[s.selected]
     let gap = if height < 570.0 { 7.0f32 } else { 11.0f32 }
     v.col("inspector", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), pad: ui.Insets { left: 32.0, top: 16.0, right: 24.0, bottom: 16.0 }, gap, style: bg }) { mut v =>
+        if s.panel == PEOPLES { peoples_panel(s, mut v, height); return }
+        if s.panel == DISCOVERIES { subsistence(s, mut v, height); return }
         if s.panel == PRESS { press_panel(s, mut v, height); return }
         if s.panel == PROJECTS { project_panel(s, mut v, height); return }
         if is_power(s.panel) {
@@ -134,7 +136,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             return
         }
         if s.panel == 3 {
-            if ancient(w.civil) { subsistence(s, mut v, height) } else { economy_panel(s, mut v, height) }
+            if !industrialised(w.civil, place.country) { subsistence(s, mut v, height) } else { economy_panel(s, mut v, height) }
             return
         }
         v.row("index", ui.Box { align: .Center }) { mut v =>
@@ -183,7 +185,10 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             if !w.civil.first_settled.is_empty() {
                 let first = w.civil.first_settled[s.selected]
                 detail(mut v, "first", "First settled", if first == 0 { "Never" } else { date_at(w.civil, first - 1) })
-                if state.population > 0 { detail(mut v, "era", "Local age", age_name(local_age(w.civil, place.country))) }
+                if state.population > 0 {
+                    detail(mut v, "era", "Local age", "${age_name(local_age(w.civil, place.country))}  ↗")
+                    v.on_click(.Panel(DISCOVERIES))
+                }
             } else if w.seed > 0 {
                 detail(mut v, "language", language(w.seed, place.country), "“${local_word(w.seed, place.country, 0)}” means home")
                 detail(mut v, "culture", "Tradition", tradition(w.seed, place.country))
@@ -221,7 +226,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
                 }
             }
             v.space()
-            if height >= 482.0 && ancient(w.civil) {
+            if height >= 482.0 && !industrialised(w.civil, place.country) {
                 let culture = w.civil.cultures[place.country]
                 line(mut v, "two")
                 if culture.inherited < STATES {

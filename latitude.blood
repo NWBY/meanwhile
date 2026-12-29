@@ -27,9 +27,21 @@ pub fn Society.prepare_cached(mut c: Society, places: Vec<Place>, mut cache: Clo
     c.sky.prepare_clouds(mut cache)
     c.bands = Vec.filled<Band>(BANDS, Band {})
     c.change = 0
+    // Build the route index once per published edition, off the render thread.
+    c.airports.clear()
+    let carrier = false
+    if !c.cultures.is_empty() && c.exchange.live() && c.exchange.producers[6] > 0 {
+        for f in c.power.firms {
+            if f.active && f.sector == 6 && f.output >= 55 && f.until <= c.month { carrier = true; break }
+        }
+    }
     for i in 0..places.len() {
         let band = band_index(places[i].cell)
         let n = c.towns[i].people
+        if carrier && n > 0 && c.towns[i].city {
+            let id = places[i].country
+            if c.cultures[id].stage >= 7 && c.power.states[id].blackout < 20 { c.airports.push(i) }
+        }
         c.change += c.towns[i].change
         c.bands[band].residents += n
         if n > c.bands[band].peak {
