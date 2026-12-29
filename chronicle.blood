@@ -23,7 +23,7 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
-        .Mission => "${project_name(w.civil.projects[h.other].key)}   ·   ${mission_name(h.amount.to_u64())}"
+        .Mission => "${project_name(w.civil.projects[h.other].key)}   ·   ${mission_name(w.civil.projects[h.other].reports[h.amount.to_u64()].kind)}"
         .Power => power_head(w, h)
         .Alert => if h.cause == .Hurricane { "Hurricane ${cyclone_name(h.other)} forms" } else { "${hazard_name(h.cause)} near $place" }
         .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
@@ -53,7 +53,7 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
-        .Mission => "${w.place_name(h.at)}   ·   ${mission_effect(h.amount.to_u64())}"
+        .Mission => "${w.place_name(h.at)}   ·   ${outcome(w.civil.projects[h.other].reports[h.amount.to_u64()])}"
         .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"

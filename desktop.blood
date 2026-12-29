@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
+    ProjectsList, Project { key: u64 }, Report { story: u64 }, Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
     Harbour, Borders, Reset, Explore, Flight, Directory, Residents, Page { offset: u64 }, Locate { id: u64 }, Query { text: str },
@@ -10,6 +10,8 @@ priv enum Action {
 }
 
 priv struct Desk {
+    directory: bool = false
+    project: u64 = 0
     panel: u64 = WORLD
     ranking: u64 = 0
     supply_view: bool = false
@@ -112,7 +114,7 @@ priv fn Desk.find(mut s: Desk, query: str) {
 
 priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
     let cam = Camera.new(s.orbit, s.map_width, s.map_height)
-    if !is_power(s.panel) && weather_hit(s.world, cam, x, y) is .Some(index) {
+    if !is_power(s.panel) && s.panel != PROJECTS && weather_hit(s.world, cam, x, y) is .Some(index) {
         watch_storm(mut s, index)
         return
     }
@@ -126,7 +128,7 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
     if target.is_none() && !s.hidden && (s.panel == 0 || s.panel == WORLD) {
         for ship in active_fleet(s).ships {
             if (ship.last.signal.ended() && ship.distance == 0.0) || ship.age(s.now) >= 180 { continue }
-            let id = s.world.partner(ship.last)
+            let id = mission_site(s.world, ship)
             let pin = cam.place(s.world.places[id].pos)
             if pin.z > 0.01 && std.f64.abs(x - pin.x.to_f64()) < 9.0 && std.f64.abs(y - pin.y.to_f64()) < 9.0 {
                 target = .Some(id)
@@ -242,6 +244,16 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             if s.panel != page { show_page(mut s, page) }
             inspect_power(mut s, page, slot, true)
         }
+        .ProjectsList => { s.directory = true; s.page_at = 0 }
+        .Project(key) => visit_project(mut s, key)
+        .Report(story) => {
+            if story < s.world.civil.news.len() {
+                let site = s.world.civil.news[story].at
+                s.selected = site
+                s.orbit.focus(s.world.places[site])
+                s.orbit.zoom = 1.4
+            }
+        }
         .Rank => {
             s.ranking = (s.ranking + 1) % 7
             s.page_at = 0
@@ -272,6 +284,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             s.harbour = false
             s.hidden = false
             show_page(mut s, page)
+            if page == PROJECTS { visit_project(mut s, s.project) }
             if is_power(page) {
                 let country = s.world.places[s.selected].country
                 let slot = if page == COMPANIES && s.company < CHARTERS && s.company % STATES == country { s.company } else { country }
@@ -425,7 +438,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
         sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
         if s.hidden { s.labels.clear() } else {
             if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
-            let labels = if is_power(s.panel) {
+            let labels = if s.panel == PROJECTS { project_map(mut frame, s) } else if is_power(s.panel) {
                 power_map(mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.supply_view, s.time)
             } else { frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour) }
             s.labels = move labels
@@ -442,7 +455,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
 }
 
 pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
-    let compact = layer == "--preview-compact" || layer == "--preview-power-small"
+    let compact = layer == "--preview-projects-small" || layer == "--preview-compact" || layer == "--preview-power-small"
     let width = if compact { 944.0f32 } else { 1180.0f32 }
     let height = if compact { 656.0f32 } else { 830.0f32 }
     let window = ui.Window.open(width, height, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
@@ -453,7 +466,9 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     s.ready = true
     if layer == "--preview" { s.rehearsing = false }
     if layer == "--preview-hidden" { s.hidden = true }
-    if compact {
+    if layer == "--preview-projects" || layer == "--preview-projects-small" {
+        sample_projects(mut s)
+    } else if compact {
         for i in 2..BERTHS {
             let provider = if i % 2 == 0 { Provider.Claude } else { Provider.Codex }
             s.demo.observe(Event { provider, session: i + 1, turn: 1, signal: .Survey }, 10)
@@ -712,7 +727,7 @@ priv fn Desk.handle_settings(mut s: Desk) needs { std.sys.Env, std.sys.Fs } {
             } else if e.provider == .Codex {
                 "Review commands in Codex Hooks or /hooks, then send a prompt."
             } else {
-                "Claude Code hooks installed. Send a prompt to launch a vessel."
+                "Claude Code hooks installed. Use a tool to start a project."
             }
         }
         s.edit = .None
@@ -735,7 +750,7 @@ priv fn connections(s: Desk, mut v: ui.View<Action>) {
             let action = if e.installed { "Remove Meanwhile hooks" } else { "Add local activity hooks for all projects" }
             v.text("path", "$action   ·   ${e.path}", info)
             v.text("command", e.command, secondary)
-            v.text("privacy", "Only event types and opaque IDs reach the harbour. Decisions stay in your coding agent.", secondary)
+            v.text("privacy", "A local project ID comes from the working directory. Paths, prompts and tool contents stay out of Orra.", secondary)
         } else {
             v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("title", "AGENT CONNECTIONS", title)

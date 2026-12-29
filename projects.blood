@@ -1,0 +1,216 @@
+namespace meanwhile
+
+priv const PROJECTS: u64 = 9
+
+priv fn current_project(s: Desk) -> u64 {
+    let c = s.world.civil
+    let index = project_index(c, s.project)
+    if s.project != 0 || index == 0 { return index }
+    c.projects.len() - 1
+}
+
+priv fn visit_project(mut s: Desk, key: u64) {
+    show_page(mut s, PROJECTS)
+    s.tour = false
+    s.harbour = false
+    s.hidden = false
+    s.directory = false
+    s.project = key
+    let c = s.world.civil
+    let index = current_project(s)
+    if index >= c.projects.len() {
+        if key > 0 { s.selected = key % STATES; s.orbit.focus(s.world.places[s.selected]) }
+        return
+    }
+    let p = c.projects[index]
+    s.project = p.key
+    s.selected = p.home
+    s.orbit.focus(s.world.places[p.home])
+    s.orbit.zoom = 1.05
+}
+
+priv fn report_limit(height: f32) -> u64 {
+    if height < 450.0 { 2 } else if height < 570.0 { 3 } else if height < 630.0 { 4 } else { 5 }
+}
+
+priv fn report_row(s: Desk, mut v: ui.View<Action>, entry: ProjectReport, compact: bool) {
+    let report = entry.story
+    let h = s.world.civil.news[report]
+    let kind = entry.kind
+    let title = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, -0.1))
+    let muted = v.style(lettering(MIST, 12.0, 0.0))
+    let accent = v.style(lettering(if kind == GRID_AID || kind == RECOVERY || kind == FOOD_AID { EMBER } else { ICE }, 12.0, 0.0))
+    let card = v.style(ui.Style { radius: 7.0, hover_bg: .Some(tint(0x20333f)),
+        bg: .Some(tint(if s.selected == h.at { 0x193336 } else { 0x101e29 })) })
+    v.col_ix(report, ui.Box { style: card, h: .Fixed(if compact { 49.0 } else { 55.0 }), gap: 4.0, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.row("title", ui.Box { align: .Center }) { mut v =>
+            v.text("kind", mission_name(kind), title)
+            v.space()
+            v.text("date", calendar(h.when_month), accent)
+        }
+        v.text("effect", "${s.world.place_name(h.at)}   ·   ${outcome(entry)}", muted)
+    }
+    v.on_click(.Report(report))
+}
+
+priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let index = current_project(s)
+    let n = c.projects.len()
+    let compact = height < 570.0
+    let note = v.style(lettering(MIST, 13.0, 0.0))
+    let accent = v.style(micro(ICE))
+    v.row("project-head", ui.Box { align: .Center, gap: 3.0 }) { mut v =>
+        page_title(mut v, "Projects")
+        v.space()
+        if n > 0 && !s.directory { link(mut v, "list", "All", .ProjectsList, true) }
+        if n > 1 && !s.directory && index < n {
+            link(mut v, "prev", "‹", .Project(c.projects[(index + n - 1) % n].key), false)
+            v.text("count", "${index + 1} / $n", note)
+            link(mut v, "next", "›", .Project(c.projects[(index + 1) % n].key), false)
+        }
+    }
+    if s.directory && n > 0 {
+        project_list(s, mut v, height)
+        return
+    }
+    if index >= n && s.project != 0 {
+        line(mut v, "divider")
+        v.text("id", "${project_name(s.project)}   #${project_code(s.project)}", accent)
+        v.text("waiting", if s.reviewing { "This project starts in a later edition." } else { "Waiting for the first tool result." }, note)
+        if s.reviewing { control(mut v, "return", "Return to live", .Live, true) }
+        return
+    }
+    if n == 0 {
+        line(mut v, "divider")
+        if s.reviewing {
+            v.text("past", "No projects had arrived by this date.", note)
+            control(mut v, "return", "Return to live", .Live, true)
+        } else {
+            v.text("waiting", "SETTLE YOUR FIRST PROJECT", accent)
+            v.text("step1", "Connect Claude Code or Codex.", note)
+            v.text("step2", "Run a task that uses a tool.", note)
+            v.text("step3", "Your project will get a home and a mission.", note)
+            v.text("step4", "Three missions establish an organisation.", note)
+            control(mut v, "connect", "Connections", .Agents, true)
+        }
+        return
+    }
+    let p = c.projects[index]
+    line(mut v, "divider")
+    v.row("name", ui.Box { align: .Center }) { mut v =>
+        v.text("name", project_name(p.key), v.style(typeset(INK, 24.0, ui.FACE_SEMIBOLD, -0.5)))
+        v.space()
+        v.text("code", "#${project_code(p.key)}", accent)
+    }
+    let status = if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
+        else { "${mission_name(FORMED + p.charter)}   ·   Est. ${1842 + p.since / 12}" }
+    v.text("role", status, note)
+    detail(mut v, "home", "Headquarters", "${s.world.place_name(p.home)}, ${country_name(p.home)}  ↗")
+    v.on_click(.Project(p.key))
+    if !compact {
+        detail(mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits")
+        let slot = partner_firm(c, index)
+        if slot < CHARTERS {
+            detail(mut v, "firm", "Backed firm", "${company_name(c.power.firms[slot].key)}  ↗")
+            v.on_click(.Inspect { page: COMPANIES, slot })
+        } else { detail(mut v, "start", "First mission", calendar(p.born)) }
+    }
+    let count = p.reports.len()
+    let limit = report_limit(height)
+    let start = if s.page_at < count { s.page_at } else { 0u64 }
+    let end = std.num.min(start + limit, count)
+    v.row("records", ui.Box { align: .Center, gap: 2.0 }) { mut v =>
+        v.text("title", "ACTIVITY   /   ${p.missions} RUNS", accent)
+        v.space()
+        if start > 0 { link(mut v, "new", "‹", .More(std.num.max(start, limit) - limit), false) }
+        v.text("range", "${start + 1}–$end / $count", note)
+        if end < count { link(mut v, "old", "›", .More(end), false) }
+    }
+    v.col("missions", ui.Box { gap: 5.0 }) { mut v =>
+        for i in start..end { report_row(s, mut v, p.reports[count - i - 1], compact) }
+    }
+}
+
+// Draw just the current page. Work done centuries ago costs no extra
+// frame time. Clicking an entry focuses the settlement that received it.
+priv fn project_map(mut frame: Canvas, s: Desk) -> Vec<MapLabel> {
+    let labels: Vec<MapLabel> = []
+    let w = s.world
+    let c = w.civil
+    if current_project(s) >= c.projects.len() || s.directory { return move labels }
+    let cam = Camera.new(s.orbit, frame.w, frame.h)
+    let p = c.projects[current_project(s)]
+    let n = p.reports.len()
+    let start = if s.page_at < n { s.page_at } else { 0u64 }
+    let end = std.num.min(n, start + report_limit(frame.h.to_f32() + TOOLS))
+    let drawn: Vec<u64> = []
+    for i in start..end {
+        let h = c.news[p.reports[n - i - 1].story]
+        if h.at == p.home || drawn.contains(h.at) { continue }
+        drawn.push(h.at)
+        let rgb = if h.at == s.selected { ICE } else { EMBER }
+        passage(mut frame, w, cam, p.home, h.at, rgb, s.time + i.to_f64(), false)
+    }
+    power_pin(mut frame, mut labels, w, cam, p.home, ICE, true, true)
+    for site in drawn {
+        let selected = s.selected == site
+        power_pin(mut frame, mut labels, w, cam, site, if selected { ICE } else { EMBER }, selected, true)
+    }
+    move labels
+}
+
+// Exercise the same mission selector without reading or writing a journal.
+priv fn sample_projects(mut s: Desk) {
+    s.rehearsing = false
+    for month in 0..1921u64 {
+        if month > 0 { s.world.civil.advance(s.world.places) }
+        if month % 15 != 0 { continue }
+        let run = month / 15
+        let origin = 70 + run % 3 + (1218 + 2411 * (run % 3)) * 1024
+        let provider = if run % 2 == 0 { Provider.Codex } else { Provider.Claude }
+        let e = Event { origin, provider, session: run % 2 + 1, turn: run + 1, signal: .Launch }
+        s.fleet.observe(e, s.now)
+        let .Some(active) = s.fleet.contribution(Event { signal: .Survey, ..e }, s.now) else { continue }
+        let task = s.world.civil.dispatch(s.world.places, Dispatch { month, origin, ticket: active.ticket() })
+        s.fleet.ships[run % 2].destination = task.at
+        s.fleet.ships[run % 2].assignment = task.kind
+    }
+    s.live_month = s.world.civil.month
+    visit_project(mut s, s.fleet.ships[0].last.origin)
+}
+
+priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let n = c.projects.len()
+    let limit = std.num.max(1u64, ((height - 150.0) / 64.0).to_u64())
+    let start = if s.page_at < n { s.page_at } else { 0u64 }
+    let end = std.num.min(n, start + limit)
+    let label = v.style(typeset(INK, 15.0, ui.FACE_MEDIUM, 0.0))
+    let note = v.style(lettering(MIST, 13.0, 0.0))
+    let code = v.style(micro(ICE))
+    v.row("pages", ui.Box { align: .Center }) { mut v =>
+        v.text("title", "ALL PROJECTS", code)
+        v.space()
+        if start > 0 { link(mut v, "prev", "‹", .More(std.num.max(start, limit) - limit), false) }
+        v.text("range", "${start + 1}–$end / $n", note)
+        if end < n { link(mut v, "next", "›", .More(end), false) }
+    }
+    v.col("list", ui.Box { gap: 5.0 }) { mut v =>
+        for j in start..end {
+            let i = n - 1 - j
+            let p = c.projects[i]
+            let row = v.style(ui.Style { radius: 7.0, hover_bg: .Some(tint(0x20333f)),
+                bg: .Some(tint(if s.project == p.key { 0x193336 } else { 0x101e29 })) })
+            v.col_ix(i, ui.Box { h: .Fixed(57.0), gap: 5.0, style: row, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                v.row("item", ui.Box { align: .Center }) { mut v =>
+                    v.text("name", project_name(p.key), label)
+                    v.space()
+                    v.text("code", "#${project_code(p.key)}", code)
+                }
+                v.text("meta", "${mission_name(FORMED + p.charter)}   ·   ${country_name(p.home)}   ·   ${p.missions} runs", note)
+            }
+            v.on_click(.Project(p.key))
+        }
+    }
+}

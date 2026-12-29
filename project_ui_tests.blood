@@ -1,0 +1,70 @@
+namespace meanwhile
+
+test "the agent dock, project directory, activity rows and company investor all open the correct profile" {
+    let s = Desk { ready: true }
+    s.world.places = mission_sites()
+    for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
+    s.world.civil = Society.found(s.world.places)
+    let event = Event { origin: 71, session: 2, turn: 9, provider: .Codex, signal: .Survey }
+    s.fleet.observe(event, 1)
+    for i in 0..12u64 {
+        let _ = s.world.civil.dispatch(s.world.places, Dispatch { month: 0, origin: 70 + i % 2, ticket: i + 20 })
+    }
+    invest(mut s.world.civil, 0, 70, 40)
+    s.world.civil.rank_power()
+    let w = ui.Scene.open<Action>(128, 1180.0, 830.0)
+    let shell = ui.FakeShell {}
+    let root = ui.key("screen")
+    let panel = root.child("atlas").child("inspector")
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: root.child("dock").index(0) }, draw, on)
+    assert s.project == 71 && s.panel == PROJECTS && s.selected == 71
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("project-head").child("list") }, draw, on)
+    assert s.directory
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("list").index(0) }, draw, on)
+    assert s.project == 70 && !s.directory
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let reports = s.world.civil.projects[0].reports
+    let last = reports[reports.len() - 1].story
+    w.input_with(mut s, .Activate { id: panel.child("missions").index(last) }, draw, on)
+    assert s.selected == s.world.civil.news[last].at && s.orbit.zoom == 1.4
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("firm") }, draw, on)
+    assert s.panel == COMPANIES && s.company == 70
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Activate { id: panel.child("sponsor") }, draw, on)
+    assert s.panel == PROJECTS && s.project == 70
+    visit_project(mut s, 99)
+    assert current_project(s) == s.world.civil.projects.len()
+}
+
+test "six compact agent controls and a project log fit above the connection panel" {
+    let s = Desk { ready: true }
+    s.world.places = mission_sites()
+    for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
+    s.world.civil = Society.found(s.world.places)
+    for i in 0..BERTHS {
+        s.fleet.observe(Event { origin: 1800000 + i, provider: .Claude, session: i, turn: 1, signal: .Request }, 0)
+        let _ = s.world.civil.dispatch(s.world.places, Dispatch { month: 0, origin: 1800000, ticket: i + 1 })
+    }
+    visit_project(mut s, 1800000)
+    let w = ui.Scene.open<Action>(128, 944.0, 656.0)
+    let shell = ui.FakeShell {}
+    let root = ui.key("screen")
+    let panel = root.child("atlas").child("inspector")
+    let none = ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    for open in [false, true] {
+        s.agents = open
+        w.invalidate()
+        let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+        let floor = w.rect_of(root.child("floor")) ?? none
+        let rect = w.rect_of(panel.child("missions")) ?? none
+        assert rect.h > 0.0 && rect.y + rect.h <= floor.y + 1.0
+        if !open {
+            let end = w.rect_of(root.child("dock").child("agents")) ?? none
+            assert end.w > 0.0 && end.x + end.w <= 944.0
+        }
+    }
+}

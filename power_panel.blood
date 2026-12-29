@@ -92,6 +92,7 @@ priv fn inspect_power(mut s: Desk, page: u64, index: u64, centre: bool) {
 }
 
 priv fn power_event(s: Desk, article: Story) -> Action {
+    if article.topic == .Mission { return .Project(s.world.civil.projects[article.other].key) }
     let country = s.world.places[article.at].country
     if article.topic == .Power {
         if article.event.business() {
@@ -307,6 +308,15 @@ priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
             detail(mut v, "cash", trading, "${f.cash} cash   ·   ${signed_count(f.profit)} this mo.")
         }
         gauge(mut v, "influence", "Political influence", f.influence, false)
+    }
+    if !compact {
+        for index in 0..w.civil.projects.len() {
+            if partner_firm(w.civil, index) != slot { continue }
+            let key = w.civil.projects[index].key
+            detail(mut v, "sponsor", "Project investor", "${project_name(key)}  ↗")
+            v.on_click(.Project(key))
+            break
+        }
     }
     let second = if slot >= STATES { id } else { id + STATES }
     if w.civil.power.firms[second].active {

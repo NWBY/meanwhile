@@ -143,6 +143,7 @@ pub fn Canvas.render(mut c: Canvas, background: Canvas, fleet: Fleet, time: f64,
     }
     for i in 0..fleet.ships.len() {
         let ship = fleet.ships[i]
+        if ship.destination < SETTLEMENTS && ship.assignment != EXPLORE { continue }
         let lane = i.to_i64() / 2
         let start = 135 + i.to_i64() % 2 * 103
         let end = 435 + i.to_i64() % 2 * 289 - lane * 34

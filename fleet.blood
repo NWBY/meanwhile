@@ -124,7 +124,7 @@ pub fn Fleet.observe(mut f: Fleet, event: Event, now: u64) {
     let _ = f.accept(event, now)
 }
 
-// One scientific contribution per accepted voyage, even after the reef opens.
+// One contribution per accepted turn, even after the reef opens.
 pub fn Fleet.accept(mut f: Fleet, event: Event, now: u64) -> bool {
     f.contribution(event, now).is_some()
 }

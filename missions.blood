@@ -5,12 +5,15 @@ namespace meanwhile
 @derive(Copy, std.Json)
 pub struct Dispatch { month: u64, origin: u64, ticket: u64 }
 
+@derive(Copy)
+pub struct ProjectReport { story: u64, kind: u64, result: i64 }
+
 pub struct Project {
     key: u64
     home: u64
     born: u64
     // Indexed into the Chronicle. The worker publishes only new stories.
-    reports: Vec<u64> = []
+    reports: Vec<ProjectReport> = []
     missions: u64 = 0
     business: u64 = 0
     relief: u64 = 0
@@ -46,12 +49,7 @@ priv fn mission_name(kind: u64) -> str {
 }
 
 priv fn mission_effect(kind: u64) -> str {
-    ["Survey and 25 research points", "Mining jobs created", "Transport capacity expanded",
-        "New jobs and factory investment", "50 research points", "Neighbouring trust improved",
-        "Venture capital invested", "Data network reserves expanded", "Healthcare reserves expanded",
-        "Grid reserves and research funded", "Industrial reserves expanded", "Off-world research funded",
-        "Housing and jobs restored", "Backup power funded", "Emergency grain delivered",
-        "Headquarters established", "Invests in local firms", "Funds research each year", "Funds local relief each year"][kind].clone()
+    ["Headquarters established", "Invests in local firms", "Funds research each year", "Funds local relief each year"][kind - FORMED].clone()
 }
 
 priv fn project_index(c: Society, key: u64) -> u64 {
@@ -59,9 +57,12 @@ priv fn project_index(c: Society, key: u64) -> u64 {
     c.projects.len()
 }
 
-priv fn project_story(mut c: Society, index: u64, at: u64, kind: u64) {
-    c.projects[index].reports.push(c.news.len())
-    c.record(.Mission, at, index, kind.to_i64())
+// Keep the measured effect with its original report. A future census
+// or a change in the firm's name cannot rewrite a project's history.
+priv fn project_story(mut c: Society, index: u64, at: u64, kind: u64, result: i64) {
+    let entry = c.projects[index].reports.len()
+    c.projects[index].reports.push(ProjectReport { story: c.news.len(), kind, result })
+    c.record(.Mission, at, index, entry.to_i64())
 }
 
 // A mission is issued in the live simulation, even when the window is
@@ -176,6 +177,42 @@ priv fn reinforce(mut c: Society, id: u64, kind: u64, amount: i64) {
     c.exchange.deals[i].reserve = std.num.min(28, c.exchange.deals[i].reserve + amount)
 }
 
+priv fn mission_measure(c: Society, index: u64, task: Assignment, id: u64) -> i64 {
+    let k = task.kind
+    if k == RECOVERY { return c.towns[task.at].housing }
+    if k == FOOD_AID { return c.nations[id].grain }
+    if k == PROSPECT || k == FACTORY { return c.towns[task.at].jobs }
+    if k == RAILWAY { return c.nations[id].roads }
+    if k == STARTUP { return c.projects[index].invested }
+    if k == TALKS {
+        let total = 0i64
+        for r in c.power.links { if r.a == id || r.b == id { total += r.trust } }
+        return total
+    }
+    if k == GRID_AID || k == FUSION || k == CLINIC || k == SATELLITE || k == ORBITAL {
+        let service = if k == CLINIC { HEALTH } else if k == SATELLITE { NETWORK }
+            else if k == ORBITAL { EQUIPMENT } else { GRID }
+        return c.exchange.deals[id * SERVICES + service].reserve
+    }
+    c.nations[id].science
+}
+
+priv fn outcome(report: ProjectReport) -> str {
+    let k = report.kind
+    if k >= FORMED { return mission_effect(k) }
+    let count = grouped(report.result.to_u64())
+    if k == RECOVERY { return "Housing restored for $count" }
+    if k == FOOD_AID { return "$count rations delivered" }
+    if k == PROSPECT || k == FACTORY { return "$count jobs created" }
+    if k == RAILWAY { return "+$count transport capacity" }
+    if k == STARTUP { return "$count credits invested" }
+    if k == TALKS { return "+$count diplomatic trust" }
+    if k == GRID_AID || k == FUSION || k == CLINIC || k == SATELLITE || k == ORBITAL {
+        return if report.result > 0 { "+$count pts reserve capacity" } else { "Reserves at capacity" }
+    }
+    "+$count research points"
+}
+
 priv fn deliver_mission(mut c: Society, sites: Vec<Place>, index: u64, task: Assignment) {
     let at = task.at
     let kind = task.kind
@@ -244,12 +281,15 @@ pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assig
     if index == c.projects.len() {
         let home = d.origin % STATES
         c.projects.push(Project { key: d.origin, home, born: c.month })
-        project_story(mut c, index, home, FORMED)
+        project_story(mut c, index, home, FORMED, 0)
     }
     let n = c.projects[index].missions
     let seed = std.hash.wyhash("${d.origin}/${d.ticket}/$n", 417) % 1000000000
     let task = dispatch_target(c, sites, index, seed)
+    let district = sites[task.at].country
+    let before = mission_measure(c, index, task, district)
     deliver_mission(mut c, sites, index, task)
+    let result = mission_measure(c, index, task, district) - before
     c.projects[index].missions += 1
     c.projects[index].endowment = std.num.min(2000, c.projects[index].endowment + 65)
     if n == 2 {
@@ -260,9 +300,9 @@ pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assig
         let home = p.home
         c.projects[index].charter = role
         c.projects[index].since = c.month
-        project_story(mut c, index, home, FORMED + role)
+        project_story(mut c, index, home, FORMED + role, 0)
     }
-    project_story(mut c, index, task.at, task.kind)
+    project_story(mut c, index, task.at, task.kind, result)
     task
 }
 

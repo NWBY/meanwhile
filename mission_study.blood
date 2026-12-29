@@ -42,7 +42,12 @@ pub fn project_study() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
         let p = c.projects[i]
         if p.missions != 150 || p.key != again.projects[i].key || p.invested != again.projects[i].invested { return 1 }
         roles[p.charter] += 1
-        for idx in p.reports {
+        if p.reports.len() != again.projects[i].reports.len() { return 1 }
+        for j in 0..p.reports.len() {
+            let report = p.reports[j]
+            let other = again.projects[i].reports[j]
+            if report.story != other.story || report.kind != other.kind || report.result != other.result { return 1 }
+            let idx = report.story
             let h = c.news[idx]
             let b = again.news[idx]
             if h.topic != .Mission || h.other != i || h.at != b.at || h.amount != b.amount || b.other != i || h.when_month != b.when_month { return 1 }

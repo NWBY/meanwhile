@@ -87,17 +87,25 @@ pub fn World.partner(w: World, event: Event) -> u64 {
     sites[(session * 31 + source + turn) % sites.len()]
 }
 
+priv fn mission_site(w: World, ship: Vessel) -> u64 {
+    if ship.destination < SETTLEMENTS { return ship.destination }
+    if ship.last.origin != 0 { return ship.last.origin % STATES }
+    w.partner(ship.last)
+}
+
 priv fn uplinks(mut frame: Canvas, w: World, cam: Camera, fleet: Fleet, now: u64, time: f64) {
-    let home = w.places[w.home].pos
     for ship in fleet.ships {
         let event = ship.last
         if (event.signal.ended() && ship.distance == 0.0) || ship.age(now) >= 180 { continue }
-        let id = w.partner(event)
+        let project = ship.destination < SETTLEMENTS || event.origin != 0
+        let source = if project { event.identity() % STATES } else { w.home }
+        let home = w.places[source].pos
+        let id = mission_site(w, ship)
         let at = w.places[id].pos
         let colour: u64 = if event.signal == .Request { 0xffc23e }
             else if event.provider == .Claude { 0xff9170 } else { 0x6fffdc }
         let angle = std.f64.acos(std.num.clamp(home.dot(at), -1.0, 1.0))
-        let path = Flight { origin: w.home, destination: id, progress: 0.0, duration: 1.0, angle }
+        let path = Flight { origin: source, destination: id, progress: 0.0, duration: 1.0, angle }
         let length = std.num.clamp((cam.radius * angle).to_i64(), 1, 4096)
         let pulse = (time * 0.24).rem_euclid(1.0)
         for n in 0..length {

@@ -64,6 +64,8 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     let save: Vec<u64> = []
     let apply: Vec<u64> = []
     let failed = false
+    let missions = 0u64
+    let mission_work: Vec<u64> = []
     scope {
         let task = fork { historian(sites, path, jobs, outbox) }
         let first = outbox.recv() ?? Edition { civil: Society {}, failed: true, paused: true, partial: 0, live_month: 0 }
@@ -76,13 +78,19 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
         std.sys.Stdio.write_out("100-year catch-up on worker  ${history.compute_us / 1000} ms\n") ?? ()
         s.world.civil.adopt(move history)
         s.lead = front_page(s.world.civil)
-        for mode in 0..7u64 {
+        for mode in 0..8u64 {
             s.panel = if mode == 0 { WORLD } else { 0 }
             let zoom = if mode == 0 { 1.0f64 } else { 4.2f64 }
             let control: Vec<u64> = []
             let busy: Vec<u64> = []
             s.orbit.zoom = zoom
-            if mode == 6 {
+            if mode == 7 {
+                s.panel = PROJECTS
+                s.project = 70
+                s.selected = 70
+                s.orbit.focus(s.world.places[70])
+                s.orbit.zoom = 1.05
+            } else if mode == 6 {
                 let utility = for rank in s.world.civil.power.ranks[7] {
                     let slot = rank % CHARTERS
                     let f = s.world.civil.power.firms[slot]
@@ -98,10 +106,19 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
             for i in 0..260u64 {
                 let active = (i / 10) % 2 == 1
                 let begin = std.sys.Clock.now()
-                if active { let _ = jobs.send(Work { months: 1 }) }
+                if active && mode == 7 {
+                    // Stress new projects and repeated turns with the same
+                    // worker, census, snapshot, journal and UI as normal play.
+                    let e = Event { origin: 70 + i % 2, provider: if i % 2 == 0 { .Codex } else { .Claude },
+                        session: i % 2 + 1, turn: i + 1, signal: .Launch }
+                    s.fleet.observe(e, 0)
+                    let contribution = s.fleet.contribution(Event { signal: .Survey, ..e }, 0)
+                    let _ = jobs.send(Work { months: 1, contribution })
+                } else if active { let _ = jobs.send(Work { months: 1 }) }
                 if outbox.try_recv() is .Ok(report) {
                     let swap = std.sys.Clock.now()
                     failed = failed || report.failed
+                    if report.note.is_some() { missions += 1; mission_work.push(report.compute_us) }
                     simulation.push(report.compute_us)
                     save.push(report.save_us)
                     pack.push(report.pack_us)
@@ -117,7 +134,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
                     if active { busy.push(elapsed) } else { control.push(elapsed) }
                 }
             }
-            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply"][mode].clone()
+            let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply", "Projects"][mode].clone()
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
         }
@@ -126,6 +143,7 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     }
     while outbox.try_recv() is .Ok(report) {
         failed = failed || report.failed
+        if report.note.is_some() { missions += 1; mission_work.push(report.compute_us) }
         simulation.push(report.compute_us)
         save.push(report.save_us)
         pack.push(report.pack_us)
@@ -133,10 +151,11 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     std.sync.Channel.release(move jobs)
     std.sync.Channel.release(move outbox)
     timing("Compute", mut simulation)
+    timing("Compute with mission", mut mission_work)
     timing("Atomic save", mut save)
     timing("Snapshot + weather texture", mut pack)
     timing("UI adoption", mut apply)
-    if failed || simulation.len() != 910 { return 1 }
+    if failed || simulation.len() != 1040 || missions != 130 { return 1 }
     0
 }
 

@@ -32,6 +32,8 @@ test "a damaged project home attracts a mission that restores real homes and job
     assert task.kind == RECOVERY && task.at == 20
     assert c.towns[20].housing > housing && c.towns[20].jobs > jobs
     assert c.towns[20].housing - housing == c.sky.rebuilt && c.towns[20].repairs + c.sky.rebuilt == 500
+    let result = c.projects[0].reports[1]
+    assert result.result == c.sky.rebuilt && result.kind == RECOVERY
     assert c.projects[0].home == 20 && c.projects[0].relief == 1 && c.balanced(sites)
 }
 
@@ -44,7 +46,7 @@ test "infrastructure work follows an actual supplier and contributes to its reco
     let cash = c.power.firms[0].cash
     let task = c.dispatch(sites, Dispatch { month: c.month, origin: 2, ticket: 20 })
     assert task.kind == GRID_AID && task.at == 2
-    assert c.exchange.deals[2 * SERVICES + GRID].reserve == 19
+    assert c.exchange.deals[2 * SERVICES + GRID].reserve == 19 && c.projects[0].reports[1].result == 14
     assert c.power.firms[0].until == c.month + 3 && c.power.firms[0].cash == cash + 80
     assert partner_firm(c, 0) == 0
     c.power.firms[0].key += SECTORS * CHARTERS
