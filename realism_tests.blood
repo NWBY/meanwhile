@@ -21,3 +21,20 @@ test "deserted cities drop their previous urban share" {
     demography(mut c, 1)
     assert c.people[1].urban == 0
 }
+
+test "scarce deposits stay unique and a link cannot invent metal" {
+    let c = opening(7, 0).replay(mission_sites(), 0)
+    for m in BLOODINIUM..MINERALS {
+        let sources = 0u64
+        for id in 0..STATES { if raw(c, id, m).reserve > 0 { sources += 1 } }
+        assert sources >= 1 && sources <= 2
+    }
+    c.mines[IRON] = Mine { demand: 2 }
+    c.mines[MINERALS] = Mine {}
+    overland(mut c, 0, 1)
+    assert !available(c, 0, IRON)
+    c.mines[MINERALS] = Mine { endowment: 3, mined: 3, output: 3, stock: 3, demand: 1 }
+    overland(mut c, 0, 1)
+    assert raw(c, 0, IRON).supplier == 1 && raw(c, 1, IRON).stock == 1
+    assert resources_balance(c)
+}

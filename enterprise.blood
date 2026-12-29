@@ -102,7 +102,8 @@ priv fn eligible(c: Society, id: u64, sector: u64) -> bool {
     if g.population == 0 || k.stage < 2 { return false }
     if sector == 0 { return true }
     if sector == 1 { return g.ports > 0 && k.stage >= 3 }
-    if sector == 2 || sector == 10 { return deposit(c, id, 811 + sector.to_i64()) >= 350 }
+    if sector == 2 { return raw(c, id, IRON).reserve + raw(c, id, COAL).reserve + raw(c, id, EARTHS).reserve > 0 }
+    if sector == 10 { return raw(c, id, GOLD).reserve > 0 }
     if sector == 9 { return k.stage >= 4 && g.cities > 0 && (g.treaty || k.contact < STATES || g.imports + g.exports > 0) }
     if sector == 21 { return k.stage >= 3 }
     if k.stage < 6 { return false }
@@ -111,7 +112,7 @@ priv fn eligible(c: Society, id: u64, sector: u64) -> bool {
     if sector == 18 { return k.stage >= 8 && g.frontier >= 2 }
     if sector == 26 { return k.stage >= 8 }
     if sector == 28 { return g.frontier >= 4 }
-    if sector == 12 && deposit(c, id, 823) < 580 { return false }
+    if sector == 12 && raw(c, id, OIL).reserve == 0 { return false }
     return g.tech >= c.exchange.sectors[sector].tech
 }
 
@@ -139,6 +140,9 @@ priv fn market_need(c: Society, id: u64, sector: u64) -> i64 {
     let g = c.nations[id]
     let gap = std.num.max(0, g.tech - p.tech)
     let demand = std.num.max(p.base, 105 - gap * 12)
+    if sector == 1 && available(c, id, TIDESTONE) { demand += 24 }
+    if sector == 26 && available(c, id, SUNGLASS) { demand += 30 }
+    if sector == 7 && available(c, id, BLOODINIUM) { demand += 30 }
     if sector == 1 && g.freight != 0 { demand += 12 }
     if sector == 9 && g.treaty { demand += 9 }
     if sector == 13 && g.tech >= 4 { demand += 15 }
@@ -157,7 +161,7 @@ priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
         if year_at(c, c.month) < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
     } else if !eligible(c, id, sector) { return -1000 }
     let resource = jitter(id.to_i64(), 811 + sector.to_i64() + c.seed.to_i64())
-    if (sector == 10 || sector == 12) && resource < 580 { return -1000 }
+    if c.cultures.is_empty() && (sector == 10 || sector == 12) && resource < 580 { return -1000 }
     let expertise = jitter(slot.to_i64() + 491, sector.to_i64()) / 24
     let access = if sector == 1 { std.num.min(28, g.ports) }
         else if p.service == MATERIALS { resource / 32 }

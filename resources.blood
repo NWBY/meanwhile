@@ -1,0 +1,190 @@
+namespace meanwhile
+
+priv const IRON: u64 = 0
+priv const COAL: u64 = 1
+priv const GOLD: u64 = 2
+priv const OIL: u64 = 3
+priv const EARTHS: u64 = 4
+priv const BLOODINIUM: u64 = 5
+priv const TIDESTONE: u64 = 6
+priv const SUNGLASS: u64 = 7
+priv const MINERALS: u64 = 8
+
+priv fn mineral(m: u64) -> str {
+    ["Iron ore", "Coal", "Gold", "Oil", "Rare earths", "Bloodinium", "Tidestone", "Sunglass"][m].clone()
+}
+
+// One lot is a regional allotment of a material. Reserves, output and
+// deliveries are physical quantities. Only the treasury values them in money.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Mine {
+    endowment: i64 = 0
+    reserve: i64 = 0
+    mined: i64 = 0
+    stock: i64 = 0
+    used: i64 = 0
+    supplier: u64 = STATES
+    shipped: i64 = 0
+    received: i64 = 0
+    output: i64 = 0
+    demand: i64 = 0
+}
+
+@derive(Copy, std.Json, bind.Pack)
+pub struct Basin {
+    water: i64 = 0
+    exports: i64 = 0
+    imports: i64 = 0
+    shortfall: i64 = 0
+}
+
+priv fn geology(mut c: Society, sites: Vec<Place>) {
+    c.mines = Vec.filled<Mine>(STATES * MINERALS, Mine {})
+    c.basins = Vec.filled<Basin>(STATES, Basin {})
+    for id in 0..STATES {
+        let latitude = (std.f64.abs(sites[id].pos.y) * 100.0).to_i64()
+        let catchment = deposit(c, id, 617) / 13 + 28 - std.i64.abs(38 - latitude) / 2
+        c.basins[id].water = std.num.clamp(catchment, 5, 100)
+        for m in 0..BLOODINIUM {
+            let grade = deposit(c, id, [813i64, 823, 821, 867, 892][m])
+            let floor = [205i64, 420, 625, 610, 710][m]
+            if grade < floor { continue }
+            let lots = (grade - floor + 55) * [14i64, 11, 12, 13, 15][m]
+            c.mines[id * MINERALS + m] = Mine { endowment: lots, reserve: lots }
+        }
+    }
+    // Separate provinces for each lode. Coastal basins favour Tidestone,
+    // drier land favours Sunglass. There are no mandatory rare ingredients.
+    let taken = Vec.filled<bool>(STATES, false)
+    for m in BLOODINIUM..MINERALS {
+        let count = 1 + deposit(c, m, 1274).to_u64() % 2
+        for n in 0..count {
+            let winner = 0u64
+            let best = -1i64
+            for id in 0..STATES {
+                if taken[id] { continue }
+                let fit = if m == TIDESTONE && sites[id].coastal { 600i64 }
+                    else if m == SUNGLASS { 300 - c.basins[id].water * 3 } else { 0i64 }
+                let score = deposit(c, id, 1470 + (m * 4 + n).to_i64()) + fit
+                if score > best { best = score; winner = id }
+            }
+            taken[winner] = true
+            let lots = 2400 + 3 * deposit(c, winner, 1024)
+            c.mines[winner * MINERALS + m] = Mine { endowment: lots, reserve: lots }
+        }
+    }
+}
+
+priv fn raw(c: Society, id: u64, m: u64) -> Mine { c.mines[id * MINERALS + m] }
+priv fn available(c: Society, id: u64, m: u64) -> bool {
+    let r = raw(c, id, m)
+    r.stock > 0 || (r.used > 0 && r.used == r.demand)
+}
+
+priv fn demand_lots(c: Society, id: u64, m: u64) -> i64 {
+    let g = c.nations[id]
+    let stage = c.cultures[id].stage
+    if g.population == 0 || stage < [1u64, 5, 2, 6, 7, 7, 4, 7][m] { return 0 }
+    if m >= BLOODINIUM { return 1 }
+    if stage < 6 { return 1 }
+    let base = 1 + std.num.min(24, g.population / 2400000)
+    if m == COAL && c.cultures[id].drive == 1 { return 1 }
+    if m == GOLD { return 1 }
+    base + g.tech
+}
+
+priv fn shipment(mut c: Society, src: u64, dst: u64, m: u64, capacity: i64) {
+    let a = raw(c, src, m)
+    let b = raw(c, dst, m)
+    if b.stock >= b.demand || a.stock <= a.demand || a.output == 0 { return }
+    let lots = std.num.min(capacity, std.num.min(a.stock - a.demand, b.demand - b.stock))
+    let value = lots * [3i64, 2, 12, 5, 9, 46, 32, 38][m]
+    c.mines[src * MINERALS + m].stock -= lots
+    c.mines[src * MINERALS + m].shipped += lots
+    c.mines[dst * MINERALS + m].stock += lots
+    c.mines[dst * MINERALS + m].received += lots
+    c.mines[dst * MINERALS + m].supplier = src
+    c.basins[src].exports += value
+    c.basins[dst].imports += value
+}
+
+priv fn overland(mut c: Society, a: u64, b: u64) {
+    if a == b || c.nations[a].invader == b || c.nations[b].invader == a { return }
+    let capacity = 2 + std.num.min(c.nations[a].roads, c.nations[b].roads) / 5
+    for m in 0..MINERALS {
+        shipment(mut c, a, b, m, capacity)
+        shipment(mut c, b, a, m, capacity)
+    }
+}
+
+priv fn extraction(mut c: Society, years: i64) {
+    for id in 0..STATES {
+        c.basins[id].exports = 0
+        c.basins[id].imports = 0
+        c.basins[id].shortfall = 0
+        for m in 0..MINERALS {
+            let r = raw(c, id, m)
+            r.demand = demand_lots(c, id, m) * (if years >= 5 { years / 5 } else { years })
+            r.used = 0
+            r.received = 0
+            r.supplier = STATES
+            r.shipped = 0
+            r.output = 0
+            if r.reserve > 0 && r.demand > 0 && c.nations[id].invader == STATES {
+                let spare = if m >= BLOODINIUM { 8i64 } else { 1 + std.num.min(8, c.nations[id].roads / 6) }
+                let required = std.num.max(0, r.demand + spare - r.stock)
+                r.output = std.num.min(r.reserve, required)
+                if r.mined == 0 && r.output > 0 && m >= BLOODINIUM { c.record(.Lode, id, m, r.reserve) }
+                r.reserve -= r.output
+                r.mined += r.output
+                r.stock += r.output
+                if r.reserve == 0 { c.record(.Exhaustion, id, m, r.mined) }
+            }
+            c.mines[id * MINERALS + m] = r
+        }
+    }
+    if ancient(c) {
+        for id in 0..STATES { let near = c.nations[id].neighbour; overland(mut c, id, near) }
+    } else {
+        for i in 0..c.power.links.len() {
+            let r = c.power.links[i]
+            if r.embargo <= c.month { overland(mut c, r.a, r.b) }
+        }
+    }
+    for id in 0..STATES {
+        for m in 0..MINERALS {
+            let r = raw(c, id, m)
+            r.used = std.num.min(r.demand, r.stock)
+            r.stock -= r.used
+            if m < BLOODINIUM { c.basins[id].shortfall += r.demand - r.used }
+            c.mines[id * MINERALS + m] = r
+        }
+    }
+}
+
+// Military pressure is strongest when domestic supply has actually failed.
+priv fn rivalry(c: Society, a: u64, b: u64) -> bool {
+    if c.mines.is_empty() { return false }
+    for m in 0..MINERALS {
+        let x = raw(c, a, m)
+        if x.demand > x.used && raw(c, b, m).reserve > 0 { return true }
+    }
+    false
+}
+
+priv fn resources_balance(c: Society) -> bool {
+    if c.mines.is_empty() { return c.cultures.is_empty() }
+    if c.mines.len() != STATES * MINERALS || c.basins.len() != STATES { return false }
+    let net = 0i64
+    for b in c.basins { net += b.exports - b.imports }
+    for m in 0..MINERALS {
+        let cargo = 0i64
+        for id in 0..STATES {
+            let x = raw(c, id, m)
+            if x.reserve < 0 || x.stock < 0 || x.reserve + x.mined != x.endowment { return false }
+            cargo += x.shipped - x.received
+        }
+        if cargo != 0 { return false }
+    }
+    net == 0
+}

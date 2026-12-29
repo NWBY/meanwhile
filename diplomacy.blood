@@ -96,7 +96,7 @@ priv fn attempt_campaign(mut c: Society, from: u64, to: u64, index: u64) {
     if !crisis || c.month + 1 != general.until || !c.free_army(from) || !c.free_army(to) { return }
     let rival = c.power.links[index].trust
     let hawk = general.agenda() == 3 || general.agenda() == 4 || general.despot
-    let opportunity = c.nations[to].unrest >= 26 || rival < -35
+    let opportunity = c.nations[to].unrest >= 26 || rival < -35 || (rival < 0 && rivalry(c, from, to))
     if !hawk || !opportunity || general.readiness < 40 || c.nations[from].unrest > 38 { return }
     if military_weight(c, from) + general.bold() * 300 < military_weight(c, to) * 3 / 4 { return }
     // War breaks promises even on a former partner's route.
@@ -153,7 +153,7 @@ priv fn relations(mut c: Society, i: u64) {
         }
         let o = c.power.states[from].clone()
         let hawk = o.agenda() == 3 || o.agenda() == 4 || o.despot
-        let risk = 3 + o.bold() / 6 + (if hawk { 33i64 } else { 0 }) + c.nations[to].unrest / 3
+        let risk = 3 + (if hawk && rivalry(c, from, to) { 16i64 } else { 0 }) + o.bold() / 6 + (if hawk { 33i64 } else { 0 }) + c.nations[to].unrest / 3
         if r.trust < -24 && r.embargo <= c.month && die < 70 && !hostile {
             r.embargo = c.month + 12
             c.report(from, .Sanctions, to, 12)

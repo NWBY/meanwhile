@@ -13,12 +13,14 @@ test "local industry follows resources across calendar dates" {
     let cell = air_index(sites[id].cell)
     c.sky.field[cell].high = true
     c.sky.field[cell].soil = 65
+    c.mines[IRON].stock = 1
     let other = c.clone()
+    other.mines[COAL].stock = 1
     for i in 0..STATES {
         if deposit(c, i, 617) > deposit(c, i, 823) {
             c.sky.field[air_index(sites[i].cell)].high = true
             c.sky.field[air_index(sites[i].cell)].soil = 65
-            assert primary_drive(c, i, sites, true) == 1
+            assert primary_drive(c, i, sites) == 1
             break
         }
     }
@@ -58,6 +60,7 @@ test "machine learning and spaceflight are independent and can be lost" {
     assert !c.cultures[0].ai && !c.cultures[0].space
     c.power.firms[0] = Firm { hq: 0, key: 7, sector: 7, born: 1, output: 0 }
     assert !compute_ready(c, 0)
+    c.mines[EARTHS].stock = 1
     c.power.firms[0].output = 100
     assert compute_ready(c, 0)
     advanced_research(mut c, 0, 1000, false)
@@ -67,6 +70,8 @@ test "machine learning and spaceflight are independent and can be lost" {
     assert local_programme(c, 0, 0) != SATELLITE
     forget(mut c, 0)
     assert !eligible(c, 0, 22) && local_age(c, 0) == 8
+    c.mines[IRON].stock = 1
+    c.mines[OIL].stock = 1
     c.nations[0].roads = 18
     c.cultures[0].contact = 8
     c.power.firms[8] = Firm { hq: 8, key: 8 * SECTORS + 14, sector: 14, born: 2 }

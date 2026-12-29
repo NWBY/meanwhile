@@ -230,6 +230,12 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let distress = if blocked { 11i64 } else { 0i64 }
     let shortfall = (100 - g.ration) / 5
     let loss = c.towns[hq].disruption / 4 + hardship + distress + shortfall
+    if !c.mines.is_empty() {
+        if (f.sector == 3 || f.sector == 11 || f.sector == 14) && !available(c, id, IRON) { loss += 8 }
+        if f.sector == 6 && !available(c, id, OIL) { loss += 10 }
+        if f.sector == 7 && !available(c, id, EARTHS) && !available(c, id, BLOODINIUM) { loss += 10 }
+        if f.sector == 26 && available(c, id, SUNGLASS) { cycle += 6 }
+    }
     let demand = if f.sector <= 1 { trade } else { g.tech }
     f.profit = cycle + scale + demand - 3 - loss - f.markets / 3 + (if industrial { 2i64 } else { 0 })
     if c.exchange.live() {

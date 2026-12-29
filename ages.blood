@@ -139,6 +139,7 @@ priv fn first_camps(mut c: Society, sites: Vec<Place>) {
     c.ruins = sites.len()
     c.news.clear()
     c.first_settled = Vec.filled<u64>(sites.len(), 0)
+    geology(mut c, sites)
     c.people = Vec.filled<Population>(STATES, Population {})
     c.cultures = Vec.filled<Culture>(STATES, Culture {})
     for g in mut c.nations { g.population = 0; g.grain = 0; g.cities = 0; g.ports = 0 }

@@ -2,12 +2,12 @@ namespace meanwhile
 
 // Region head counts, migrants, jobs and local stocks survive the transition
 // to monthly accounting. Geography determines carrying capacity at every age.
-priv fn grow_site(mut t: Community, p: Place, stage: u64, dry: bool, span: i64, shock: i64, rates: Population) -> i64 {
+priv fn grow_site(mut t: Community, p: Place, stage: u64, dry: bool, span: i64, shock: i64, rates: Population, water: i64) -> i64 {
     let n = t.people
     let share = [1i64, 14, 65, 171, 396, 970][stage]
     let base = if stage == 0 { 145 + p.people.to_i64() % 88 } else { 300 + p.people.to_i64() * share / 1000 }
     let pressure = std.num.min(65, t.disruption + (if dry { 12i64 } else { 0 }))
-    let cap = base * (100 - pressure) / 100
+    let cap = base * (100 - pressure) * (80 + water / 3) / 10000
     let net = rates.fertility - rates.mortality
     let growth = if net <= 0 { std.num.max(-n / 3, n * net * span / 1000) }
         else { std.num.max(1, n * std.num.min(420, net * span) / 1000) }
@@ -47,7 +47,7 @@ priv fn early_census(mut c: Society, sites: Vec<Place>, span: i64) {
             continue
         }
         let shock = failed[id] + (if c.towns[i].disruption > 30 { 18i64 } else { 0 })
-        let delta = grow_site(mut c.towns[i], p, stage, c.nations[id].drought > 0, span, shock, c.people[id])
+        let delta = grow_site(mut c.towns[i], p, stage, c.nations[id].drought > 0, span, shock, c.people[id], c.basins[id].water)
         let average = c.towns[i].people - delta / 2
         let births = std.num.max(delta, average * c.people[id].fertility * span / 1000)
         c.births += births
@@ -99,6 +99,7 @@ priv fn early_step(mut c: Society, places: Vec<Place>) {
     // Weather samples the closing season of each interval. Its damage
     // affects actual residents and research in the next generation.
     c.weather_month(places)
+    extraction(mut c, span)
     demography(mut c, span)
     early_census(mut c, places, span)
     for id in 0..STATES {

@@ -12,12 +12,12 @@ priv fn learning_cost(c: Society, id: u64, stage: u64) -> i64 {
     base * (86 + deposit(c, id, 219 + stage.to_i64()) % 38) / 100
 }
 
-priv fn primary_drive(c: Society, id: u64, sites: Vec<Place>, trade: bool) -> u64 {
+priv fn primary_drive(c: Society, id: u64, sites: Vec<Place>) -> u64 {
     let g = c.nations[id]
     // Upland catchments and water mills can drive machinery directly.
     let cell = c.sky.field[air_index(sites[id].cell)]
-    let water = g.drought == 0 && cell.soil >= 37 && (cell.high || deposit(c, id, 617) >= 470)
-    let fuel = deposit(c, id, 823) >= 420 || trade
+    let water = g.drought == 0 && cell.soil >= 37 && (cell.high || c.basins[id].water >= 55 || available(c, id, TIDESTONE))
+    let fuel = available(c, id, COAL)
     if water && (!fuel || deposit(c, id, 617) > deposit(c, id, 823)) { return 1 }
     if fuel { return 2 }
     0
@@ -72,7 +72,7 @@ priv fn supplied(c: Society, id: u64, sector: u64) -> bool {
 
 priv fn launch_ready(c: Society, id: u64) -> bool {
     let g = c.nations[id]
-    let materials = deposit(c, id, 820) >= 425 || (c.cultures[id].contact < STATES && impediment(c, id, MATERIALS) < 15)
+    let materials = available(c, id, IRON) && (available(c, id, OIL) || available(c, id, COAL) || g.frontier >= 2)
     let engines = supplied(c, id, 14) || (supplied(c, id, 11) && g.roads >= 30)
     materials && engines && g.roads >= 12 && impediment(c, id, EQUIPMENT) < 25 && c.power.states[id].blackout < 20
 }
@@ -82,7 +82,7 @@ priv fn compute_ready(c: Society, id: u64) -> bool {
     let g = c.nations[id]
     let laboratories = g.policy == 3 || c.towns[id].station > 0 || g.science > 6 || g.cities >= 4
     let energy = k.drive == 1 || supplied(c, id, 13) || supplied(c, id, 26)
-    energy && laboratories && supplied(c, id, 7) && impediment(c, id, NETWORK) < 15 && c.power.states[id].blackout < 20
+    energy && laboratories && (available(c, id, EARTHS) || available(c, id, BLOODINIUM)) && supplied(c, id, 7) && impediment(c, id, NETWORK) < 15 && c.power.states[id].blackout < 20
 }
 
 // Spaceflight and machine learning share computing but have independent
@@ -101,7 +101,7 @@ priv fn advanced_research(mut c: Society, id: u64, gain: i64, trade: bool) {
         }
     }
     if !k.ai && grid && compute_ready(c, id) {
-        k.computing += gain + (if g.policy == 3 { 4i64 } else { 0i64 })
+        k.computing += gain + (if available(c, id, BLOODINIUM) { 12i64 } else { 0 }) + (if g.policy == 3 { 4i64 } else { 0i64 })
         if k.computing >= cost + 95 {
             k.ai = true
             c.discoveries += 1
@@ -172,7 +172,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     let cost = learning_cost(c, id, stage)
     c.cultures[id].knowledge = std.num.min(cost, k.knowledge + gain)
     if c.cultures[id].knowledge < cost { return }
-    let ore = deposit(c, id, 813) >= 205 || trade
+    let ore = available(c, id, IRON)
     let surplus = if early { g.grain > g.population / 4 } else { g.ration >= 80 }
     if stage == 0 && (t.people < 75 || g.drought > 0 || t.meal < 75) { return }
     if (stage == 1 || stage == 2) && (!ore || g.population < 550) { return }
@@ -180,7 +180,7 @@ priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
     if stage == 4 && (g.cities == 0 || (!trade && t.station == 0 && g.roads < 8)) { return }
     if stage == 5 {
         if !surplus || !ore || g.roads < 6 || g.population < 15000 { return }
-        let drive = primary_drive(c, id, sites, trade)
+        let drive = primary_drive(c, id, sites)
         if drive == 0 { return }
         c.cultures[id].drive = drive
         if k.first_industry == 0 { c.cultures[id].first_industry = c.month }

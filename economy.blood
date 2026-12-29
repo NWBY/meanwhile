@@ -324,6 +324,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     let first = c.news.len()
     c.month += 1
     if c.sky.field.is_empty() { climate(mut c) } else { c.weather_month(places) }
+    if !c.cultures.is_empty() && elapsed_months(c, c.month) % 12 == 0 { extraction(mut c, 1) }
     if !c.power.states.is_empty() { industry_month(mut c, places) }
     harvest(mut c, places)
     markets(mut c)
