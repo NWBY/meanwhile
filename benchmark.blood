@@ -11,11 +11,11 @@ pub fn timing(label: str, mut samples: Vec<u64>) needs { std.sys.Stdio } {
     std.sys.Stdio.write_out("$label  n=$n  us  median=$median  p95=$p95  p99=$p99  max=$worst\n") ?? ()
 }
 
-pub fn benchmark() -> u8 needs { std.tasks.Tasks, ui.WindowHost, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
-    std.test.with_temp_dir("meanwhile-perf") { dir => bench_window(std.path.join(dir, "test.json")) } ?? 1
+pub fn benchmark(enforce: bool = false) -> u8 needs { std.tasks.Tasks, ui.WindowHost, std.sys.Clock, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    std.test.with_temp_dir("meanwhile-perf") { dir => bench_window(std.path.join(dir, "test.json"), enforce) } ?? 1
 }
 
-priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
+priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui.WindowHost, std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
     let window = ui.Window.open(1180.0, 830.0, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
     if !window.is_open() { return 1 }
     defer window.close()
@@ -137,6 +137,12 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
             let name = ["Orbit", "Atlas pan", "Atlas still", "Nations", "Leaders", "Companies", "Supply", "Projects"][mode].clone()
             timing("$name idle", mut control)
             timing("$name with worker", mut busy)
+            // Compare medians of the same view on the same runner. Idle and
+            // active frames alternate so a slow host affects both samples.
+            if enforce && busy[59] > idle_budget(control[59]) {
+                std.sys.Stdio.eprintln("$name exceeded worker overhead budget")
+                failed = true
+            }
         }
         jobs.close()
         task.join_ok()
@@ -155,9 +161,16 @@ priv fn bench_window(path: str) -> u8 needs { std.tasks.Tasks, ui.WindowHost, st
     timing("Atomic save", mut save)
     timing("Snapshot + weather texture", mut pack)
     timing("UI adoption", mut apply)
+    if enforce && (apply.is_empty() || apply[(95 * apply.len() - 1) / 100] > 500 ||
+        simulation.is_empty() || simulation[(simulation.len() - 1) / 2] > 8000) {
+        std.sys.Stdio.eprintln("Simulation or window adoption exceeded its budget")
+        return 1
+    }
     if failed || simulation.len() != 1040 || missions != 130 { return 1 }
     0
 }
+
+priv fn idle_budget(us: u64) -> u64 { us * 3 / 2 + 1000 }
 
 pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     if years == 0 || years > 1000 { return 2 }

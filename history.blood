@@ -280,13 +280,21 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let initial = std.sys.Clock.now()
     publish(mut cache, places, outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
     let past = false
+    let reader: Option<Society> = .None
     let charts_failed = false
     loop {
         let job = jobs.recv() ?? break
         let start = std.sys.Clock.now()
         if job.seek is .Some(month) {
             past = true
-            let edition = restore_edition(path, j, places, std.num.min(month, j.through))
+            let target = std.num.min(month, j.through)
+            let edition = if reader.take() is .Some(prior) {
+                if prior.month < target && target - prior.month <= 24 {
+                    prior.advance(places)
+                    continue_from(j, places, move prior, target, true)
+                } else { restore_edition(path, j, places, target) }
+            } else { restore_edition(path, j, places, target) }
+            reader = .Some(edition.clone())
             publish(mut cache, places, outbox, Edition { civil: move edition, failed, paused: j.paused, partial: j.partial, live_month: j.through }, start)
             continue
         }
@@ -296,7 +304,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             if saved && previous == c.news.len() && !failed { continue }
             failed = !saved
         }
-        if job.live { past = false }
+        if job.live { past = false; reader = .None }
         if job.clock { j.partial = job.partial; j.paused = job.paused }
         let note: Option<ReceiptNote> = .None
         if job.contribution is .Some(e) {

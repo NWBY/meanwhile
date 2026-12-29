@@ -689,7 +689,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
     changed
 }
 
-pub fn desktop(dir: str, demo: bool) -> u8
+pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
     needs { Cocoa, objc.Runtime, objc.AutoreleasePool, objc.ObjcArc, objc.TryRuntime, std.tasks.Tasks, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Unix, std.sys.Net, std.sys.Stdio }
     fails { std.sys.IoError } {
     if dir.is_empty() { return 2 }
@@ -754,6 +754,9 @@ pub fn desktop(dir: str, demo: bool) -> u8
         let check_visibility = 0u64
         let sleeping = false
         let paint_ms = 0u64
+        let frames = 0u64
+        let rendered = 0u64
+        let peak = 0u64
         loop {
             let changed = s.pending.is_some() || s.confirm
             s.handle_settings()
@@ -763,6 +766,10 @@ pub fn desktop(dir: str, demo: bool) -> u8
             }
             let tick = std.sys.Clock.now()
             let now = (tick - start) / 1_000_000_000
+            if duration > 0 && now >= duration {
+                std.sys.Stdio.write_out("Desktop  seconds=$now frames=$frames paint_ms=${rendered / 1000000} max_us=${peak / 1000} month=${s.live_month}\n") ?? ()
+                break
+            }
             let elapsed = (tick - previous).to_f64() / 1e9
             let dt = std.num.min(0.25, elapsed)
             if advance_clock(mut s, elapsed, jobs, outbox) { changed = true }
@@ -789,7 +796,11 @@ pub fn desktop(dir: str, demo: bool) -> u8
             if refresh && !sleeping {
                 let before = std.sys.Clock.now()
                 paint(mut s, mut frame, base, mut sky, mut window, mut scene, false)
-                paint_ms = (7 * paint_ms + (std.sys.Clock.now() - before) / 1000000) / 8
+                let cost = std.sys.Clock.now() - before
+                paint_ms = (7 * paint_ms + cost / 1000000) / 8
+                frames += 1
+                rendered += cost
+                peak = std.num.max(peak, cost)
             }
             // Input wakes the host immediately. Give a slowly turning globe a
             // lighter idle cadence while continuing to receive hooks when paused.
