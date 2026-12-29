@@ -1,0 +1,51 @@
+name: Sign and notarise Meanwhile
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    runs-on: [self-hosted, macOS, ARM64, meanwhile-release]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build on the signing Mac
+        run: |
+          set -euo pipefail
+          export SDKROOT="$(xcrun --show-sdk-path)"
+          export BLOOD_CC="$(brew --prefix llvm@21)/bin/clang"
+          blood pkg fetch
+          git diff --exit-code -- package.blood package.lock
+          blood check main.blood
+          blood lint main.blood
+          blood test --release
+          mkdir -p build
+          blood build -o build/meanwhile
+          blood run meanwhile.bundle.main
+          build/meanwhile --verify-performance
+      - name: Developer ID and Apple notarisation
+        env:
+          IDENTITY: ${{ vars.DEVELOPER_ID_APPLICATION }}
+          PROFILE: ${{ vars.NOTARY_PROFILE }}
+        run: |
+          set -euo pipefail
+          test -n "$IDENTITY" && test -n "$PROFILE"
+          app=build/Meanwhile.app
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" build/submission.zip
+          xcrun notarytool submit build/submission.zip --keychain-profile "$PROFILE" --wait --output-format plist > build/notary.plist
+          test "$(plutil -extract status raw build/notary.plist)" = Accepted
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" build/Meanwhile-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Meanwhile-macOS-arm64
+          path: build/Meanwhile-macOS-arm64.zip
+          if-no-files-found: error
