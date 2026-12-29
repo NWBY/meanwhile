@@ -53,16 +53,16 @@ test "infrastructure work follows an actual supplier and contributes to its reco
     assert partner_firm(c, 0) == CHARTERS
 }
 
-test "v5 migration retains prior surveys and project replay excludes future missions" {
+test "v6 migration retains prior surveys and project replay excludes future missions" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.new_in("/tmp", "missions")?
         defer dir.close_quiet()
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let old = dir.join("orra-v4.json")?
         let data = r#"{"version":4,"weather_from":1,"power_from":2,"enterprise_from":4,"through":12,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}
-        assert j.version == 5 && j.valid() && j.grants.len() == 1 && j.paused && j.enterprise_from == 4
+        assert j.version == 6 && j.valid() && j.grants.len() == 1 && j.paused && j.enterprise_from == 4
         let sites = mission_sites()
         let c = j.replay(sites, 12)
         assert c.stations == 1 && c.projects.is_empty()
@@ -90,7 +90,7 @@ test "the live worker credits each identifiable turn once even across restarts a
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.new_in("/tmp", "turns")?
         defer dir.close_quiet()
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let sites = mission_sites()
         let claude = Event { origin: 84, session: 6, turn: 9, provider: .Claude, signal: .Survey }
         let codex = Event { provider: .Codex, ..claude }

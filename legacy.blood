@@ -1,0 +1,107 @@
+namespace meanwhile
+
+// Record an encounter once for both parties. Only the latest participant in
+// a district is considered, so one busy district cannot trigger a cascade.
+@derive(Copy)
+priv struct Connection { a: u64, b: u64, allied: bool, district: u64 }
+
+priv fn landmark(p: Project) -> str {
+    let kind = ["Hall", "Viaduct", "Academy", "Hospital"][p.charter]
+    "${project_name(p.key)} $kind"
+}
+
+priv fn reputation(mut c: Society, index: u64, task: Assignment, id: u64, result: i64) {
+    let aid = task.kind == RECOVERY || task.kind == FOOD_AID || task.kind == GRID_AID || task.kind == TALKS
+    let score = c.projects[index].esteem
+    let gain = if result == 0 { 1i64 } else if aid { 9i64 } else { 6i64 }
+    c.projects[index].esteem = std.num.min(100, score + gain)
+    if score < 70 && score + gain >= 70 { project_story(mut c, index, id, 22, 0) }
+    if c.projects[index].missions >= 5 && c.projects[index].monument == SETTLEMENTS {
+        c.projects[index].monument = task.at
+        project_story(mut c, index, task.at, 19, 0)
+    }
+    if c.patrons.is_empty() { c.patrons = Vec.filled<u64>(STATES, 0) }
+    let prev = c.patrons[id]
+    c.patrons[id] = index + 1
+    if prev == 0 || prev == index + 1 { return }
+    let other = prev - 1
+    for r in c.connections {
+        if (r.a == index && r.b == other) || (r.b == index && r.a == other) { return }
+    }
+    let allied = aid || c.projects[index].business == 0 || c.projects[other].business == 0
+    c.connections.push(Connection { a: index, b: other, allied, district: id })
+    let kind = if allied { 20u64 } else { 21u64 }
+    let a = c.projects[index].key.to_i64()
+    let b = c.projects[other].key.to_i64()
+    project_story(mut c, index, task.at, kind, b)
+    project_story(mut c, other, task.at, kind, a)
+}
+
+priv fn legacy_year(mut c: Society, index: u64) {
+    let p = c.projects[index]
+    let home = p.home
+    let at = p.monument
+    let years = (c.month - p.born + p.born % 12) / 12
+    if at < SETTLEMENTS && c.towns[at].people > 0 && p.endowment >= 3 {
+        let role = p.charter
+        c.projects[index].endowment -= 3
+        c.projects[index].invested += 3
+        if role == 1 { c.towns[at].jobs += 10 }
+        if role == 2 { c.nations[home].science += 2 }
+        if role == 3 { c.towns[at].housing += 12 }
+        if years == 10 { project_story(mut c, index, at, 25, 0) }
+    }
+    let count = c.projects[index].founders.len()
+    for i in 0..count {
+        let key = c.projects[index].founders[i]
+        let f = c.power.firms[key / SECTORS % CHARTERS]
+        if f.active && f.key / SECTORS == key / SECTORS && f.share >= 50 && !c.projects[index].celebrated.contains(key) {
+            let name = f.key
+            let site = f.hq
+            c.projects[index].celebrated.push(key)
+            project_story(mut c, index, site, 24, name.to_i64())
+        }
+    }
+}
+
+priv fn project_relations(mut c: Society) {
+    for r in c.connections {
+        let a = c.projects[r.a].home
+        let b = c.projects[r.b].home
+        if r.allied { c.towns[r.district].savings += 4 }
+        else { c.towns[r.district].jobs += 2 }
+        if a == b || c.month % 60 != 0 { continue }
+        for link in mut c.power.links {
+            if (link.a == a && link.b == b) || (link.a == b && link.b == a) {
+                link.trust = std.num.clamp(link.trust + (if r.allied { 2i64 } else { -2i64 }), -100, 100)
+            }
+        }
+    }
+}
+
+test "local patrons develop durable ties and finance named facilities after work ends" {
+    let sites = mission_sites()
+    let c = Society.found(sites)
+    for i in 0..2u64 {
+        c.projects.push(Project { key: i + 100, home: i, born: 0, charter: 3, missions: 5, endowment: 40 })
+        reputation(mut c, i, Assignment { at: 2, kind: FOOD_AID }, 2, 100)
+    }
+    assert c.connections.len() == 1 && c.connections[0].allied
+    let homes = c.towns[2].housing
+    c.month = 120
+    project_year(mut c)
+    assert c.towns[2].housing == homes + 24 && c.projects[0].invested > 0
+    assert c.projects[1].reports.len() == 3 && landmark(c.projects[1]).contains("Hospital")
+}
+
+test "upgrading an Orra with earlier missions preserves the original simulation" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "legacy")?
+        defer dir.close_quiet()
+        let old = JournalFive { through: 12, missions: [Dispatch { origin: 888, month: 1, ticket: 9 }] }
+        std.sys.Fs.write_atomic(dir.join("orra-v5.json")?, std.json.encode(old))?
+        let j = read_history(dir.join("orra-v6.json")?) ?? Journal {}
+        let c = j.replay(mission_sites(), 12)
+        assert j.evolution == 13 && c.projects.len() == 1 && c.projects[0].esteem == 0
+    }
+}

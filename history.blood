@@ -55,7 +55,7 @@ priv struct EnterpriseJournal {
 }
 
 @derive(std.Json)
-pub struct Journal {
+priv struct JournalFive {
     version: u64 = 5
     missions: Vec<Dispatch> = []
     enterprise_from: u64 = 0
@@ -68,8 +68,23 @@ pub struct Journal {
     grants: Vec<Grant> = []
 }
 
+@derive(std.Json)
+pub struct Journal {
+    version: u64 = 6
+    evolution: u64 = 0
+    missions: Vec<Dispatch> = []
+    enterprise_from: u64 = 0
+    power_from: u64 = 0
+    weather_from: u64 = 0
+    through: u64 = 0
+    stamp: u64 = 0
+    partial: u64 = 0
+    paused: bool = false
+    grants: Vec<Grant> = []
+}
+
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.version != 5 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -101,6 +116,7 @@ pub fn Journal.away(mut j: Journal, now: u64) -> u64 {
 
 pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
     let c = Society.settle(places)
+    c.evolution = j.evolution
     let next = 0u64
     let run = 0u64
     loop {
@@ -135,7 +151,10 @@ priv fn wall_ms() -> u64 needs { std.sys.Clock } {
 pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
     if path.is_empty() { return .Some(Journal {}) }
     let source = path.clone()
-    if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v5.json") {
+    if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v6.json") {
+        source = std.path.join(std.path.parent(path) ?? return .None, "orra-v5.json")
+    }
+    if !(std.sys.Fs.exists(source) ?? return .None) && source.ends_with("/orra-v5.json") {
         source = std.path.join(std.path.parent(path) ?? return .None, "orra-v4.json")
     }
     if !(std.sys.Fs.exists(source) ?? return .None) && source.ends_with("/orra-v4.json") {
@@ -165,12 +184,19 @@ pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
         if v4.version != 4 { return .None }
         Journal { through: v4.through, enterprise_from: v4.enterprise_from, power_from: v4.power_from,
             weather_from: v4.weather_from, partial: v4.partial, paused: v4.paused, stamp: v4.stamp, grants: move v4.grants }
+    } else if source != path && source.ends_with("/orra-v5.json") {
+        let v = std.json.decode<JournalFive>(data) ?? return .None
+        if v.version != 5 { return .None }
+        Journal { through: v.through, enterprise_from: v.enterprise_from, power_from: v.power_from,
+            weather_from: v.weather_from, partial: v.partial, paused: v.paused, stamp: v.stamp,
+            missions: move v.missions, grants: move v.grants }
     } else if source != path {
         let v2 = std.json.decode<WeatherJournal>(data) ?? return .None
         if v2.version != 2 { return .None }
         Journal { through: v2.through, enterprise_from: v2.through, power_from: v2.through, weather_from: v2.weather_from,
             partial: v2.partial, paused: v2.paused, stamp: v2.stamp, grants: move v2.grants }
     } else { std.json.decode<Journal>(data) ?? return .None }
+    if source != path { j.evolution = j.through + 1 }
     if !j.valid() { return .None }
     .Some(move j)
 }
@@ -343,7 +369,7 @@ test "the worker replays past editions without rewinding the saved world" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.new_in("/tmp", "orra")?
         defer dir.close_quiet()
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let sites: Vec<Place> = []
         for i in 0..SETTLEMENTS {
             sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
@@ -398,7 +424,7 @@ test "upgrading an existing world preserves old months and leaves its v1 file in
         let dir = std.r#test.TempDir.new_in("/tmp", "weather")?
         defer dir.close_quiet()
         let old = dir.join("orra-v1.json")?
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let data = r#"{"version":1,"through":20,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}
@@ -409,16 +435,16 @@ test "upgrading an existing world preserves old months and leaves its v1 file in
     }
 }
 
-test "v5 preserves the v2 weather timeline and introduces leaders only at the migration boundary" {
+test "v6 preserves the v2 weather timeline and introduces leaders only at the migration boundary" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.new_in("/tmp", "politics")?
         defer dir.close_quiet()
         let old = dir.join("orra-v2.json")?
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let data = r#"{"version":2,"weather_from":1,"through":18,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}
-        assert j.version == 5 && j.power_from == 18 && j.weather_from == 1 && j.grants.len() == 1
+        assert j.version == 6 && j.power_from == 18 && j.weather_from == 1 && j.grants.len() == 1
         assert write_history(mut j, path)
         assert std.sys.Fs.read_text(old)? == data
         let sites: Vec<Place> = []
@@ -443,12 +469,12 @@ test "v5 preserves the v2 weather timeline and introduces leaders only at the mi
     }
 }
 
-test "v5 imports existing employers at the saved month without rewriting previous editions" {
+test "v6 imports existing employers at the saved month without rewriting previous editions" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.new_in("/tmp", "supply")?
         defer dir.close_quiet()
         let old = dir.join("orra-v3.json")?
-        let path = dir.join("orra-v5.json")?
+        let path = dir.join("orra-v6.json")?
         let data = r#"{"version":3,"weather_from":1,"power_from":2,"through":24,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}

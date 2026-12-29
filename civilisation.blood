@@ -77,6 +77,9 @@ pub struct Story {
 }
 
 pub struct Society {
+    evolution: u64 = 0
+    patrons: Vec<u64> = []
+    connections: Vec<Connection> = []
     projects: Vec<Project> = []
     exchange: Exchange = Exchange {}
     power: Affairs = Affairs {}

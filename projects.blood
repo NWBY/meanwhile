@@ -30,7 +30,7 @@ priv fn visit_project(mut s: Desk, key: u64) {
 }
 
 priv fn report_limit(height: f32) -> u64 {
-    if height < 450.0 { 2 } else if height < 570.0 { 3 } else if height < 630.0 { 4 } else { 5 }
+    if height < 450.0 { 2 } else if height < 570.0 { 3 } else if height < 630.0 { 3 } else { 4 }
 }
 
 priv fn report_row(s: Desk, mut v: ui.View<Action>, entry: ProjectReport, compact: bool) {
@@ -105,11 +105,15 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     }
     let status = if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
         else { "${mission_name(FORMED + p.charter)}   ·   Est. ${1842 + p.since / 12}" }
-    v.text("role", status, note)
+    v.text("role", "$status   ·   ${p.esteem} rep", note)
     detail(mut v, "home", "Headquarters", "${s.world.place_name(p.home)}, ${country_name(p.home)}  ↗")
     v.on_click(.Project(p.key))
     if !compact {
         detail(mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits")
+        if p.monument < SETTLEMENTS {
+            detail(mut v, "legacy", landmark(p), "${s.world.place_name(p.monument)}  ↗")
+            v.on_click(.Locate(p.monument))
+        }
         let slot = partner_firm(c, index)
         if slot < CHARTERS {
             detail(mut v, "firm", "Backed firm", "${company_name(c.power.firms[slot].key)}  ↗")
