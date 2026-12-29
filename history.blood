@@ -217,6 +217,7 @@ pub fn write_history(mut j: Journal, path: str) -> bool needs { std.sys.Fs, std.
 }
 
 pub struct Work {
+    collect: bool = false
     months: u64 = 0
     station: u64 = SETTLEMENTS
     contribution: Option<Event> = .None
@@ -274,7 +275,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
     let away = j.away(wall_ms())
     if !invalid { preserve_backup(path) }
     let c = restore_edition(path, j, places, j.through)
-    let failed = invalid || !write_history(mut j, path)
+    let failed = invalid || !drain(mut j, mut c, places, path) || !write_history(mut j, path)
     let cache = CloudCache {}
     let initial = std.sys.Clock.now()
     publish(mut cache, places, outbox, Edition { civil: c.clone(), failed, paused: j.paused, partial: j.partial, away, live_month: j.through }, initial)
@@ -290,6 +291,11 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             continue
         }
         let previous = if job.live || job.months > 12 { 0u64 } else { c.news.len() }
+        if job.collect {
+            let saved = !invalid && drain(mut j, mut c, places, path)
+            if saved && previous == c.news.len() && !failed { continue }
+            failed = !saved
+        }
         if job.live { past = false }
         if job.clock { j.partial = job.partial; j.paused = job.paused }
         let note: Option<ReceiptNote> = .None
@@ -297,10 +303,7 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
             let ticket = e.ticket()
             // The fleet catches repeat hooks during a turn. A ticket in
             // the journal also catches a retry after a process restart.
-            let duplicate = ticket != 0 && for d in j.missions {
-                if d.ticket == ticket { break true }
-            } else { false }
-            if !duplicate {
+            if !claimed(j, ticket) {
                 let run = Dispatch { month: c.month, origin: e.identity(), ticket }
                 let task = c.dispatch(places, run)
                 j.missions.push(run)
@@ -328,9 +331,12 @@ pub fn historian(places: Vec<Place>, path: str, jobs: std.sync.Channel<Work>, ou
         if !invalid && !job.live && (job.contribution.is_some() || (job.months > 0 && c.month % 12 == 0)) {
             preserve_backup(path)
         }
-        if !job.live { failed = invalid || !write_history(mut j, path) }
+        if !job.live && !job.collect { failed = invalid || !write_history(mut j, path) }
+        if !failed && path.ends_with("/orra-v6.json") && job.contribution is .Some(active) {
+            acknowledge(std.path.parent(path) ?? ".", active.ticket())
+        }
         let saved = std.sys.Clock.now()
-        if !past && (job.months > 0 || job.station < SETTLEMENTS || note.is_some() || job.live || failed) {
+        if !past && (job.collect || job.months > 0 || job.station < SETTLEMENTS || note.is_some() || job.live || failed) {
             let archive = std.mem.replace(mut c.news, [])
             let snapshot = c.clone()
             snapshot.news = archive.slice(previous, archive.len())

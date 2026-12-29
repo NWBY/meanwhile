@@ -750,6 +750,7 @@ pub fn desktop(dir: str, demo: bool) -> u8
         let worker = fork { historian(sites, path_civil, jobs, outbox) }
         let start = std.sys.Clock.now()
         let previous = start
+        let next_inbox = 0u64
         let check_visibility = 0u64
         let sleeping = false
         let paint_ms = 0u64
@@ -774,6 +775,10 @@ pub fn desktop(dir: str, demo: bool) -> u8
                     let charts = if before != s.fleet.charts && !s.save_error { s.fleet.charts } else { 0u64 }
                     let _ = jobs.send(Work { contribution: .Some(run), charts })
                 }
+            }
+            if now >= next_inbox {
+                next_inbox = now + 5
+                let _ = jobs.send(Work { collect: true })
             }
             if tick >= check_visibility {
                 sleeping = sleeping_window()

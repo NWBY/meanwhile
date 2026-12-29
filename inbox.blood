@@ -1,0 +1,97 @@
+namespace meanwhile
+
+// Persist only the reduced envelope. One file per provider/session/turn
+// makes a repeated delivery harmless while either process is restarting.
+@derive(Copy, std.Json)
+priv struct PendingTurn { time: u64, run: Event }
+
+priv fn pending_path(home: str, ticket: u64) -> str {
+    std.path.join(std.path.join(home, "inbox"), "$ticket.json")
+}
+
+priv fn spool(home: str, e: Event) -> Event needs { std.sys.Fs, std.sys.Clock } {
+    let inbox = std.path.join(home, "inbox")
+    if !(std.sys.Fs.exists(home) ?? return e) { std.sys.Fs.create_dir_mode(home, 0o700) ?? () }
+    if !(std.sys.Fs.exists(inbox) ?? return e) { std.sys.Fs.create_dir_mode(inbox, 0o700) ?? () }
+    if (std.sys.Fs.lstat(inbox) ?? return e).kind != .Dir { return e }
+    let now = std.num.max(1, std.time.wall_ns()).to_u64()
+    let event = e
+    let session = std.path.join(inbox, "${e.provider.key()}-${e.session}.turn")
+    if e.signal == .Launch {
+        if event.turn == 0 { event.turn = now }
+        std.sys.Fs.write_atomic(session, std.json.encode(event)) ?? ()
+    } else {
+        let origin = std.json.decode<Event>(std.sys.Fs.read_text(session) ?? "") ?? e
+        if origin.session == e.session && origin.provider == e.provider && (event.turn == 0 || event.turn == origin.turn) {
+            if event.turn == 0 { event.turn = origin.turn }
+            if origin.origin != 0 { event.origin = origin.origin }
+        }
+    }
+    if event.signal == .Survey {
+        if event.turn == 0 {
+            // A client starting mid-turn may omit both the prompt and turn ID.
+            event.turn = now
+            std.sys.Fs.write_atomic(session, std.json.encode(event)) ?? ()
+        }
+        let path = pending_path(home, event.ticket())
+        if !(std.sys.Fs.exists(path) ?? true) {
+            std.sys.Fs.write_atomic(path, std.json.encode(PendingTurn { time: now, run: event })) ?? ()
+        }
+    }
+    event
+}
+
+priv fn inbox_turns(home: str) -> Vec<PendingTurn> needs { std.sys.Fs, std.sys.Clock } {
+    let items: Vec<PendingTurn> = []
+    let dir = std.path.join(home, "inbox")
+    let now = std.time.wall_ns()
+    let names = std.sys.Fs.list(dir) ?? return []
+    for file in names {
+        if file.kind != .File { continue }
+        let path = std.path.join(dir, file.name)
+        let stat = std.sys.Fs.lstat(path) ?? continue
+        if stat.kind != .File || stat.len > 1024 { continue }
+        if file.name.ends_with(".turn") && stat.modified.ns + 86400000000000 < now { std.sys.Fs.remove(path) ?? () }
+        if !file.name.ends_with(".json") { continue }
+        let data = std.sys.Fs.read_text(path) ?? continue
+        let turn = std.json.decode<PendingTurn>(data) ?? continue
+        let ticket = turn.run.ticket()
+        if ticket == 0 || turn.run.signal != .Survey || file.name != "$ticket.json" { continue }
+        let at = items.len()
+        items.push(turn)
+        while at > 0 && items[at - 1].time > turn.time {
+            items[at] = items[at - 1]
+            at -= 1
+        }
+        items[at] = turn
+    }
+    move items
+}
+
+priv fn acknowledge(home: str, ticket: u64) needs { std.sys.Fs } {
+    if ticket > 0 { std.sys.Fs.remove(pending_path(home, ticket)) ?? () }
+}
+
+priv fn claimed(j: Journal, ticket: u64) -> bool {
+    if ticket == 0 { return false }
+    for d in j.missions { if d.ticket == ticket { return true } }
+    false
+}
+
+priv fn drain(mut j: Journal, mut c: Society, sites: Vec<Place>, path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if !path.ends_with("/orra-v6.json") { return true }
+    let home = std.path.parent(path) ?? return false
+    let pending = inbox_turns(home)
+    if pending.is_empty() { return true }
+    for turn in pending {
+        let e = turn.run
+        let ticket = e.ticket()
+        if claimed(j, ticket) { continue }
+        let d = Dispatch { month: c.month, origin: e.identity(), ticket }
+        let _ = c.dispatch(sites, d)
+        j.missions.push(d)
+    }
+    if !write_history(mut j, path) { return false }
+    for turn in pending { acknowledge(home, turn.run.ticket()) }
+    true
+}

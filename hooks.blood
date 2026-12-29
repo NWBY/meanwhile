@@ -78,13 +78,14 @@ pub fn send_event(path: str, e: Event) needs { std.sys.Unix, std.sys.Net } fails
     std.sys.Net.send(client, std.json.encode(e))?
 }
 
-priv fn relay(p: Provider) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net } {
+priv fn relay(p: Provider) needs { std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net } {
     let home = harbour_home()
     if home.is_empty() { return }
     let bytes = std.sys.Stdio.read_all_bytes(4 * 1024 * 1024) ?? return
     let alias = std.sys.Env.var_non_empty("MEANWHILE_PROJECT") ?? ""
     let .Some(e) = attributed(p, bytes.view_of(), alias) else { return }
-    send_event(std.path.join(home, "fleet.sock"), e) ?? ()
+    let turn = spool(home, e)
+    send_event(std.path.join(home, "fleet.sock"), turn) ?? ()
 }
 
 /// Stream sockets may be readable one frame after accept, or split a short JSON
