@@ -1,0 +1,108 @@
+namespace meanwhile
+
+// A small synthetic market lets us change one contract without changing
+// a storm, an election or the technology of a second country.
+priv fn test_market() -> Society {
+    let c = Society { exchange: Exchange.open(), month: 2401 }
+    for id in 0..STATES {
+        c.nations.push(Government { destination: id, ruler: id, neighbour: (id + 1) % STATES, tech: 6, roads: 400,
+            policy: 1, population: 1000000, grain: 1500000 })
+        c.power.states.push(Office { leader: id, age: 40, since: 0, election: 48, city: id, port: id })
+        c.towns.push(Community { people: 1000000, housing: 1200000, jobs: 1100000, farmland: 900000,
+            high: 1000000, last_mark: 1000000, city: true })
+    }
+    for i in 0..CHARTERS {
+        let sector = if i < 2 { 13u64 } else { 15u64 }
+        c.power.firms.push(Firm { hq: i % STATES, key: i * SECTORS + sector, born: 2400, sector, active: i < 3 })
+        if i < 3 { c.exchange.producers[sector] += 1 }
+    }
+    move c
+}
+
+test "a supplier failure follows contracts and cascades with a delay, then recovers" {
+    let c = test_market()
+    c.power.firms[0].until = 2403
+    c.power.firms[0].stopped = c.month
+    c.power.firms[0].breached = true
+    c.exchange.deals[2 * SERVICES + GRID] = Contract { lead: 0, share: 85 }
+    c.exchange.deals[3 * SERVICES + GRID] = Contract { lead: 0, backup: 1, share: 85, reserve: 20 }
+    c.exchange.deals[4 * SERVICES + GRID] = Contract { lead: 1, share: 85 }
+    c.exchange.deals[4 * SERVICES + NETWORK] = Contract { lead: 2, share: 90 }
+    supply(mut c)
+    assert c.power.states[2].blackout == 85 && c.power.states[3].blackout == 37
+    assert c.power.states[4].blackout == 0 && c.power.states[2].stoppage > 0
+    assert c.power.firms[2].output == 100 && c.nations[2].unrest > c.nations[3].unrest
+    assert c.power.firms[0].affected == 1220000 && c.power.firms[0].delivered == 0
+    let breach = c.news[c.news.len() - 1]
+    assert breach.event == .Breach && breach.amount == 1220000
+    let (issue, pressure) = grievances(c, 2)
+    assert issue == 7 && pressure == 85
+    c.month += 1
+    supply(mut c)
+    assert c.power.firms[2].output == 49 && impediment(c, 4, NETWORK) > 0
+    assert c.power.states[2].blackout == 80
+    c.month += 1
+    supply(mut c)
+    assert c.power.states[2].blackout == 0 && c.power.states[3].blackout == 0
+    c.month += 1
+    supply(mut c)
+    assert c.power.firms[2].output == 100 && impediment(c, 4, NETWORK) == 0
+    let cuts = 0u64
+    let restarts = 0u64
+    for h in c.news {
+        if h.event == .Blackout { cuts += 1 }
+        if h.event == .Restart { restarts += 1 }
+    }
+    assert cuts == 2 && restarts == 1
+}
+
+test "a disconnected economy cannot import or develop a future industry" {
+    let c = test_market()
+    c.month = 696
+    assert prospects(c, 0, 7) < -500 && prospects(c, 0, 8) < -500 && prospects(c, 0, 16) < -500
+    assert prospects(c, 0, 9) > 0
+    c.month = 1896
+    assert prospects(c, 0, 16) > 0
+    c.nations[0].tech = 2
+    assert prospects(c, 0, 16) < -500
+    tender(mut c, 0)
+    assert c.exchange.deals[GRID].lead == CHARTERS
+    c.nations[0].tech = 5
+    c.power.links.push(Accord { a: 0, b: 1, trust: 90, embargo: 1900 })
+    tender(mut c, 0)
+    assert c.exchange.deals[GRID].lead == 0 && c.exchange.deals[GRID].backup == CHARTERS
+    c.month = 1900
+    tender(mut c, 0)
+    assert c.exchange.deals[GRID].backup < CHARTERS
+}
+
+test "acquisitions transfer clients once and stale registrations cannot inherit contracts" {
+    let c = test_market()
+    c.exchange.deals[GRID] = Contract { lead: 0, backup: 1, share: 60 }
+    c.power.firms[0].clients = 1
+    c.power.firms[0].volume = 600000
+    c.power.firms[1].cash = 710
+    liquidation(mut c, 0)
+    assert c.exchange.deals[GRID].lead == 1 && c.exchange.deals[GRID].backup == CHARTERS
+    assert c.power.firms[1].cash == 550 && c.news[0].event == .Acquired && c.news[0].amount == 13
+    liquidation(mut c, 1)
+    assert c.exchange.deals[GRID].lead == CHARTERS
+    c.power.firms[1] = Firm { sector: 0, born: c.month, key: (c.month * CHARTERS + 1) * SECTORS, hq: 1 }
+    allocate(mut c, 0, GRID)
+    assert c.power.firms[1].volume == 0 && impediment(c, 0, GRID) == 60
+}
+
+test "earnings and growth roll over two years and never leak into the next charter" {
+    let e = Exchange.open()
+    let f = Firm { sector: 16, born: 0, key: 16, hq: 0 }
+    for month in 1..=12u64 { accounting(mut f, mut e, 0, month, 0, 1, 0) }
+    let previous = f.sales
+    f.delivered = 90000000
+    for month in 13..=24u64 { accounting(mut f, mut e, 0, month, 0, 1, 0) }
+    assert f.previous == previous && f.growth > 0 && f.earnings > 0 && f.value > 0
+    let c = Society { exchange: move e }
+    reset_book(mut c, 0)
+    let fresh = Firm { sector: 2, born: 24, key: 2, hq: 0 }
+    accounting(mut fresh, mut c.exchange, 0, 25, 0, 1, 0)
+    assert fresh.previous == 0 && fresh.growth == 0 && fresh.earnings == fresh.profit
+}

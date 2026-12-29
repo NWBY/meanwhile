@@ -135,7 +135,7 @@ test "Power history appends new stories once and follows a firm after it changes
     w.civil.report(0, .Founded, 11, 0)
     let past = news_since(w, true, 0, true, .Some(11), 0)
     w.civil.report(0, .Breakthrough, 16, 11)
-    w.civil.report(0, .Founded, 21, 0)
+    w.civil.report(0, .Founded, SECTORS + 1, 0)
     let added = news_since(w, true, 0, true, .Some(16), 1)
     added.append_move(move past)
     assert added.len() == 2 && added[0] == 1 && added[1] == 0

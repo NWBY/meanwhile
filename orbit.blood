@@ -281,7 +281,8 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
             let base = w.places[id].people.to_i64()
             let power = if w.civil.nations[w.places[id].country].tech >= 4 { 48i64 } else { 0i64 }
             let size = if town.people == 0 { 0 } else { 64 + 192 * town.people / base + power + town.works * 6 }
-            sky.brightness.push(std.num.min(512, size).to_u32())
+            let cut = if w.civil.exchange.live() { w.civil.power.states[w.places[id].country].blackout } else { 0i64 }
+            sky.brightness.push((std.num.min(512, size) * (100 - cut) / 100).to_u32())
         }
     }
     // With a stationary camera, wind and sunlight move very slowly. Refresh

@@ -595,7 +595,7 @@ pub fn desktop(dir: str, demo: bool) -> u8
     let jobs = std.sync.Channel.unbounded<Work>()
     let outbox = std.sync.Channel.unbounded<Edition>()
     let sites = s.world.places.clone()
-    let path_civil = std.path.join(dir, "orra-v3.json")
+    let path_civil = std.path.join(dir, "orra-v4.json")
     scope {
         let worker = fork { historian(sites, path_civil, jobs, outbox) }
         let start = std.sys.Clock.now()

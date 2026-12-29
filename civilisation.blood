@@ -77,6 +77,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    exchange: Exchange = Exchange {}
     power: Affairs = Affairs {}
     bands: Vec<Band> = []
     change: i64 = 0
@@ -117,6 +118,7 @@ pub fn invention(level: i64) -> str {
 pub fn Society.found(places: Vec<Place>) -> Society {
     let c = Society.settle(places)
     c.begin_weather(places)
+    c.exchange = Exchange.open()
     c.begin_power(places)
     move c
 }
@@ -194,5 +196,6 @@ pub fn Society.balanced(c: Society, places: Vec<Place>) -> bool {
         trade += g.imports - g.exports
     }
     if !c.power.states.is_empty() && !c.power.consistent(c.towns) { return false }
+    if c.exchange.live() && !reconcile_exchange(c) { return false }
     total == c.population && initial + c.births - c.deaths == total && urban == c.cities && lost == c.ruins && trade == 0
 }

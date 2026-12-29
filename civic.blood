@@ -7,7 +7,8 @@ pub enum Incident {
     Protest, March, Walkout, Riot, Settlement, Emergency, CivilWar, Revolt, Coup,
     Ballot, Victory, Resign, Death, Heir, Dictator, Scandal, Spy,
     PactEnds, Alliance, Sanctions, Parade, Exercise, Mobilise, Blockade, Arms,
-    Founded, Expansion, Bankrupt, Takeover, Lobby, PriceRise, Breakthrough, Withdrawal, Successor
+    Founded, Expansion, Bankrupt, Takeover, Lobby, PriceRise, Breakthrough, Withdrawal, Successor,
+    Shutdown, Breach, Restart, Blackout, Shortage, ReliefSupply, Acquired, Privatised, Dominant
 }
 
 pub fn Society.report(mut c: Society, at: u64, event: Incident, other: u64, amount: i64) {
@@ -55,6 +56,8 @@ pub struct Office {
     medicine: i64 = 0
     port_bonus: i64 = 0
     pressure: i64 = 0
+    blackout: i64 = 0
+    stoppage: i64 = 0
 }
 
 @derive(Copy)
@@ -203,7 +206,7 @@ pub fn Society.new_leader(mut c: Society, id: u64, reason: Incident) {
 }
 
 pub fn demand_name(issue: u64) -> str {
-    ["Food prices", "Job losses", "Housing costs", "Corruption", "War fatigue", "Inequality", "Independence"][issue].clone()
+    ["Food prices", "Job losses", "Housing costs", "Corruption", "War fatigue", "Inequality", "Independence", "Power cuts", "Business closures"][issue].clone()
 }
 
 // Update after the census. Conditions are read from the same towns shown
@@ -217,9 +220,9 @@ priv fn grievances(c: Society, id: u64) -> (u64, i64) {
     let war = if g.invader < STATES || o.order == .Campaign { 22i64 + o.budget } else { 0i64 }
     let occupation = if g.ruler != id { 36i64 } else { 0i64 }
     let issues = [food, 100 - (t.jobs + t.payroll) * 100 / n, 100 - t.housing * 100 / n,
-        o.corruption / 2, war, o.lobby / 3 + o.markup / 2, occupation]
+        o.corruption / 2, war, o.lobby / 3 + o.markup / 2, occupation, o.blackout, o.stoppage]
     let issue = 0u64
-    for i in 1..7u64 { if issues[i] > issues[issue] { issue = i } }
+    for i in 1..9u64 { if issues[i] > issues[issue] { issue = i } }
     (issue, issues[issue])
 }
 
@@ -359,6 +362,15 @@ pub fn incident_index(kind: Incident) -> u64 {
         .Breakthrough => 31
         .Withdrawal => 32
         .Successor => 33
+        .Shutdown => 34
+        .Breach => 35
+        .Restart => 36
+        .Blackout => 37
+        .Shortage => 38
+        .ReliefSupply => 39
+        .Acquired => 40
+        .Privatised => 41
+        .Dominant => 42
     }
 }
 

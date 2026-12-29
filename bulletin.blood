@@ -1,7 +1,8 @@
 namespace meanwhile
 
 pub fn Incident.business(e: Incident) -> bool {
-    e is .Founded | .Withdrawal | .Expansion | .Bankrupt | .Takeover | .Lobby | .PriceRise | .Breakthrough
+    e is .Founded | .Withdrawal | .Expansion | .Bankrupt | .Takeover | .Lobby | .PriceRise | .Breakthrough |
+        .Shutdown | .Breach | .Restart | .Blackout | .Shortage | .ReliefSupply | .Acquired | .Privatised | .Dominant
 }
 
 pub fn Incident.foreign(e: Incident) -> bool {
@@ -50,6 +51,15 @@ pub fn power_head(w: World, h: Story) -> str {
         .Mobilise => "$nation mobilises troops"
         .Blockade => "$nation imposes a blockade"
         .Arms => "$nation raises military spending"
+        .Dominant => "${company_name(k)} takes the lead"
+        .Shutdown => "${company_name(k)} shuts down"
+        .Breach => "Cyberattack on ${company_name(k)}"
+        .Restart => "${company_name(k)} reopens"
+        .Blackout => "Power cuts in $nation"
+        .Shortage => "${service_name(w.civil.exchange.sectors[k % SECTORS].service)} shortage in $nation"
+        .ReliefSupply => "$nation restores service"
+        .Acquired => "${company_name(k)} buys contracts"
+        .Privatised => "$nation sells ${company_name(k)}"
         .Founded => "${company_name(k)} opens"
         .Withdrawal => "${company_name(k)} pulls out"
         .Expansion => "${company_name(k)} expands"
@@ -89,6 +99,13 @@ pub fn power_note(w: World, h: Story) -> str {
         .Mobilise => "Forces move towards ${country_name(k)}"
         .Blockade => "Grain route to ${country_name(k)} closed"
         .Arms => "Defence rises to ${h.amount}% of the budget"
+        .Dominant => "${h.amount}% of global ${std.text.ascii_lower_str(service_name(w.civil.exchange.sectors[k % SECTORS].service))} demand"
+        .Shutdown | .Breach => if h.amount > 0 { "Shortfall equivalent to ${grouped(h.amount.to_u64())} people" } else { "Operations suspended in $nation" }
+        .Restart => "Production resumes in ${w.place_name(h.at)}"
+        .Blackout | .Shortage => "${company_name(k)}   ·   ${h.amount}% unmet demand"
+        .ReliefSupply => "${company_name(k)}   ·   ${100 - h.amount}% of demand met"
+        .Acquired => "Customers transfer from ${company_name(h.amount.to_u64())}"
+        .Privatised => "Private investors take control"
         .Founded => "Headquartered in ${w.place_name(h.at)}"
         .Withdrawal => "Losses close the ${w.place_name(h.at)} branch"
         .Expansion => "New branch in ${w.place_name(h.at)}"

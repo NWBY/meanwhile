@@ -1,0 +1,236 @@
+namespace meanwhile
+
+// A national contract is independent of branch payroll. The primary
+// supplier wins a growing share over time. Local provision, an alternate
+// and emergency reserves determine what happens if either supplier stops.
+@derive(Copy)
+priv struct Contract {
+    lead: u64 = CHARTERS
+    backup: u64 = CHARTERS
+    share: i64 = 0
+    shortage: i64 = 0
+    culprit: u64 = 0
+    reserve: i64 = 0
+}
+
+priv fn capacity(g: Government, kind: u64) -> i64 {
+    if (kind == GRID || kind == NETWORK) && g.tech < 4 { return 0 }
+    if kind == HEALTH && g.tech < 3 { return 0 }
+    if kind == GRID || kind == NETWORK { return std.num.min(100, 38 + (g.tech - 4) * 23 + g.roads / 18) }
+    std.num.min(100, 64 + g.tech * 6)
+}
+
+priv fn impediment(c: Society, id: u64, kind: u64) -> i64 {
+    c.exchange.deals[id * SERVICES + kind].shortage
+}
+
+// Only one twelfth of countries renew each month. Compare all bids once
+// per country, with one short list per service. War and sanctions bar bids.
+priv fn tender(mut c: Society, id: u64) {
+    let first = Vec.filled<i64>(SERVICES, -1000)
+    let second = Vec.filled<i64>(SERVICES, -1000)
+    let winners = Vec.filled<u64>(SERVICES, CHARTERS)
+    let runners = Vec.filled<u64>(SERVICES, CHARTERS)
+    let ties = Vec.filled<i64>(STATES, 0)
+    for r in c.power.links {
+        if r.a != id && r.b != id { continue }
+        let target = if r.a == id { r.b } else { r.a }
+        ties[target] = if r.embargo > c.month { -1000 } else { r.trust / 5 + (if r.pact { 12i64 } else { 0i64 }) }
+    }
+    ties[id] = 24
+    let year = 1842 + c.month.to_i64() / 12
+    for slot in 0..CHARTERS {
+        let f = c.power.firms[slot]
+        let home = slot % STATES
+        if !f.active || f.output < 55 || ties[home] < -500 || c.nations[id].invader == home || c.nations[home].invader == id { continue }
+        let p = c.exchange.sectors[f.sector]
+        let k = p.service
+        if capacity(c.nations[id], k) == 0 { continue }
+        let current = c.exchange.deals[id * SERVICES + k]
+        // Building local operations or investing in capacity lets a
+        // small producer bid abroad. Incumbents keep existing contracts.
+        if current.lead != slot && home != id && f.clients >= 3 + 4 * f.markets + f.capital { continue }
+        let loyal = if current.lead == slot { 17i64 } else { 0i64 }
+        let fit = jitter((slot * STATES + id).to_i64(), (c.month / 48).to_i64()) / 17
+        let skill = jitter((f.key / SECTORS).to_i64(), 903) / 30
+        let scale = std.num.min(47, f.clients + f.markets * 2)
+        let bid = outlook(p, year) + f.capital / 3 + f.output / 2 + skill + fit + ties[home] + scale + loyal - f.penalty
+        if bid > first[k] {
+            second[k] = first[k]
+            runners[k] = winners[k]
+            first[k] = bid
+            winners[k] = slot
+        } else if bid > second[k] {
+            second[k] = bid
+            runners[k] = slot
+        }
+    }
+    for k in 0..SERVICES {
+        let i = id * SERVICES + k
+        let d = c.exchange.deals[i]
+        let primary = winners[k]
+        let stable = primary == d.lead
+        if primary == CHARTERS && d.lead < CHARTERS && d.shortage < 25 {
+            c.exchange.deals[i].culprit = c.power.firms[d.lead].key
+        }
+        let high = if runners[k] == CHARTERS { 95i64 } else { std.num.max(58, 89 - d.reserve) }
+        let share = if primary == CHARTERS { if d.lead == CHARTERS { 0i64 } else { d.share } } else if stable { std.num.min(high, d.share + 6) } else { 55i64 }
+        c.exchange.deals[i].lead = primary
+        c.exchange.deals[i].backup = runners[k]
+        c.exchange.deals[i].share = share
+    }
+}
+
+priv fn sever(mut c: Society, slot: u64, successor: u64) {
+    let old = c.power.firms[slot].key
+    for d in mut c.exchange.deals {
+        if d.lead == slot {
+            if d.shortage < 25 { d.culprit = old }
+            d.lead = successor
+            if d.backup == successor { d.backup = CHARTERS }
+        } else if d.backup == slot {
+            d.backup = if d.lead == successor { CHARTERS } else { successor }
+        }
+    }
+}
+
+// Delays propagate one month at a time. Every supplier sees the same
+// prior conditions, so swapping the iteration order cannot amplify a shock.
+priv fn production(mut c: Society, slot: u64) {
+    let f = c.power.firms[slot]
+    if !f.active { return }
+    let home = slot % STATES
+    let o = c.power.states[home]
+    let g = c.nations[home]
+    let kind = c.exchange.sectors[f.sector].service
+    let hq = f.hq
+    let key = f.key
+    let loss = c.towns[hq].disruption / 2
+    if kind != GRID { loss += impediment(c, home, GRID) * 3 / 5 }
+    if kind != CREDIT { loss += impediment(c, home, CREDIT) / 4 }
+    if kind == NETWORK || kind == CREDIT { loss += impediment(c, home, EQUIPMENT) / 4 }
+    else if kind != FREIGHT { loss += impediment(c, home, FREIGHT) / 4 }
+    if kind != NETWORK { loss += impediment(c, home, NETWORK) / 3 }
+    if kind == EQUIPMENT || kind == GRID { loss += impediment(c, home, MATERIALS) / 2 }
+    if o.mood == .Walkout { loss += 45 }
+    if g.invader < STATES || o.mood == .CivilWar { loss += 50 }
+    let until = f.until
+    let restore = until == c.month
+    let error = Incident.Shutdown
+    if until < c.month && c.month >= f.born + 12 {
+        let risk = jitter((key + 413).to_i64(), c.month.to_i64())
+        let network = c.exchange.deals[home * SERVICES + NETWORK]
+        let connected = g.tech >= 5 && c.month >= 12 * (1970 - 1842) && network.lead < CHARTERS && network.shortage < 60
+        let exposure = std.num.min(9, f.clients / 5 + f.markets / 6)
+        if connected && risk < 1 + exposure && (c.month + slot) % 3 == 0 { error = .Breach }
+        let accident = risk >= 998 && (f.cash < 0 || (c.month + slot) % 4 == 0)
+        if error == .Breach || accident || (loss >= 38 && risk < 32) {
+            let duration = 1 + jitter(key.to_i64(), c.month.to_i64()).to_u64() % 4
+            until = c.month + duration
+        }
+    }
+    let started = until > f.until
+    let penalty = if started { 42i64 } else { std.num.max(0, f.penalty - 1) }
+    c.power.firms[slot].until = until
+    c.power.firms[slot].penalty = penalty
+    c.power.firms[slot].output = if until > c.month { 0 } else { std.num.clamp(100 - loss, 10, 100) }
+    if started {
+        c.power.firms[slot].stopped = c.month
+        c.power.firms[slot].breached = error == .Breach
+    }
+    if restore { c.report(hq, .Restart, key, 0) }
+}
+
+priv fn allocate(mut c: Society, id: u64, kind: u64) {
+    let i = id * SERVICES + kind
+    let d = c.exchange.deals[i]
+    let size = capacity(c.nations[id], kind)
+    let demand = c.nations[id].population * size / 100
+    c.exchange.demand[kind] += demand
+    let a = d.lead
+    let b = d.backup
+    let lead = if a < CHARTERS { c.power.firms[a].output } else { 0i64 }
+    let spare = if b < CHARTERS { c.power.firms[b].output } else { 0i64 }
+    let rest = if b < CHARTERS { std.num.max(0, 96 - d.share) } else { 0i64 }
+    let lost = d.share * (100 - lead) / 100
+    let extra = std.num.min(lost, (18 + d.reserve / 2) * spare / 100)
+    let missing = std.num.max(0, lost + rest * (100 - spare) / 100 - extra - d.reserve)
+    let shortage = missing * size / 100
+    if a < CHARTERS {
+        c.power.firms[a].clients += 1
+        c.power.firms[a].volume += demand * d.share / 100
+        c.power.firms[a].delivered += demand * d.share * lead / 10000
+    }
+    if b < CHARTERS {
+        c.power.firms[b].volume += demand * rest / 100
+        c.power.firms[b].delivered += demand * (rest * spare / 100 + extra) / 100
+    }
+    let primary_loss = std.num.max(0, lost - extra)
+    let primary_cut = std.num.min(shortage, primary_loss * size / 100)
+    if a < CHARTERS { c.power.firms[a].affected += c.nations[id].population * primary_cut / 100 }
+    if b < CHARTERS { c.power.firms[b].affected += c.nations[id].population * (shortage - primary_cut) / 100 }
+    let primary = if a < CHARTERS { c.power.firms[a].key } else { d.culprit }
+    let culprit = if b < CHARTERS && primary_loss < rest * (100 - spare) / 100 { c.power.firms[b].key } else { primary }
+    c.exchange.deals[i].shortage = shortage
+    if shortage >= 25 && d.shortage < 25 {
+        c.exchange.deals[i].culprit = culprit
+        c.report(id, if kind == GRID { .Blackout } else { .Shortage }, culprit, shortage)
+    } else if shortage < 25 && d.shortage >= 25 {
+        c.report(id, .ReliefSupply, d.culprit, shortage)
+    }
+    // After a shock the customer invests in backup capacity. Maintaining
+    // it consumes savings, and years of reliable service erode the buffer.
+    if shortage >= 25 {
+        c.exchange.deals[i].reserve = std.num.min(28, d.reserve + 5)
+        c.towns[id].savings = std.num.max(0, c.towns[id].savings - 15)
+    } else if (c.month + id) % 24 == 0 && d.reserve > 0 { c.exchange.deals[i].reserve -= 1 }
+}
+
+priv fn supply(mut c: Society) {
+    for slot in 0..CHARTERS { production(mut c, slot) }
+    for id in 0..STATES {
+        if (c.month + id) % 12 == 0 || c.month == 1 { tender(mut c, id) }
+    }
+    for f in mut c.power.firms {
+        f.clients = 0
+        f.affected = 0
+        f.volume = 0
+        f.delivered = 0
+    }
+    for k in 0..SERVICES { c.exchange.demand[k] = 0 }
+    for id in 0..STATES {
+        for k in 0..SERVICES { allocate(mut c, id, k) }
+        let power = impediment(c, id, GRID)
+        let food = impediment(c, id, FOOD)
+        let freight = impediment(c, id, FREIGHT)
+        let credit = impediment(c, id, CREDIT)
+        let health = impediment(c, id, HEALTH)
+        let data = impediment(c, id, NETWORK)
+        let parts = impediment(c, id, EQUIPMENT) + impediment(c, id, MATERIALS)
+        let pain = std.num.max(power, std.num.max(credit, std.num.max(data, freight)))
+        c.power.states[id].blackout = power
+        c.power.states[id].stoppage = std.num.min(85, power / 2 + parts / 5 + credit / 3 + data / 4)
+        c.power.states[id].yield_change -= std.num.min(60, food / 2 + power / 5 + freight / 5)
+        c.power.states[id].port_bonus -= freight / 2 + power / 5
+        c.power.states[id].medicine -= health / 3 + power / 8
+        c.nations[id].unrest = std.num.min(100, c.nations[id].unrest + pain / 8)
+        c.towns[id].savings = std.num.max(0, c.towns[id].savings - credit)
+    }
+    for slot in 0..CHARTERS {
+        let f = c.power.firms[slot]
+        if !f.active { continue }
+        let service = c.exchange.sectors[f.sector].service
+        let share = f.volume * 100 / std.num.max(1, c.exchange.demand[service])
+        let old = f.share
+        let key = f.key
+        let hq = f.hq
+        let breach = f.breached
+        let impact = f.affected
+        let started = f.stopped == c.month
+        c.power.firms[slot].share = share
+        if old < 50 && share >= 50 && c.exchange.demand[service] > c.population / 2 {
+            c.report(hq, .Dominant, key, share)
+        }
+        if started { c.report(hq, if breach { .Breach } else { .Shutdown }, key, impact) }
+    }
+}

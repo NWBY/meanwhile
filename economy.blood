@@ -152,6 +152,7 @@ priv fn labour(mut c: Society, places: Vec<Place>) {
         let local = std.num.min(100, c.towns[i].output * 100 / n)
         let meal = (access * ratio + (100 - access) * local) / 100
         let jobs = c.towns[i].jobs + c.towns[i].payroll
+        if c.exchange.live() { jobs = jobs * (100 - c.power.states[j].stoppage) / 100 }
         let work = std.num.min(100, jobs * 100 / n)
         let housing = std.num.min(100, c.towns[i].housing * 100 / n)
         let price = 100 + (100 - meal) * 2 - std.num.min(20, c.nations[j].grain * 10 / std.num.max(1, c.nations[j].population))

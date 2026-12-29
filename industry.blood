@@ -19,6 +19,23 @@ pub struct Firm {
     ports: i64 = 0
     influence: i64 = 0
     price: i64 = 0
+    changed: u64 = 0
+    until: u64 = 0
+    stopped: u64 = 0
+    breached: bool = false
+    penalty: i64 = 0
+    output: i64 = 100
+    clients: i64 = 0
+    share: i64 = 0
+    volume: i64 = 0
+    delivered: i64 = 0
+    affected: i64 = 0
+    capital: i64 = 0
+    earnings: i64 = 0
+    sales: i64 = 0
+    previous: i64 = 0
+    growth: i64 = 0
+    value: i64 = 0
 }
 
 @derive(Copy)
@@ -31,17 +48,19 @@ pub struct Branch {
 
 // A name can be reconstructed decades after the company folded.
 pub fn sector_name(sector: u64) -> str {
-    ["Grain", "Shipping", "Mining", "Rail", "Chemicals", "Pharma", "Aviation", "Chips", "Space"][sector].clone()
+    ["Grain", "Shipping", "Mining", "Rail", "Chemicals", "Pharma", "Aviation", "Chips", "Space",
+        "Bank", "Gold", "Steel", "Oil", "Electric", "Motors", "Telecom", "Software", "Robotics", "Fusion",
+        "Cloud", "Biotech", "Textiles", "AI", "Foods", "Cultures", "Payments", "Solar", "Synthetics", "Longevity"][sector].clone()
 }
 
 pub fn company_name(key: u64) -> str {
     let root = ["Meridian", "Falcon", "Aster", "Boreal", "Crown", "Linden", "Helix", "Azure", "Nova", "Arden",
         "Atlas", "Sol", "Portico", "Summit", "Rook", "Arc", "Vega", "Indigo", "Iris", "Vector", "Horizon",
         "Haven", "Orion", "Beacon", "Vale", "Zenith", "Brass", "Mica", "Kestrel", "Ember", "Tidal", "Titan"]
-    let id = key / 10 % CHARTERS
-    let prefix = if id % 8 == 0 { root[(id / 8 + key / (10 * CHARTERS)) % 32].clone() }
-        else { family((id + key / (10 * CHARTERS) * 23) % STATES) }
-    "$prefix ${sector_name(key % 10)}"
+    let id = key / SECTORS % CHARTERS
+    let prefix = if id % 8 == 0 { root[(id / 8 + key / (SECTORS * CHARTERS)) % 32].clone() }
+        else { family((id + key / (SECTORS * CHARTERS) * 23) % STATES) }
+    "$prefix ${sector_name(key % SECTORS)}"
 }
 
 priv fn charter(c: Society, places: Vec<Place>, slot: u64) -> Firm {
@@ -49,18 +68,20 @@ priv fn charter(c: Society, places: Vec<Place>, slot: u64) -> Firm {
     let o = c.power.states[id]
     let level = c.nations[id].tech.to_u64()
     let sector = if slot < STATES { id % 3 } else { 2 + level }
+    if c.exchange.live() { sector = opportunity(c, slot) }
     if sector == 1 && o.port == SETTLEMENTS { sector = 2 }
     let hq = if sector == 1 { o.port } else if slot < STATES { id } else { o.city }
     if c.towns[hq].people == 0 { hq = id }
-    let key = (c.month * CHARTERS + slot) * 10 + sector
+    let key = (c.month * CHARTERS + slot) * SECTORS + sector
     let active = c.towns[hq].people > 0 && (slot < STATES || level > 0)
-    Firm { key, hq, born: c.month, sector, active, ports: if places[hq].coastal { 1 } else { 0 } }
+    Firm { key, hq, born: c.month, changed: c.month, sector, active, ports: if places[hq].coastal { 1 } else { 0 } }
 }
 
 pub fn open_industry(mut c: Society, places: Vec<Place>) {
     for slot in 0..CHARTERS {
         let f = charter(c, places, slot)
         if f.active {
+            if c.exchange.live() { c.exchange.producers[f.sector] += 1 }
             c.power.sites.push(Branch { place: f.hq, firm: slot })
             c.report(f.hq, .Founded, f.key, 0)
             c.news[c.news.len() - 1].featured = false
@@ -81,6 +102,11 @@ priv fn staff(mut c: Society, places: Vec<Place>) {
         let p = places[i]
         let t = c.towns[i]
         let rate = if i == c.power.firms[f].hq { 46i64 } else { 19i64 }
+        if c.exchange.live() {
+            let employer = c.power.firms[f]
+            let p = c.exchange.sectors[employer.sector]
+            rate = std.num.max(1, rate * p.labour * (100 - employer.capital / 4) / 10000)
+        }
         let work = if c.power.states[p.country].mood == .Walkout { 20i64 } else { 100i64 }
         let capacity = t.people * rate / 1000 * (100 - t.disruption) / 100
         site.jobs = std.num.min(t.people - t.payroll, capacity * work / 100)
@@ -104,6 +130,10 @@ priv fn liquidation(mut c: Society, slot: u64) {
     let hq = f.hq
     let key = f.key
     let jobs = f.workers
+    if c.exchange.live() {
+        c.exchange.producers[f.sector] -= 1
+        resolution(mut c, slot)
+    }
     c.power.firms[slot].active = false
     c.power.firms[slot].born = c.month
     c.power.firms[slot].workers = 0
@@ -161,6 +191,10 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
             let hq = fresh.hq
             let key = fresh.key
             c.power.sites.push(Branch { place: hq, firm: slot })
+            if c.exchange.live() {
+                reset_book(mut c, slot)
+                c.exchange.producers[fresh.sector] += 1
+            }
             c.power.firms[slot] = move fresh
             c.report(hq, .Founded, key, 0)
         }
@@ -172,7 +206,8 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let scandal = o.corruption
     let key = f.key
     let hq = f.hq
-    let cycle = jitter(key.to_i64(), (c.month / 9).to_i64()) % 21 - 9
+    let seed = if c.exchange.live() { key } else { key / SECTORS * 10 + f.sector }
+    let cycle = jitter(seed.to_i64(), (c.month / 9).to_i64()) % 21 - 9
     let scale = std.num.min(15, f.workers / 12000)
     let trade = if o.trade > 0 { 4i64 } else { 0i64 }
     let distress = if blocked { 11i64 } else { 0i64 }
@@ -180,12 +215,16 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
     let loss = c.towns[hq].disruption / 4 + hardship + distress + shortfall
     let demand = if f.sector <= 1 { trade } else { g.tech }
     f.profit = cycle + scale + demand - 3 - loss - f.markets / 3 + (if industrial { 2i64 } else { 0 })
+    if c.exchange.live() {
+        accounting(mut f, mut c.exchange, slot, c.month, loss, cycle, if industrial { 2 } else { 0 })
+    }
     f.cash = std.num.clamp(f.cash + f.profit, -90, 1800)
     f.influence = std.num.clamp(f.cash / 24 + f.markets * 4 + scale, 0, 100)
-    if slot >= STATES && g.tech.to_u64() + 2 > f.sector && f.cash > 100 && c.month % 6 == id % 6 {
+    if c.exchange.live() { f.influence = std.num.clamp(f.influence / 2 + f.share + f.clients / 2, 0, 100) }
+    if !c.exchange.live() && slot >= STATES && g.tech.to_u64() + 2 > f.sector && f.cash > 100 && c.month % 6 == id % 6 {
         f.cash -= 60
         f.sector = 2 + g.tech.to_u64()
-        f.key = key / 10 * 10 + f.sector
+        f.key = key / SECTORS * SECTORS + f.sector
         c.report(hq, .Breakthrough, f.key, key.to_i64())
         key = f.key
     }
@@ -201,11 +240,13 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
         c.report(hq, .PriceRise, key, pressure)
     }
     if f.sector <= 1 { c.power.states[id].markup = f.price }
-    if f.sector == 0 && !blocked { c.power.states[id].yield_change += std.num.min(5, f.markets) }
-    if f.sector == 1 { c.power.states[id].port_bonus += std.num.min(12, f.ports * 2) }
-    if f.sector == 3 || f.sector == 6 { c.power.states[id].port_bonus += 3 }
-    if f.sector == 5 { c.power.states[id].medicine = 4 }
-    if f.sector >= 7 && f.profit > 0 && c.month % 4 == 0 { c.nations[id].science += 1 }
+    let online = if c.exchange.live() { f.output } else { 100i64 }
+    if (f.sector == 0 || f.sector == 23 || f.sector == 24) && !blocked && online > 50 { c.power.states[id].yield_change += std.num.min(5, f.markets) }
+    if f.sector == 1 && online > 50 { c.power.states[id].port_bonus += std.num.min(12, f.ports * 2) }
+    if (f.sector == 3 || f.sector == 6) && online > 50 { c.power.states[id].port_bonus += 3 }
+    if (f.sector == 5 || f.sector == 20 || f.sector == 28) && online > 50 { c.power.states[id].medicine += 4 }
+    let research = if c.exchange.live() { c.exchange.sectors[f.sector].tech >= 5 } else { f.sector >= 7 }
+    if research && f.profit > 0 && c.month % 4 == 0 { c.nations[id].science += 1 }
     if f.influence >= 47 && !f.state_owned && (slot + c.month) % 24 == 0 {
         c.power.states[id].lobby = f.influence
         c.power.states[id].corruption = std.num.min(100, scandal + 9)
@@ -219,6 +260,11 @@ priv fn accounts(mut c: Society, slot: u64, places: Vec<Place>) {
         c.power.states[id].lobby = 0
         c.nations[id].unrest = std.num.max(0, c.nations[id].unrest - 16)
         c.report(hq, .Takeover, key, f.workers)
+    }
+    if c.exchange.live() && f.state_owned && f.cash > 680 && o.agenda() == 1 && o.dissent < 10 &&
+        o.corruption < 30 && (c.month + slot) % 96 == 0 {
+        f.state_owned = false
+        c.report(hq, .Privatised, key, 0)
     }
     if f.cash > 200 && (c.month + slot) % 12 == 0 {
         f.cash -= 28
@@ -272,6 +318,10 @@ pub fn industry_month(mut c: Society, places: Vec<Place>) {
         o.markup = 0
         o.port_bonus = 0
         o.lobby = std.num.max(0, o.lobby - 2)
+    }
+    if c.exchange.live() {
+        for slot in 0..CHARTERS { strategy(mut c, slot) }
+        supply(mut c)
     }
     for slot in 0..CHARTERS { accounts(mut c, slot, places) }
     staff(mut c, places)

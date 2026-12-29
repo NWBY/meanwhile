@@ -1,0 +1,249 @@
+namespace meanwhile
+
+// Markets buy services. Competing technologies can supply the same need.
+// The earliest dates describe the frontier of experimental knowledge.
+// Commercial adoption still requires local research, investment and demand.
+priv const FOOD: u64 = 0
+priv const FREIGHT: u64 = 1
+priv const MATERIALS: u64 = 2
+priv const CREDIT: u64 = 3
+priv const GRID: u64 = 4
+priv const HEALTH: u64 = 5
+priv const NETWORK: u64 = 6
+priv const EQUIPMENT: u64 = 7
+priv const SERVICES: u64 = 8
+priv const SECTORS: u64 = 32
+
+priv fn service_name(kind: u64) -> str {
+    ["Food", "Freight", "Materials", "Credit", "Power", "Medicine", "Data", "Equipment"][kind].clone()
+}
+
+@derive(Copy)
+priv struct Industry {
+    service: u64
+    first: i64
+    tech: i64
+    peak: i64
+    // Long-run demand after the initial investment boom.
+    base: i64
+    labour: i64
+}
+
+priv fn industry(service: u64, first: i64, tech: i64, peak: i64, base: i64, labour: i64) -> Industry {
+    Industry { service, first, tech, peak, base, labour }
+}
+
+priv fn catalogue() -> Vec<Industry> {
+    [
+        industry(FOOD,      1700, 0, 1830, 44, 109), // Grain
+        industry(FREIGHT,   1700, 0, 1890, 51, 100), // Shipping
+        industry(MATERIALS, 1700, 0, 1870, 44, 106), // Mining
+        industry(FREIGHT,   1848, 2, 1890, 42, 105), // Rail
+        industry(MATERIALS, 1860, 2, 1930, 51,  68), // Chemicals
+        industry(HEALTH,    1885, 3, 1985, 69,  46), // Pharma
+        industry(FREIGHT,   1910, 4, 1960, 61,  62), // Aviation
+        industry(EQUIPMENT, 1950, 5, 2010, 67,  34), // Chips
+        industry(FREIGHT,   2015, 6, 2100, 65,  32), // Space
+        industry(CREDIT,    1700, 0, 1900, 67,  43), // Bank
+        industry(MATERIALS, 1700, 0, 1870, 34,  86), // Gold
+        industry(EQUIPMENT, 1850, 1, 1910, 45, 119), // Steel
+        industry(MATERIALS, 1865, 2, 1950, 31,  75), // Oil
+        industry(GRID,      1875, 4, 1935, 77,  62), // Electric
+        industry(EQUIPMENT, 1890, 3, 1955, 53, 117), // Motors
+        industry(NETWORK,   1880, 4, 1980, 60,  65), // Telecom
+        industry(NETWORK,   1970, 5, 2005, 58,  19), // Software
+        industry(EQUIPMENT, 1990, 6, 2050, 68,  29), // Robotics
+        industry(GRID,      2055, 6, 2130, 78,  28), // Fusion
+        industry(NETWORK,   1995, 6, 2025, 60,  19), // Cloud
+        industry(HEALTH,    1975, 5, 2040, 68,  27), // Biotech
+        industry(EQUIPMENT, 1700, 0, 1850, 35, 124), // Textiles
+        industry(NETWORK,   2015, 6, 2060, 67,  14), // AI
+        industry(FOOD,      1930, 4, 1990, 59,  69), // Foods
+        industry(FOOD,      2030, 6, 2090, 72,  33), // Cultures
+        industry(CREDIT,    1960, 5, 2000, 68,  24), // Payments
+        industry(GRID,      1975, 6, 2040, 71,  39), // Solar
+        industry(MATERIALS, 2060, 6, 2150, 71,  26), // Synthetics
+        industry(HEALTH,    2090, 6, 2180, 72,  22)  // Longevity
+    ]
+}
+
+@derive(Copy)
+priv struct Receipt { revenue: i64 = 0, profit: i64 = 0 }
+
+pub struct Exchange {
+    sectors: Vec<Industry> = []
+    producers: Vec<i64> = []
+    books: Vec<Receipt> = []
+    deals: Vec<Contract> = []
+    demand: Vec<i64> = []
+}
+
+pub fn Exchange.open() -> Exchange {
+    Exchange { sectors: catalogue(), producers: Vec.filled<i64>(SECTORS, 0),
+        books: Vec.filled<Receipt>(CHARTERS * 24, Receipt {}),
+        deals: Vec.filled<Contract>(STATES * SERVICES, Contract {}),
+        demand: Vec.filled<i64>(SERVICES, 0) }
+}
+
+pub fn Exchange.live(e: Exchange) -> bool { !e.sectors.is_empty() }
+
+priv fn outlook(p: Industry, year: i64) -> i64 {
+    let distance = if year < p.peak { (p.peak - year) * 2 / 3 } else { year - p.peak }
+    std.num.max(p.base, 110 - distance)
+}
+
+// Resource endowments persist across successive firms. The advocates for
+// a new business look at local skills, competition and the cost of entry.
+priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
+    let id = slot % STATES
+    let g = c.nations[id]
+    let p = c.exchange.sectors[sector]
+    let year = 1842 + c.month.to_i64() / 12
+    if year < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
+    let resource = jitter(id.to_i64(), 811 + sector.to_i64())
+    if (sector == 10 || sector == 12) && resource < 580 { return -1000 }
+    let expertise = jitter(slot.to_i64() + 491, sector.to_i64()) / 24
+    let access = if sector == 1 { std.num.min(28, g.ports) }
+        else if p.service == MATERIALS { resource / 32 }
+        else if p.tech >= 4 { std.num.min(28, g.roads / 16 + g.science / 42) }
+        else if p.service == FOOD && g.policy == 0 { 18i64 } else { 0i64 }
+    let competition = std.num.min(45, c.exchange.producers[sector] * 2)
+    let cycle = jitter((c.month / 108).to_i64() + slot.to_i64(), sector.to_i64() + 700) / 38
+    outlook(p, year) + expertise + access + cycle - competition
+}
+
+priv fn opportunity(c: Society, slot: u64) -> u64 {
+    let best = -1001i64
+    let pick = 0u64
+    let peer = if slot < STATES { slot + STATES } else { slot - STATES }
+    for sector in 0..c.exchange.sectors.len() {
+        if peer < c.power.firms.len() && c.power.firms[peer].active && c.power.firms[peer].sector == sector { continue }
+        let score = prospects(c, slot, sector)
+        if score > best { best = score; pick = sector }
+    }
+    pick
+}
+
+// Changing industry costs capital and gives up contracts outside the
+// firm's new line of business. Large established firms have more to lose.
+priv fn strategy(mut c: Society, slot: u64) {
+    let f = c.power.firms[slot]
+    if !f.active || f.until > c.month || c.month < f.changed + 96 || (c.month + slot * 29) % 60 != 0 { return }
+    let old = f.sector
+    let from = f.key
+    let hq = f.hq
+    let chosen = opportunity(c, slot)
+    let hurdle = 24 + std.num.min(32, f.clients * 2) + (if f.state_owned { 12i64 } else { 0i64 })
+    if chosen == old || f.cash < 90 || prospects(c, slot, chosen) <= prospects(c, slot, old) + hurdle { return }
+    let key = from / SECTORS * SECTORS + chosen
+    if c.exchange.sectors[old].service != c.exchange.sectors[chosen].service { sever(mut c, slot, CHARTERS) }
+    c.power.firms[slot].cash -= 85
+    c.power.firms[slot].sector = chosen
+    c.power.firms[slot].changed = c.month
+    c.power.firms[slot].key = key
+    c.power.firms[slot].capital /= 2
+    c.exchange.producers[old] -= 1
+    c.exchange.producers[chosen] += 1
+    c.report(hq, .Breakthrough, key, from.to_i64())
+}
+
+priv fn accounting(mut f: Firm, mut e: Exchange, slot: u64, month: u64, cost: i64, cycle: i64, subsidy: i64) {
+    let p = e.sectors[f.sector]
+    let year = 1842 + month.to_i64() / 12
+    let demand = outlook(p, year)
+    let scale = std.num.min(14, f.workers * 100 / p.labour / 15500)
+    let rush = if year >= p.first && year < p.first + 30 { 7i64 } else { 0i64 }
+    let price = demand + rush + f.capital / 8
+    let orders = std.num.min(95, f.delivered / 4500000)
+    let sales = ((8 + scale + f.markets) * f.output + orders * 100) * price / 10000
+    let expenses = 6 + scale / 3 + f.markets + orders / 3 + cost
+    f.profit = sales - expenses + cycle + subsidy
+    let cell = slot * 24 + month % 24
+    let last = e.books[slot * 24 + (month + 12) % 24]
+    let prior = e.books[cell]
+    f.earnings += f.profit - last.profit
+    f.sales += sales - last.revenue
+    f.previous += last.revenue - prior.revenue
+    e.books[cell] = Receipt { revenue: sales, profit: f.profit }
+    f.growth = if month >= f.born + 24 && f.previous > 0 { (f.sales - f.previous) * 100 / f.previous } else { 0i64 }
+    // An indicative equity value in operating credits. Firms with few
+    // employees can be valuable if they earn high margins at scale.
+    let multiple = 4 + demand / 14 + (100 - p.labour) / 12 + rush + std.num.clamp(f.growth / 10, -3, 4)
+    let assets = f.cash + f.capital * 6 + f.markets * 40
+    f.value = std.num.max(0, assets + f.sales * demand / 45 + f.earnings * multiple) * (50 + f.output) / 150
+    if f.cash > 250 && f.capital < 100 && (slot + month) % 12 == 0 {
+        f.capital += 5
+        f.cash -= 55
+    }
+}
+
+priv fn reset_book(mut c: Society, slot: u64) {
+    for i in 0..24u64 { c.exchange.books[slot * 24 + i] = Receipt {} }
+}
+
+// A solvent competitor may buy a failed firm's book. The failed
+// registration closes either way. Only its customers can transfer.
+priv fn resolution(mut c: Society, slot: u64) {
+    let failed = c.power.firms[slot]
+    let kind = c.exchange.sectors[failed.sector].service
+    let key = failed.key
+    let clients = failed.volume
+    let best = 260i64
+    let buyer = CHARTERS
+    if clients > 0 {
+        for j in 0..CHARTERS {
+            let f = c.power.firms[j]
+            if j != slot && f.active && f.cash > best && f.output > 75 &&
+                c.exchange.sectors[f.sector].service == kind {
+                best = f.cash
+                buyer = j
+            }
+        }
+    }
+    sever(mut c, slot, buyer)
+    if buyer != CHARTERS {
+        c.power.firms[buyer].cash -= 160
+        let name = c.power.firms[buyer].key
+        let hq = c.power.firms[buyer].hq
+        c.report(hq, .Acquired, name, key.to_i64())
+    }
+}
+
+// Check aggregate market share, identities, outstanding contracts and
+// the trailing accounts independently of the census and payroll checks.
+priv fn reconcile_exchange(c: Society) -> bool {
+    let e = c.exchange
+    let counted = Vec.filled<i64>(SECTORS, 0)
+    let volumes = Vec.filled<i64>(SERVICES, 0)
+    for i in 0..e.deals.len() {
+        let d = e.deals[i]
+        if d.share < 0 || d.share > 100 || d.shortage < 0 || d.shortage > 100 { return false }
+        if d.lead != CHARTERS && d.lead == d.backup { return false }
+        for slot in [d.lead, d.backup] {
+            if slot == CHARTERS { continue }
+            if slot >= CHARTERS || !c.power.firms[slot].active { return false }
+            if e.sectors[c.power.firms[slot].sector].service != i % SERVICES { return false }
+        }
+    }
+    for slot in 0..CHARTERS {
+        let f = c.power.firms[slot]
+        if !f.active { continue }
+        if f.key % SECTORS != f.sector || f.key / SECTORS % CHARTERS != slot { return false }
+        if f.share < 0 || f.share > 100 || f.output < 0 || f.output > 100 { return false }
+        counted[f.sector] += 1
+        volumes[e.sectors[f.sector].service] += f.volume
+        let revenue = 0i64
+        let income = 0i64
+        let last = 0i64
+        for j in 0..12u64 {
+            let cell = slot * 24 + (c.month + 24 - j) % 24
+            revenue += e.books[cell].revenue
+            income += e.books[cell].profit
+            last += e.books[slot * 24 + (c.month + 12 - j) % 24].revenue
+        }
+        if f.sales != revenue || f.earnings != income || f.previous != last { return false }
+    }
+    for i in 0..SECTORS { if counted[i] != e.producers[i] { return false } }
+    for i in 0..SERVICES { if volumes[i] > e.demand[i] { return false } }
+    true
+}

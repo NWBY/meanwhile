@@ -88,7 +88,9 @@ pub fn front_page(c: Society) -> u64 {
         if !h.featured { continue }
         let weight = match h.topic {
             .Alert | .Strike | .Rebuilt => if h.cause == .Hurricane || h.cause == .Impact { 16i64 } else { 9i64 }
-            .Power => if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
+            .Power => if h.event == .Breach { 18i64 }
+                else if h.event == .Blackout { 13i64 + h.amount / 22 }
+                else if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
                 else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
@@ -117,7 +119,7 @@ priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64
         let story = w.civil.news[i]
         if power && !(story.topic is .Power | .Conflict | .Ceasefire | .Freedom | .Annexation | .Treaty | .Election) { continue }
         if firm is .Some(key) {
-            if story.topic == .Power && story.event.business() && story.other / 10 == key / 10 { items.push(i) }
+            if story.topic == .Power && story.event.business() && (story.other / SECTORS == key / SECTORS || (story.event == .Acquired && story.amount.to_u64() / SECTORS == key / SECTORS)) { items.push(i) }
             continue
         }
         if local {

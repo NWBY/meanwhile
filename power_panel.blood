@@ -84,9 +84,9 @@ priv fn power_event(s: Desk, article: Story) -> Action {
     let country = s.world.places[article.at].country
     if article.topic == .Power {
         if article.event.business() {
-            let slot = article.other / 10 % CHARTERS
+            let slot = article.other / SECTORS % CHARTERS
             if !s.world.civil.power.firms.is_empty() && s.world.civil.power.firms[slot].active &&
-                s.world.civil.power.firms[slot].key / 10 == article.other / 10 { return .Inspect { page: COMPANIES, slot: slot } }
+                s.world.civil.power.firms[slot].key / SECTORS == article.other / SECTORS { return .Inspect { page: COMPANIES, slot: slot } }
         }
         return .Inspect { page: if article.event.cabinet() { LEADERS } else { POWER }, slot: country }
     }

@@ -140,11 +140,46 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     }
     let samples: Vec<u64> = []
     let start = std.sys.Clock.now()
+    let peak = 0i64
+    let hit = 0u64
+    let date = 0u64
+    let attack = 0i64
+    let culprit = 0u64
+    let onset = 0u64
+    let widest = 0i64
+    let dark = 0u64
+    let worst = 0u64
     for i in 0..years * 12 {
         let begin = std.sys.Clock.now()
         c.advance(w.places)
         samples.push((std.sys.Clock.now() - begin) / 1000)
         if c.population != w.population.to_i64() + c.births - c.deaths { return 1 }
+        let affected = 0i64
+        let blackouts = 0u64
+        for id in 0..STATES {
+            let cut = c.power.states[id].blackout
+            affected += c.nations[id].population * cut / 100
+            if cut >= 25 { blackouts += 1 }
+        }
+        if affected > widest {
+            widest = affected
+            dark = blackouts
+            worst = c.month
+        }
+        for f in c.power.firms {
+            if !f.active || c.exchange.sectors[f.sector].service != GRID { continue }
+            if f.breached && f.stopped == c.month && f.affected > attack {
+                attack = f.affected
+                culprit = f.key
+                onset = c.month
+            }
+            if f.share > peak && c.exchange.demand[GRID] > c.population / 2 {
+                peak = f.share
+                hit = f.key
+                date = c.month
+            }
+        }
+        if c.month % 300 == 96 || i + 1 == years * 12 { commerce_report(c) }
         if (i + 1) % 120 == 0 || i + 1 == years * 12 {
             if !c.balanced(w.places) { return 1 }
             let up = 0u64
@@ -193,6 +228,10 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     std.sys.Stdio.write_out("Politics  protests=${events[0]}  marches=${events[1]}  strikes=${events[2]}  riots=${events[3]}  civil_wars=${events[6]}  revolts=${events[7]}  coups=${events[8]}  resignations=${events[11]}  deaths=${events[12]}  heirs=${events[13]}  dictators=${events[14]}  scandals=${events[15]}\n") ?? ()
     std.sys.Stdio.write_out("Security  spying=${events[16]}  pacts_lost=${events[17]}  sanctions=${events[19]}  parades=${events[20]}  drills=${events[21]}  mobilisations=${events[22]}  blockades=${events[23]}  arms=${events[24]}\n") ?? ()
     std.sys.Stdio.write_out("Business  startups=${events[25]}  expansions=${events[26]}  failures=${events[27]}  nationalised=${events[28]}  lobbying=${events[29]}  price_rises=${events[30]}  new_sectors=${events[31]}  withdrawals=${events[32]}  later_expansions=$openings  offices=${c.power.sites.len()}\n") ?? ()
+    std.sys.Stdio.write_out("Supply  shutdowns=${events[34]}  breaches=${events[35]}  restarts=${events[36]}  blackouts=${events[37]}  shortages=${events[38]}  restored=${events[39]}  acquisitions=${events[40]}  privatised=${events[41]}\n") ?? ()
+    if peak > 0 { std.sys.Stdio.write_out("Largest grid share after majority adoption  ${calendar(date)}  ${company_name(hit)}  $peak%\n") ?? () }
+    if attack > 0 { std.sys.Stdio.write_out("Largest grid breach  ${calendar(onset)}  ${company_name(culprit)}  population_equivalent=$attack\n") ?? () }
+    if widest > 0 { std.sys.Stdio.write_out("Peak power deficit  ${calendar(worst)}  population_equivalent=$widest  districts_at_least_25_percent_short=$dark\n") ?? () }
     let n = c.sky.events
     std.sys.Stdio.write_out("Events  hurricanes=${n[0]}  thunder=${n[1]}  blizzards=${n[2]}  fires=${n[3]}  eruptions=${n[4]}  quakes=${n[5]}  tsunamis=${n[6]}  impacts=${n[7]}\n") ?? ()
     std.sys.Stdio.write_out("Settlement strikes  hurricanes=${strikes[0]}  thunder=${strikes[1]}  blizzards=${strikes[2]}  fires=${strikes[3]}  eruptions=${strikes[4]}  quakes=${strikes[5]}  tsunamis=${strikes[6]}  impacts=${strikes[7]}  repairs completed=$rebuilt\n") ?? ()
@@ -200,4 +239,23 @@ pub fn simulate(years: u64) -> u8 needs { std.sys.Clock, std.sys.Stdio } {
     std.sys.Stdio.write_out("$years years  ${elapsed} ms  births=${c.births}  deaths=${c.deaths}  migrations=${c.moved}  trade=${c.traded}  stories=${c.news.len()}  construction=${c.builds}  discoveries=${c.discoveries}\n") ?? ()
     timing("One month", mut samples)
     0
+}
+
+priv fn commerce_report(c: Society) needs { std.sys.Stdio } {
+    let leader = 0u64
+    let utility = 0u64
+    let value = -1i64
+    let share = -1i64
+    let count = 0u64
+    for n in c.exchange.producers { if n > 0 { count += 1 } }
+    for slot in 0..CHARTERS {
+        let f = c.power.firms[slot]
+        if !f.active { continue }
+        if f.value > value { leader = slot; value = f.value }
+        if c.exchange.sectors[f.sector].service == GRID && f.share > share { utility = slot; share = f.share }
+    }
+    if value < 0 { return }
+    let f = c.power.firms[leader]
+    let grid = if share < 0 { "local" } else { "${company_name(c.power.firms[utility].key)} $share%" }
+    std.sys.Stdio.write_out("Industry  ${calendar(c.month)}  sectors=$count  most_valuable=${company_name(f.key)}  credits=$value  employees=${f.workers}  top_grid=$grid\n") ?? ()
 }

@@ -30,8 +30,21 @@ priv struct WeatherJournal {
 }
 
 @derive(std.Json)
+priv struct PowerJournal {
+    version: u64
+    power_from: u64
+    weather_from: u64
+    through: u64
+    stamp: u64
+    partial: u64
+    paused: bool
+    grants: Vec<Grant>
+}
+
+@derive(std.Json)
 pub struct Journal {
-    version: u64 = 3
+    version: u64 = 4
+    enterprise_from: u64 = 0
     power_from: u64 = 0
     weather_from: u64 = 0
     through: u64 = 0
@@ -42,7 +55,7 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.version != 3 || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.version != 4 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }
@@ -66,7 +79,15 @@ pub fn Journal.replay(j: Journal, places: Vec<Place>, until: u64) -> Society {
     let next = 0u64
     loop {
         if c.month == j.weather_from { c.begin_weather(places) }
-        if c.month == std.num.max(j.power_from, j.weather_from) { c.begin_power(places) }
+        if c.month == j.enterprise_from {
+            c.exchange = Exchange.open()
+            // Existing employers keep their original registrations, cash,
+            // branches and jobs. New contracts start in the next month.
+            for f in c.power.firms {
+                if f.active { c.exchange.producers[f.sector] += 1 }
+            }
+        }
+        if c.month == j.power_from { c.begin_power(places) }
         while next < j.grants.len() && j.grants[next].month == c.month {
             c.survey(places, j.grants[next].id)
             next += 1
@@ -84,7 +105,10 @@ priv fn wall_ms() -> u64 needs { std.sys.Clock } {
 pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
     if path.is_empty() { return .Some(Journal {}) }
     let source = path.clone()
-    if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v3.json") {
+    if !(std.sys.Fs.exists(source) ?? return .None) && path.ends_with("/orra-v4.json") {
+        source = std.path.join(std.path.parent(path) ?? return .None, "orra-v3.json")
+    }
+    if !(std.sys.Fs.exists(source) ?? return .None) && source.ends_with("/orra-v3.json") {
         source = std.path.join(std.path.parent(path) ?? return .None, "orra-v2.json")
     }
     if !(std.sys.Fs.exists(source) ?? return .None) && source.ends_with("/orra-v2.json") {
@@ -97,11 +121,16 @@ pub fn read_history(path: str) -> Option<Journal> needs { std.sys.Fs } {
     let j = if source != path && source.ends_with("/orra-v1.json") {
         let v1 = std.json.decode<LegacyJournal>(data) ?? return .None
         if v1.version != 1 { return .None }
-        Journal { through: v1.through, power_from: v1.through, weather_from: v1.through, partial: v1.partial, paused: v1.paused, stamp: v1.stamp, grants: move v1.grants }
+        Journal { through: v1.through, enterprise_from: v1.through, power_from: v1.through, weather_from: v1.through, partial: v1.partial, paused: v1.paused, stamp: v1.stamp, grants: move v1.grants }
+    } else if source != path && source.ends_with("/orra-v3.json") {
+        let v3 = std.json.decode<PowerJournal>(data) ?? return .None
+        if v3.version != 3 { return .None }
+        Journal { through: v3.through, enterprise_from: v3.through, power_from: v3.power_from,
+            weather_from: v3.weather_from, partial: v3.partial, paused: v3.paused, stamp: v3.stamp, grants: move v3.grants }
     } else if source != path {
         let v2 = std.json.decode<WeatherJournal>(data) ?? return .None
         if v2.version != 2 { return .None }
-        Journal { through: v2.through, power_from: v2.through, weather_from: v2.weather_from,
+        Journal { through: v2.through, enterprise_from: v2.through, power_from: v2.through, weather_from: v2.weather_from,
             partial: v2.partial, paused: v2.paused, stamp: v2.stamp, grants: move v2.grants }
     } else { std.json.decode<Journal>(data) ?? return .None }
     if !j.valid() { return .None }
@@ -239,7 +268,7 @@ test "journal replays contributions at their original month and excludes future 
     past.survey(sites, 72)
     assert past.population == now.population && past.traded == now.traded
     assert past.news.len() == now.news.len() && past.balanced(sites)
-    let upgrade = Journal { through: 6, weather_from: 4, power_from: 4 }
+    let upgrade = Journal { through: 6, weather_from: 4, power_from: 4, enterprise_from: 4 }
     let before = upgrade.replay(sites, 3)
     let legacy = Society.settle(sites)
     for _ in 0..3u64 { legacy.advance(sites) }
@@ -257,7 +286,7 @@ test "the worker replays past editions without rewinding the saved world" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.new_in("/tmp", "orra")?
         defer dir.close_quiet()
-        let path = dir.join("orra-v3.json")?
+        let path = dir.join("orra-v4.json")?
         let sites: Vec<Place> = []
         for i in 0..SETTLEMENTS {
             sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
@@ -312,7 +341,7 @@ test "upgrading an existing world preserves old months and leaves its v1 file in
         let dir = std.r#test.TempDir.new_in("/tmp", "weather")?
         defer dir.close_quiet()
         let old = dir.join("orra-v1.json")?
-        let path = dir.join("orra-v3.json")?
+        let path = dir.join("orra-v4.json")?
         let data = r#"{"version":1,"through":20,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}
@@ -323,16 +352,16 @@ test "upgrading an existing world preserves old months and leaves its v1 file in
     }
 }
 
-test "v3 preserves the v2 weather timeline and introduces leaders only at the migration boundary" {
+test "v4 preserves the v2 weather timeline and introduces leaders only at the migration boundary" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.new_in("/tmp", "politics")?
         defer dir.close_quiet()
         let old = dir.join("orra-v2.json")?
-        let path = dir.join("orra-v3.json")?
+        let path = dir.join("orra-v4.json")?
         let data = r#"{"version":2,"weather_from":1,"through":18,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
         std.sys.Fs.write_atomic(old, data)?
         let j = read_history(path) ?? Journal {}
-        assert j.version == 3 && j.power_from == 18 && j.weather_from == 1 && j.grants.len() == 1
+        assert j.version == 4 && j.power_from == 18 && j.weather_from == 1 && j.grants.len() == 1
         assert write_history(mut j, path)
         assert std.sys.Fs.read_text(old)? == data
         let sites: Vec<Place> = []
@@ -354,5 +383,39 @@ test "v3 preserves the v2 weather timeline and introduces leaders only at the mi
         }
         std.sys.Fs.write_atomic(old, "{")?
         assert (read_history(path) ?? Journal {}).power_from == 18
+    }
+}
+
+test "v4 imports existing employers at the saved month without rewriting previous editions" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.new_in("/tmp", "supply")?
+        defer dir.close_quiet()
+        let old = dir.join("orra-v3.json")?
+        let path = dir.join("orra-v4.json")?
+        let data = r#"{"version":3,"weather_from":1,"power_from":2,"through":24,"partial":60,"paused":true,"stamp":100,"grants":[{"month":8,"id":742}]}"#
+        std.sys.Fs.write_atomic(old, data)?
+        let j = read_history(path) ?? Journal {}
+        assert j.valid() && j.enterprise_from == 24 && j.power_from == 2 && j.weather_from == 1 && j.paused
+        let sites: Vec<Place> = []
+        for i in 0..SETTLEMENTS {
+            sites.push(Place { pos: point_at(i * 103), cell: i * 103, people: 30000 + i, country: i % STATES, coastal: i % 6 == 0 })
+        }
+        let earlier = j.replay(sites, 23)
+        assert !earlier.exchange.live()
+        earlier.advance(sites)
+        let upgraded = j.replay(sites, 24)
+        assert upgraded.exchange.live() && earlier.population == upgraded.population && earlier.news.len() == upgraded.news.len()
+        for slot in 0..CHARTERS {
+            assert earlier.power.firms[slot].key == upgraded.power.firms[slot].key
+            assert earlier.power.firms[slot].cash == upgraded.power.firms[slot].cash
+        }
+        for _ in 0..26u64 { upgraded.advance(sites) }
+        j.through = 50
+        assert write_history(mut j, path) && std.sys.Fs.read_text(old)? == data
+        let reopened = (read_history(path) ?? Journal {}).replay(sites, 50)
+        assert reopened.balanced(sites) && reopened.population == upgraded.population
+        assert reopened.news.len() == upgraded.news.len() && reopened.power.firms[2].value == upgraded.power.firms[2].value
+        j.enterprise_from = 1
+        assert !j.valid()
     }
 }
