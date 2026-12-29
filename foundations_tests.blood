@@ -107,10 +107,18 @@ test "creation requires an explicit valid seed" {
     let scene = ui.Scene.open<Action>(128, 944.0, 656.0)
     let shell = ui.FakeShell {}
     let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
-    scene.input_with(mut s, .Activate { id: ui.key("create").child("intro").child("controls").child("reroll") }, draw, on)
+    let intro = ui.key("create").child("spread").child("intro")
+    assert scene.rect_of(intro.child("actions").child("start")).is_none()
+    assert s.start_age == 0
+    for i in [1u64, 2, 0] {
+        scene.input_with(mut s, .Activate { id: intro.index(i) }, draw, on)
+        assert s.start_age == i && s.creating
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    }
+    scene.input_with(mut s, .Activate { id: intro.child("controls").child("reroll") }, draw, on)
     assert parse_seed(s.seed_text).is_some()
     let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
-    scene.input_with(mut s, .Activate { id: ui.key("create").child("intro").child("controls").child("start") }, draw, on)
+    scene.input_with(mut s, .Activate { id: intro.child("actions").child("start") }, draw, on)
     assert !s.creating
 }
 

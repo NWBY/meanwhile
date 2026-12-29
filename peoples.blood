@@ -1,0 +1,99 @@
+namespace meanwhile
+
+// Count occupied regions independently of their current rulers. A realm
+// can contain cultures at different stages of development.
+priv fn vanguard(c: Society) -> u64 {
+    let age = 0u64
+    for i in 0..STATES {
+        if c.nations[i].population > 0 { age = std.num.max(age, local_age(c, i)) }
+    }
+    age
+}
+
+priv fn peoples_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let c = s.world.civil
+    let counts = Vec.filled<u64>(6, 0)
+    let sample = Vec.filled<u64>(6, STATES)
+    let inhabited = 0u64
+    let losses = 0u64
+    for i in 0..STATES {
+        if c.nations[i].population == 0 { continue }
+        let k = c.cultures[i].stage
+        counts[k] += 1
+        inhabited += 1
+        losses += c.cultures[i].losses
+        if sample[k] == STATES || c.nations[i].population > c.nations[sample[k]].population { sample[k] = i }
+    }
+    let h = v.style(micro(ICE))
+    let text = v.style(typeset(INK, 15.0, ui.FACE_SEMIBOLD, -0.15))
+    let small = v.style(lettering(MIST, 13.0, 0.0))
+    let rule = v.style(ui.Style { bg: .Some(tint(ICE)) })
+    let hover = v.style(hover_surface())
+    page_title(mut v, "Peoples")
+    v.text("scope", "REGIONS BY AGE   /   $inhabited", h)
+    line(mut v, "top")
+    for i in 0..6u64 {
+        let k = 5 - i
+        let id = sample[k]
+        if id == STATES { continue }
+        v.col_ix(k, ui.Box { gap: 5.0, style: hover }) { mut v =>
+            v.row("stage", ui.Box { align: .Center }) { mut v =>
+                v.text("name", age_name(k), text)
+                v.space()
+                v.text("count", "${counts[k]}", text)
+            }
+            v.rect("share", ui.Box { w: .Fixed(std.num.max(2.0f32, (PANEL - 56.0) * counts[k].to_f32() / inhabited.to_f32())), h: .Fixed(3.0), style: rule })
+            v.row("sample", ui.Box { align: .Center }) { mut v =>
+                v.text("idea", breakthrough(k), small)
+                v.space()
+                v.text("visit", "${c.country(id)}  ↗", small)
+            }
+        }
+        v.on_click(.Locate(id))
+    }
+    v.space()
+    if height > 585.0 { detail(mut v, "lost", "Discoveries lost to disasters", grouped(losses)) }
+    detail(mut v, "free", "Independent peoples", "${c.sovereigns}")
+    detail(mut v, "settled", "Inhabited places", grouped(SETTLEMENTS - c.ruins))
+    control(mut v, "history", "Read chronicle", .Panel(1), false)
+}
+
+priv fn subsistence(s: Desk, mut v: ui.View<Action>, height: f32) {
+    let w = s.world
+    let c = w.civil
+    let id = w.places[s.selected].country
+    let g = c.nations[id]
+    let t = c.towns[s.selected]
+    let culture = c.cultures[id]
+    let k = culture.stage
+    let h = v.style(micro(ICE))
+    page_title(mut v, w.place_name(s.selected))
+    if t.people == 0 {
+        v.text("empty", "NO CURRENT SETTLEMENT", h)
+        control(mut v, "others", "Find a people", .Panel(POWER), true)
+        return
+    }
+    v.text("kind", "${c.country(id)}   /   ${age_name(k)}", h)
+    line(mut v, "top")
+    detail(mut v, "people", "Residents", grouped(t.people.to_u64()))
+    detail(mut v, "yield", if k == 0 { "Food gathered" } else { "Harvest" }, grouped(t.output.to_u64()))
+    gauge(mut v, "food", "Food needs met", t.meal, false)
+    if height > 570.0 { detail(mut v, "homes", "Shelter capacity", grouped(t.housing.to_u64())) }
+    line(mut v, "middle")
+    v.text("region", "REGIONAL KNOWLEDGE", h)
+    detail(mut v, "ideas", "Latest discovery", breakthrough(k))
+    if k < 5 {
+        gauge(mut v, "next", breakthrough(k + 1), std.num.min(100, 100 * culture.knowledge / learning_cost(c, id, k)), false)
+    }
+    detail(mut v, "losses", "Discoveries lost", "${culture.losses}")
+    if culture.contact < STATES && k > 0 {
+        detail(mut v, "contact", "Trading partner", "${c.country(culture.contact)}  ↗")
+        v.on_click(.Locate(culture.contact))
+    }
+    if height > 570.0 {
+        detail(mut v, "reserves", "Food reserves", grouped(g.grain.to_u64()))
+        detail(mut v, "roads", "Roads", "${g.roads}")
+    }
+    v.space()
+    control(mut v, "local", "Local history", .Panel(2), false)
+}

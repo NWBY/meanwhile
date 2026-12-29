@@ -1,12 +1,13 @@
 namespace meanwhile
 
 priv const WORLD: u64 = 5
-priv const SPACE: u64 = 0x080e16
-priv const INK: u64 = 0xf2f6fc
-priv const MIST: u64 = 0x97aaba
-priv const ICE: u64 = 0x7ee3cd
-priv const EMBER: u64 = 0xffbd83
-priv const RULE: u64 = 0x24323f
+priv const SPACE: u64 = 0x0a0a0a
+priv const BLOOD: u64 = 0xdc1f3a
+priv const INK: u64 = 0xfff3ec
+priv const MIST: u64 = 0xada8a5
+priv const ICE: u64 = 0xff4258
+priv const EMBER: u64 = 0xffbc88
+priv const RULE: u64 = 0x312f2e
 priv const HEADER: f32 = 74.0
 priv const DOCK: f32 = 76.0
 priv const TOOLS: f32 = 40.0
@@ -16,18 +17,18 @@ priv fn typeset(rgb: u64, size: f32, face: u8, tracking: f32) -> ui.Style {
         letter_spacing: tracking, tabular_digits: true } }
 }
 
-priv fn micro(rgb: u64) -> ui.Style { typeset(rgb, 11.0, ui.FACE_MEDIUM, 1.25) }
+priv fn micro(rgb: u64) -> ui.Style { typeset(rgb, 11.0, ui.FACE_MONO, 1.05) }
 
 priv fn hover_surface() -> ui.Style {
-    ui.Style { radius: 7.0, hover_bg: .Some(tint(0x16232f)), pressed_bg: .Some(tint(0x233744)) }
+    ui.Style { radius: 2.0, hover_bg: .Some(tint(0x1b1919)), pressed_bg: .Some(tint(0x362024)) }
 }
 
 priv fn link(mut v: ui.View<Action>, key: str, title: str, move act: Action, lit: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(10.0, 8.0), radius: 6.0, bg: .Some(ui.Color.clear()),
-        hover_bg: .Some(tint(0x162431)), pressed_bg: .Some(tint(0x243846)),
+        pad: ui.Insets.xy(10.0, 8.0), radius: 2.0, bg: .Some(ui.Color.clear()),
+        hover_bg: .Some(tint(0x211d1e)), pressed_bg: .Some(tint(0x382025)),
         hover_color: .Some(tint(INK)),
-        ..typeset(if lit { ICE } else { 0xafc0cf }, if key == "out" || key == "in" { 18.0 } else { 13.0 }, ui.FACE_MEDIUM, 0.0)
+        ..typeset(if lit { ICE } else { 0xc8c2bf }, if key == "out" || key == "in" { 18.0 } else { 13.0 }, ui.FACE_MEDIUM, 0.0)
     })
     v.button_styled(key, title, style, move act)
 }
@@ -52,23 +53,23 @@ priv fn insignia(mut v: ui.View<Action>) {
 
 priv fn nav_tab(mut v: ui.View<Action>, key: str, name: str, page: u64, active: bool, tight: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(if tight { 7.0 } else { 14.0 }, 9.0), radius: 7.0,
-        bg: .Some(if active { tint(0x162e31) } else { ui.Color.clear() }),
-        hover_bg: .Some(tint(if active { 0x1b383b } else { 0x152330 })),
-        pressed_bg: .Some(tint(0x273945)), hover_color: .Some(tint(INK)),
-        ..typeset(if active { ICE } else { 0xb0bfcd }, 14.0, ui.FACE_MEDIUM, 0.0)
+        pad: ui.Insets.xy(if tight { 6.0 } else { 13.0 }, 9.0), radius: 2.0,
+        bg: .Some(if active { tint(BLOOD) } else { ui.Color.clear() }),
+        hover_bg: .Some(tint(if active { 0xf12843 } else { 0x1f1d1c })),
+        pressed_bg: .Some(tint(0x3c282d)), hover_color: .Some(tint(INK)),
+        ..typeset(if active { 0xffffff } else { 0xbbb4b2 }, if tight { 13.0 } else { 14.0 }, ui.FACE_SEMIBOLD, 0.0)
     })
     v.button_styled(key, name, style, .Panel(page))
 }
 
 priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
     let tight = v.vp().w < 1050.0
-    let brand = v.style(typeset(INK, 20.0, ui.FACE_SEMIBOLD, -0.65))
-    let date = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, 0.1))
+    let brand = v.style(typeset(INK, if tight { 16.0 } else { 19.0 }, ui.FACE_BOLD, -0.65))
+    let date = v.style(typeset(INK, if tight { 12.0 } else { 14.0 }, ui.FACE_MONO, -0.2))
     v.row("nav", ui.Box { h: .Fixed(HEADER), pad: ui.Insets.xy(if tight { 20.0 } else { 33.0 }, 0.0), align: .Center, gap: 4.0 }) { mut v =>
         v.row("home", ui.Box { w: .Hug, gap: 9.0, align: .Center }) { mut v =>
             insignia(mut v)
-            v.text("brand", "Meanwhile", brand)
+            v.text("brand", "MEANWHILE", brand)
         }
         if !s.world.places.is_empty() { v.on_click(.Panel(WORLD)) }
         v.space()
@@ -77,7 +78,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
             nav_tab(mut v, "atlas", "Atlas", 0, s.panel == 0, tight)
             nav_tab(mut v, "weather", "Weather", 4, s.panel == 4, tight)
             nav_tab(mut v, "economy", "Economy", 3, s.panel == 3, tight)
-            nav_tab(mut v, "power", "Power", POWER, is_power(s.panel), tight)
+            nav_tab(mut v, "power", if ancient(s.world.civil) { "Peoples" } else { "Power" }, POWER, is_power(s.panel), tight)
             nav_tab(mut v, "projects", "Projects", PROJECTS, s.panel == PROJECTS, tight)
             nav_tab(mut v, "news", "Chronicle", 1, s.panel == 1 || s.panel == 2, tight)
         } else {
@@ -85,12 +86,12 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
         }
         v.space()
         if !s.world.places.is_empty() {
-            v.text("date", calendar(s.world.civil.month), date)
+            v.text("date", if !s.ready { "Preparing…" } else { date_at(s.world.civil, s.world.civil.month) }, date)
             if s.reviewing { control(mut v, "return", "Go live", .Live, true) }
             else { link(mut v, "speed", if s.speed == 0 { "0.1×" } else { "${s.speed}×" }, .Speed, s.speed != 1) }
         }
-        let button = v.style(ui.Style { bg: .Some(tint(0x182633)), radius: 18.0,
-            hover_bg: .Some(tint(0x233746)), pressed_bg: .Some(tint(0x304858)) })
+        let button = v.style(ui.Style { bg: .Some(tint(0x242120)), radius: 2.0,
+            hover_bg: .Some(tint(0x392526)), pressed_bg: .Some(tint(0x4c2b2e)) })
         v.col("motion", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), style: button, align: .Center, justify: .Center }) { mut v =>
             if s.paused {
                 v.canvas_static("resume", ui.Size { w: 16.0, h: 16.0 }) { mut pen =>
@@ -110,7 +111,7 @@ priv fn masthead(s: Desk, mut v: ui.View<Action>, local: bool) {
 }
 
 priv fn statistic(mut v: ui.View<Action>, key: str, label: str, value: u64, move act: Action) {
-    let number = v.style(typeset(INK, 22.0, ui.FACE_MEDIUM, -0.55))
+    let number = v.style(typeset(INK, 22.0, ui.FACE_MONO, -0.9))
     let caption = v.style(lettering(MIST, 13.0, 0.0))
     let hover = v.style(hover_surface())
     v.col(key, ui.Box { gap: 4.0, w: .Hug, style: hover }) { mut v =>
@@ -145,7 +146,7 @@ priv fn distribution(s: Desk, mut v: ui.View<Action>, short: bool) {
         } else {
             v.text("label", "Population by latitude", dim)
             v.space()
-            if c.month > 0 { v.text("change", "${signed_count(c.change)} this month", value) }
+            if c.month > 0 { v.text("change", if ancient(c) { "${signed_count(c.change)} last step" } else { "${signed_count(c.change)} this month" }, value) }
         }
     }
     v.row("latitudes", ui.Box { h: .Fixed(height) }) { mut v =>
@@ -192,10 +193,10 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
     let w = s.world
     let story = w.civil.news[s.lead]
     let storm = lead_storm(s)
-    let kicker = v.style(micro(EMBER))
+    let kicker = v.style(micro(ICE))
     let title = v.style(typeset(INK, 17.0, ui.FACE_SEMIBOLD, -0.25))
-    let note = v.style(lettering(0xb3c1ce, 13.0, 0.0))
-    let go = v.style(typeset(EMBER, 19.0, ui.FACE_MEDIUM, 0.0))
+    let note = v.style(lettering(0xb7b2af, 13.0, 0.0))
+    let go = v.style(typeset(ICE, 19.0, ui.FACE_MEDIUM, 0.0))
     let hover = v.style(hover_surface())
     v.col("dispatch", ui.Box { gap: 8.0, style: hover }) { mut v =>
         v.row("section", ui.Box { align: .Center }) { mut v =>
@@ -206,7 +207,7 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
         v.text("title", headline(w, story), title)
         let detail = if storm is .Some(i) && story.cause == .Hurricane && story.topic == .Alert {
             let system = w.civil.sky.systems[i]
-            "${system.strength} km/h   ·   ${w.place_name(story.at)} by ${calendar(system.born + system.length)}"
+            "${system.strength} km/h   ·   ${w.place_name(story.at)} by ${date_at(w.civil, system.born + system.length)}"
         } else { byline(w, story) }
         v.text("note", detail, note)
     }
@@ -216,29 +217,40 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
 priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
     let short = height < 590.0
     let c = s.world.civil
-    let title = v.style(typeset(INK, if c.seed != 0 { 42.0 } else if short { 50.0 } else { 66.0 }, ui.FACE_MEDIUM, -2.8))
-    let pop = v.style(typeset(INK, if short { 27.0 } else { 32.0 }, ui.FACE_MEDIUM, -0.8))
+    let title = v.style(typeset(INK, if short { 44.0 } else { 57.0 }, ui.FACE_BOLD, -2.5))
+    let pop = v.style(typeset(INK, if short { 26.0 } else { 32.0 }, ui.FACE_MONO, -1.4))
     let status = if !s.ready { "LOADING" } else if s.reviewing { "ARCHIVE" } else if s.paused { "PAUSED" } else { "LIVE" }
     let colour = if !s.ready || s.paused || s.reviewing { MIST } else { ICE }
     let stamp = v.style(micro(colour))
     let light = v.style(ui.Style { bg: .Some(tint(colour)), radius: 4.0 })
     v.col("overview", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), justify: .Center,
-        pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if height < 480.0 { 13.0 } else if short { 20.0 } else { 32.0 } }) { mut v =>
+        pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if short { 16.0 } else { 26.0 } }) { mut v =>
         v.row("planet", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
             v.text("name", planet(c.seed), title)
             v.describe_heading()
             v.row("live", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
-                v.rect("signal", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: light })
+                v.rect("signal", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: light })
                 v.text("status", status, stamp)
             }
         }
+        if s.ready {
+            let era = v.style(micro(ICE))
+            let pace = v.style(typeset(MIST, 12.0, ui.FACE_MONO, 0.0))
+            v.row("era", ui.Box { align: .Center }) { mut v =>
+                v.text("age", std.text.ascii_upper_str(age_name(vanguard(c))), era)
+                v.space()
+                v.text("pace", "${tick_label(c)} / step", pace)
+            }
+            v.on_click(.Panel(POWER))
+        }
         v.row("places", ui.Box { justify: .SpaceBetween }) { mut v =>
-            statistic(mut v, "countries", "Countries", c.sovereigns, .Directory)
+            statistic(mut v, "countries", if ancient(c) { "Peoples" } else { "Countries" }, c.sovereigns, .Directory)
             statistic(mut v, "cities", "Cities", c.cities, .Cities)
-            statistic(mut v, "towns", "Towns", SETTLEMENTS - c.cities - c.ruins, .Towns)
+            statistic(mut v, "towns", if ancient(c) { "Camps & villages" } else { "Towns" }, SETTLEMENTS - c.cities - c.ruins, .Towns)
         }
         line(mut v, "first")
         v.col("population", ui.Box { gap: 9.0 }) { mut v =>
+            v.text("resident-label", "POPULATION", v.style(micro(MIST)))
             v.text("total", grouped(c.population.to_u64()), pop)
             distribution(s, mut v, short)
         }
@@ -315,7 +327,7 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
         } else if slots == 0 {
             v.text("status", "Agents idle", label)
             divider(mut v, "pipe")
-            let note = if s.away > 0 { "While away   ·   ${s.away} months   ·   Read briefing  ↗" }
+            let note = if s.away > 0 { "While away   ·   ${s.away} steps   ·   Read briefing  ↗" }
                 else if local { "Greyhaven research fleet" } else { "Connect Claude Code or Codex to start a project" }
             v.text("hint", note, info)
             if s.away > 0 { v.on_click(.Edition(0)) } else { v.on_click(.Agents) }
@@ -323,12 +335,12 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
             for i in 0..slots { berth(s, mut v, i, compact, local) }
         }
         v.space()
-        if !short && (local || slots > 0) && slots <= 2 && (slots < 2 || width >= 1120.0) {
+        if !ancient(s.world.civil) && !short && (local || slots > 0) && slots <= 2 && (slots < 2 || width >= 1120.0) {
             v.text("chart", if fleet.charts == 3 { "Reef charted" } else { "Reef   ${fleet.charts} / 3" }, info)
         }
         if local { link(mut v, "visit", "World", .Harbour, false) }
-        else { link(mut v, "visit", "Greyhaven", .Harbour, false) }
-        link(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing)
+        else if !ancient(s.world.civil) { link(mut v, "visit", "Greyhaven", .Harbour, false) }
+        if !ancient(s.world.civil) { link(mut v, "demo", if s.rehearsing { "End demo" } else { "Demo voyage" }, .Demo, s.rehearsing) }
         link(mut v, "agents", "Connections", .Agents, false)
     }
 }

@@ -148,35 +148,41 @@ priv fn records_panel(s: Desk, mut v: ui.View<Action>) {
     let mark = v.style(micro(ICE))
     let small = v.style(lettering(MIST, 13.0, 0.0))
     v.text("seed", "${planet(c.seed)}   /   SEED ${c.seed}", mark)
-    v.text("founding", "In 1842, 128 nations settled ${planet(c.seed)}.", small)
-    let origin = c.seed % STATES
-    let era = 1660 + c.seed % 165
-    v.text("origin", "${w.place_name(origin)} was founded in $era.", small)
-    v.text("tradition", "${c.country(origin)}   ·   ${tradition(c.seed, origin)}", small)
+    if !c.cultures.is_empty() {
+        let first = (8 - c.seed % 8) % 8
+        v.text("founding", "16 camps settled ${planet(c.seed)} in 10,000 BCE.", small)
+        detail(mut v, "origin", "One of the first camps", w.place_name(first))
+    } else {
+        v.text("founding", "In 1842, 128 nations settled ${planet(c.seed)}.", small)
+        let origin = c.seed % STATES
+        let era = 1660 + c.seed % 165
+        v.text("origin", "${w.place_name(origin)} was founded in $era.", small)
+        v.text("tradition", "${c.country(origin)}   ·   ${tradition(c.seed, origin)}", small)
+    }
     if r.damage > 0 {
         let h = c.news[r.struck]
         detail(mut v, "storm", "Largest housing loss", grouped(r.damage.to_u64()))
-        link(mut v, "strike", "${w.place_name(h.at)}   ·   ${calendar(h.when_month)}  ↗", .Locate(h.at), true)
+        link(mut v, "strike", "${w.place_name(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
     }
     if r.war > 0 {
         let h = c.news[r.peace]
         detail(mut v, "war", "Longest completed war", "${r.war} months")
-        link(mut v, "battle", "${c.country(h.at)}   ·   ${calendar(h.when_month)}  ↗", .Locate(h.at), true)
+        link(mut v, "battle", "${c.country(h.at)}   ·   ${date_at(c, h.when_month)}  ↗", .Locate(h.at), true)
     }
     if r.capital > 0 {
         detail(mut v, "value", "Peak valuation", "${grouped(r.capital.to_u64())} credits")
-        link(mut v, "peak", "${company_name(r.firm)}   ·   ${calendar(r.peak)}  ↗", .Seek(r.peak), true)
+        link(mut v, "peak", "${company_name(r.firm)}   ·   ${date_at(c, r.peak)}  ↗", .Seek(r.peak), true)
     }
     let oldest = STATES
     for j in 0..STATES {
-        if c.independent(j) && (oldest == STATES || c.nations[j].free_since < c.nations[oldest].free_since) { oldest = j }
+        if c.nations[j].population > 0 && c.independent(j) && (oldest == STATES || c.nations[j].free_since < c.nations[oldest].free_since) { oldest = j }
     }
-    if oldest < STATES { detail(mut v, "age", "Sovereign since ${1842 + c.nations[oldest].free_since / 12}", c.country(oldest)) }
+    if oldest < STATES { detail(mut v, "age", "Sovereign since ${era_year(c, c.nations[oldest].free_since)}", c.country(oldest)) }
 }
 
 priv fn press_tab(mut v: ui.View<Action>, key: str, label: str, tab: u64, selected: u64) {
     let style = v.style(ui.Style { pad: ui.Insets.xy(3.0, 6.0), radius: 5.0,
-        hover_bg: .Some(tint(0x193336)), ..typeset(if tab == selected { ICE } else { MIST }, 12.0, ui.FACE_MEDIUM, 0.0) })
+        hover_bg: .Some(tint(0x38151b)), ..typeset(if tab == selected { ICE } else { MIST }, 12.0, ui.FACE_MEDIUM, 0.0) })
     v.button_styled(key, label, style, .Edition(tab))
 }
 
@@ -204,14 +210,14 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let n = if families { c.records.houses.len() } else { s.clips.len() }
     let start = if s.page_at < n { s.page_at } else { 0u64 }
     let end = std.num.min(start + limit, n)
-    let label = if families { "POLITICAL & INDUSTRIAL FAMILIES" } else if s.section == 0 { "SINCE ${calendar(s.returned)}" }
-        else if s.section == 1 { "THE PAST YEAR" } else { "${s.watches.len()} FOLLOWED" }
+    let label = if families { "POLITICAL & INDUSTRIAL FAMILIES" } else if s.section == 0 { "SINCE ${date_at(c, s.returned)}" }
+        else if s.section == 1 && ancient(c) { "THE LAST 12 STEPS" } else if s.section == 1 { "THE PAST YEAR" } else { "${s.watches.len()} FOLLOWED" }
     v.text("label", label, mint)
     if n == 0 {
         v.text("quiet", if s.section == 2 { "Follow a place, leader, firm or project to see news." } else { "No major developments in this edition." }, small)
     }
     for i in start..end {
-        let card = v.style(ui.Style { bg: .Some(tint(0x101e29)), radius: 8.0, hover_bg: .Some(tint(0x193336)) })
+        let card = v.style(ui.Style { bg: .Some(tint(0x171616)), radius: 2.0, hover_bg: .Some(tint(0x38151b)) })
         v.col_ix(i, ui.Box { style: card, h: .Fixed(80.0), justify: .Center, pad: ui.Insets.xy(10.0, 0.0), gap: 5.0 }) { mut v =>
             if families {
                 let h = c.records.houses[i]
@@ -220,7 +226,7 @@ priv fn press_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
                 v.text("detail", "Industrial influence ${h.influence}   ·   ${c.country(h.location)}", small)
             } else {
                 let h = c.news[s.clips[i]]
-                v.text("line", "${calendar(h.when_month)}   /   ${section(h)}", mint)
+                v.text("line", "${date_at(c, h.when_month)}   /   ${section(h)}", mint)
                 v.text("title", headline(s.world, h), strong)
                 v.text("detail", byline(s.world, h), small)
             }

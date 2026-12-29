@@ -7,6 +7,21 @@ priv const ORIGINS: u64 = 8
 priv const INDUSTRIAL: u64 = 1200
 priv const MODERN: u64 = 12 * (2000 - 1842)
 
+priv fn opening(seed: u64, start: u64) -> Journal {
+    if start == 0 { Journal { seed, version: ORIGINS } }
+    else { Journal { seed, through: if start == 2 { MODERN } else { 0 } } }
+}
+
+priv fn tick_label(c: Society) -> str {
+    if !ancient(c) { return "1 month" }
+    let years = year_at(c, c.month + 1) - year_at(c, c.month)
+    if years == 1 { "1 year" } else { "$years years" }
+}
+
+priv fn aviation(c: Society) -> bool {
+    c.cultures.is_empty() || year_at(c, c.month) >= 1910
+}
+
 priv fn ancient(c: Society) -> bool { !c.cultures.is_empty() && c.month < INDUSTRIAL }
 
 priv fn year_at(c: Society, step: u64) -> i64 {
@@ -127,6 +142,10 @@ priv fn breakthrough(stage: u64) -> str {
     ["Stone tools", "Cultivation", "Bronze casting", "Ironworking", "Water mills", "Printing"][stage].clone()
 }
 
+priv fn learning_cost(c: Society, id: u64, stage: u64) -> i64 {
+    [18i64, 40, 132, 490, 1420][stage] + jitter(id.to_i64(), 219 + stage.to_i64() + c.seed.to_i64()) % [17i64, 36, 94, 215, 450][stage]
+}
+
 priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
     let stage = c.cultures[id].stage
     let near = c.nations[id].neighbour
@@ -162,7 +181,7 @@ priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
     if c.nations[id].ruler != id && c.cultures[c.nations[id].ruler].stage > stage { gain += 3 }
     if c.nations[id].grain < c.nations[id].population / 2 { gain = 1 }
     c.cultures[id].knowledge += gain
-    let needed = [18i64, 40, 132, 490, 1420][stage] + jitter(id.to_i64(), 219 + stage.to_i64() + c.seed.to_i64()) % [17i64, 36, 94, 215, 450][stage]
+    let needed = learning_cost(c, id, stage)
     if c.cultures[id].knowledge < needed { return }
     c.cultures[id].stage += 1
     c.cultures[id].knowledge -= needed

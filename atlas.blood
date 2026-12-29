@@ -44,11 +44,11 @@ priv fn globe_labels(s: Desk, mut v: ui.View<Action>) {
         let width = label_width(s, label)
         let _ = v.paint_rect(ui.PaintRect {
             at: ui.Rect { x, y, w: width, h: 22.0 },
-            fill: if selected { tint(0xa3f2d7) } else { ui.Color.srgb(4, 13, 24, 0.9) }, radius: 4.0
+            fill: if selected { tint(ICE) } else { ui.Color.srgb(10, 10, 10, 0.92) }, radius: 4.0
         })
         let _ = v.paint_text(text, ui.PaintText {
             at: ui.Rect { x: x + 1.0, y, w: width - 2.0, h: 22.0 },
-            color: tint(if selected { 0x0b2630 } else { 0xf4f8fc }),
+            color: tint(if selected { SPACE } else { INK }),
             font: ui.Font { size_pt: 12.0, align: .Center }
         })
     }
@@ -65,8 +65,8 @@ priv fn map_view(s: Desk, mut v: ui.View<Action>, w: f32, h: f32) {
             v.row("restore", ui.Box { w: .Hug, pad: ui.Insets.xy(16.0, 16.0) }) { mut v =>
                 let restore = s.now < s.hidden_since + 4 || v.is_hovered(v.scope_id().child("show"))
                 let show = v.style(ui.Style { opacity: if restore { 1.0 } else { 0.0 },
-                    pad: ui.Insets.xy(11.0, 8.0), radius: 7.0, bg: .Some(tint(0x142433)),
-                    hover_bg: .Some(tint(0x223847)), ..lettering(INK, 13.0, 0.0) })
+                    pad: ui.Insets.xy(11.0, 8.0), radius: 2.0, bg: .Some(tint(0x201d1d)),
+                    hover_bg: .Some(tint(0x2e2425)), ..lettering(INK, 13.0, 0.0) })
                 v.button_styled("show", "Show UI", show, .Hide)
             }
         }
@@ -90,9 +90,9 @@ priv fn line(mut v: ui.View<Action>, key: str) {
 
 priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
     let place = s.world.places[id]
-    let ink = v.style(lettering(0xbeebf0, 14.0, 0.0))
-    let secondary = v.style(lettering(0x99aebe, 12.0, 0.0))
-    let style = v.style(ui.Style { hover_bg: .Some(tint(0x24394b)), radius: 4.0 })
+    let ink = v.style(lettering(INK, 14.0, 0.0))
+    let secondary = v.style(lettering(MIST, 12.0, 0.0))
+    let style = v.style(ui.Style { hover_bg: .Some(tint(0x2b2122)), radius: 4.0 })
     v.row_ix(id, ui.Box { style, align: .Center, h: .Fixed(25.0) }) { mut v =>
         let directory = s.listing == "Countries"
         let name = if directory { s.world.civil.country(place.country) } else { s.world.place_name(id) }
@@ -109,8 +109,8 @@ priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
 priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
     let header = v.style(micro(ICE))
     let title = v.style(typeset(INK, 26.0, ui.FACE_SEMIBOLD, -0.6))
-    let normal = v.style(lettering(0xb2c4d1, 13.0, 0.0))
-    let field = v.style(ui.Style { bg: .Some(tint(0x152330)), radius: 6.0, pad: ui.Insets.xy(10.0, 7.0), ..lettering(0xe2edf1, 14.0, 0.0) })
+    let normal = v.style(lettering(0xc3bfbc, 13.0, 0.0))
+    let field = v.style(ui.Style { bg: .Some(tint(0x1f1d1c)), radius: 2.0, pad: ui.Insets.xy(10.0, 7.0), ..lettering(INK, 14.0, 0.0) })
     let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
     let w = s.world
     let place = w.places[s.selected]
@@ -122,7 +122,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
         if s.panel == PRESS { press_panel(s, mut v, height); return }
         if s.panel == PROJECTS { project_panel(s, mut v, height); return }
         if is_power(s.panel) {
-            power_panel(s, mut v, height)
+            if ancient(w.civil) { peoples_panel(s, mut v, height) } else { power_panel(s, mut v, height) }
             return
         }
         if s.panel == 1 || s.panel == 2 {
@@ -134,7 +134,7 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             return
         }
         if s.panel == 3 {
-            economy_panel(s, mut v, height)
+            if ancient(w.civil) { subsistence(s, mut v, height) } else { economy_panel(s, mut v, height) }
             return
         }
         v.row("index", ui.Box { align: .Center }) { mut v =>
@@ -180,22 +180,26 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
             let jurisdiction = if state.ruler == place.country { country.clone() } else { "$country · ${s.world.civil.country(state.ruler)}" }
             v.text("location", "$kind   /   $jurisdiction", normal)
             detail(mut v, "pop", "Population", grouped(town.people.to_u64()))
-            if w.seed > 0 {
+            if !w.civil.first_settled.is_empty() {
+                let first = w.civil.first_settled[s.selected]
+                detail(mut v, "first", "First settled", if first == 0 { "Never" } else { date_at(w.civil, first - 1) })
+                if state.population > 0 { detail(mut v, "era", "Local age", age_name(local_age(w.civil, place.country))) }
+            } else if w.seed > 0 {
                 detail(mut v, "language", language(w.seed, place.country), "“${local_word(w.seed, place.country, 0)}” means home")
                 detail(mut v, "culture", "Tradition", tradition(w.seed, place.country))
             }
             let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }
             detail(mut v, "clock", "Local time", "${clock_text(place, s.time)}   $light")
-            if height >= 620.0 && w.seed == 0 {
+            if height >= 620.0 && w.seed == 0 && w.civil.cultures.is_empty() {
                 detail(mut v, "trend", "This month", signed_count(town.change))
                 if height > 690.0 { detail(mut v, "cloud", "Cloud cover", "${w.sky_cover(place, s.time)}%") }
             }
             v.row("visit", ui.Box { gap: 8.0 }) { mut v =>
                 control(mut v, "locate", "Focus", .Locate(s.selected), false)
-                if s.selected == w.home {
+                if s.selected == w.home && !ancient(w.civil) {
                     control(mut v, "enter", "Visit harbour", .Harbour, true)
                 } else {
-                    control(mut v, "capital", "Capital", .Locate(place.country), false)
+                    control(mut v, "capital", if ancient(w.civil) { "Heartland" } else { "Capital" }, .Locate(place.country), false)
                 }
             }
             line(mut v, "one")
@@ -210,14 +214,22 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
                 let list_size = if height >= 714.0 { 3u64 } else if height >= 648.0 { 2u64 } else { 1u64 }
                 let rows: u64 = 0
                 for id in nation.places {
-                    if id == s.selected { continue }
+                    if id == s.selected || (ancient(w.civil) && w.civil.towns[id].people == 0) { continue }
                     place_row(s, mut v, id)
                     rows += 1
                     if rows >= list_size { break }
                 }
             }
             v.space()
-            if height >= 482.0 {
+            if height >= 482.0 && ancient(w.civil) {
+                let culture = w.civil.cultures[place.country]
+                line(mut v, "two")
+                if culture.inherited < STATES {
+                    detail(mut v, "source", "Settlers from", "${w.civil.country(culture.inherited)}  ↗")
+                    v.on_click(.Locate(culture.inherited))
+                }
+                control(mut v, "knowledge", "Food and discoveries", .Panel(3), true)
+            } else if height >= 482.0 && aviation(w.civil) {
                 line(mut v, "two")
                 let flight = w.flight(s.route, s.time)
                 v.text("air", "IN FLIGHT    /    MW ${100 + s.route}", header)

@@ -39,11 +39,11 @@ priv fn weather_hit(w: World, cam: Camera, x: f64, y: f64) -> Option<u64> {
 priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
     let event = s.world.civil.sky.systems[i]
     let target = s.world.place_name(event.target)
-    let colour = if event.kind == .Hurricane { 0xffd198u64 } else { 0xe2f0fc }
+    let colour = if event.kind == .Hurricane { 0xffd198u64 } else { INK }
     let title = v.style(typeset(colour, 15.0, ui.FACE_MEDIUM, -0.1))
-    let muted = v.style(lettering(0xafc4d2, 12.0, 0.0))
+    let muted = v.style(lettering(MIST, 12.0, 0.0))
     let selected = event.target == s.selected
-    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x193336 } else { 0x111e2a })), hover_bg: .Some(tint(0x223745)), radius: 6.0 })
+    let bg = v.style(ui.Style { bg: .Some(tint(if selected { 0x38151b } else { 0x171616 })), hover_bg: .Some(tint(0x291f20)), radius: 2.0 })
     v.col_ix(i, ui.Box { h: .Fixed(52.0), pad: ui.Insets.xy(9.0, 7.0), gap: 3.0, style: bg }) { mut v =>
         v.row("event", ui.Box { align: .Center }) { mut v =>
             v.text("title", event.title(), title)
@@ -65,7 +65,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let header = v.style(micro(ICE))
     let alert = v.style(lettering(0xffcf99, 13.0, 0.0))
     let white = v.style(typeset(INK, 19.0, ui.FACE_MEDIUM, -0.4))
-    let muted = v.style(lettering(0xb0c4d6, 13.0, 0.0))
+    let muted = v.style(lettering(MIST, 13.0, 0.0))
     if sky.field.is_empty() {
         page_title(mut v, "Weather")
         v.text("legacy", "No weather archive for this date.", muted)
@@ -96,7 +96,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     } else {
         let warning = for event in sky.systems {
             if event.target == s.selected && event.kind == .Hurricane {
-                v.text("eta", "Landfall   /   ${calendar(event.born + event.length)}", alert)
+                v.text("eta", "Landfall   /   ${date_at(w.civil, event.born + event.length)}", alert)
                 break true
             }
         } else { false }
@@ -106,7 +106,7 @@ priv fn weather_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.row("active", ui.Box { align: .Center }) { mut v =>
         v.text("alerts", "ACTIVE SYSTEMS   /   ${sky.systems.len()}", header)
         v.space()
-        v.text("when", calendar(w.civil.month), muted)
+        v.text("when", date_at(w.civil, w.civil.month), muted)
     }
     let budget = if height >= 590.0 { 394.0f32 } else { 315.0f32 }
     let limit = std.num.max(1u64, ((height - budget) / 63.0).to_u64())

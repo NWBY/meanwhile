@@ -1,5 +1,14 @@
 namespace meanwhile
 
+test "new worlds select the requested calendar without changing existing journals" {
+    let origins = opening(78, 0)
+    let classic = opening(78, 1)
+    let modern = opening(78, 2)
+    assert origins.seed == 78 && origins.version == ORIGINS && origins.through == 0
+    assert std.json.encode(classic) == std.json.encode(Journal { seed: 78 })
+    assert modern.through == MODERN && modern.version == classic.version && modern.valid()
+}
+
 test "Origins advances by centuries, decades and years without a displayed year zero" {
     let c = Society { cultures: [Culture {}] }
     assert date_at(c, 0) == "10,000 BCE"
@@ -48,4 +57,35 @@ test "Origins survives journal paging, backup recovery and legacy calendar separ
         assert prefix_hash(j, 1) != prefix_hash(Journal {}, 1)
         assert !Journal { version: ORIGINS, weather_from: 1, power_from: 1, enterprise_from: 1, through: 1 }.valid()
     }
+}
+
+test "the Origins atlas and Peoples panel show inhabited places at compact size" {
+    let s = Desk { ready: true }
+    s.world.places = mission_sites()
+    for i in 0..STATES { s.world.countries.push(Nation { capital: s.world.places[i].pos }) }
+    for i in 0..SETTLEMENTS { s.world.countries[s.world.places[i].country].places.push(i) }
+    s.world.civil = opening(0, 0).replay(s.world.places, 0)
+    s.world.civil.prepare_display(s.world.places)
+    s.selected = 0
+    assert s.world.visible(0, 1.0) && !s.world.visible(1, 18.0)
+    let screen = ui.Scene.open<Action>(128, 944.0, 656.0)
+    let shell = ui.FakeShell {}
+    let root = ui.key("screen")
+    let side = root.child("atlas")
+    let panel = side.child("inspector")
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    screen.input_with(mut s, .Activate { id: side.child("overview").child("era") }, draw, on)
+    assert s.panel == POWER
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    screen.input_with(mut s, .Activate { id: panel.index(0) }, draw, on)
+    assert s.panel == 0 && s.world.civil.towns[s.selected].people > 0
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    assert screen.rect_of(panel.child("first")).is_some()
+    assert screen.rect_of(panel.child("routes")).is_none()
+    screen.input_with(mut s, .Activate { id: panel.child("index").child("countries") }, draw, on)
+    assert s.results.len() == 16
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    screen.input_with(mut s, .Activate { id: root.child("nav").child("economy") }, draw, on)
+    let _ = screen.step_with(s, mut shell, ui.OutlineText {}, draw)
+    assert screen.rect_of(panel.child("ideas")).is_some()
 }

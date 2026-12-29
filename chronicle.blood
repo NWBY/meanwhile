@@ -69,12 +69,12 @@ priv fn byline(w: World, h: Story) -> str {
         .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"
-        .Rebuilt => "Housing restored after $amount months"
+        .Rebuilt => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "Homes restored after $amount steps" } else { "Housing restored after $amount months" }
         .Census => if !w.civil.cultures.is_empty() { "16 camps   ·   The first fires" } else { "128 countries  ·  12,288 settlements" }
         .Drought => "Crop yields fall as fields dry out"
         .Rain => "Harvests return to seasonal levels"
         .Relief => "$amount monthly rations shipped"
-        .Migration => "From ${w.place_name(h.at)} to open jobs"
+        .Migration => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "Families left ${w.place_name(h.at)}" } else { "From ${w.place_name(h.at)} to open jobs" }
         .Growth => "Population up at least 20%"
         .Decline => "Population down at least 20%"
         .Charter => "$amount residents on the register"
@@ -101,7 +101,7 @@ pub fn front_page(c: Society) -> u64 {
         let h = c.news[i]
         if h.when_month < c.month { break }
         if !h.featured { continue }
-        let weight = match h.topic {
+        let weight = if ancient(c) && (h.topic == .Census || h.topic == .Settlement || h.topic == .Raid) { 17i64 } else { match h.topic {
             .Alert | .Strike | .Rebuilt => if h.cause == .Hurricane || h.cause == .Impact { 16i64 } else { 9i64 }
             .Power => if h.event == .Breach { 18i64 }
                 else if h.event == .Blackout { 13i64 + h.amount / 22 }
@@ -114,7 +114,7 @@ pub fn front_page(c: Society) -> u64 {
             .Charter | .Disaster | .Road => 8i64
             .Migration | .Relief | .Drought | .Rain => 7i64
             _ => 1i64
-        }
+        } }
         let rank = weight * 10 + jitter(i.to_i64(), c.month.to_i64()) % 25
         if rank > score { lead = i; score = rank }
     }
@@ -179,7 +179,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         if !w.civil.power.states.is_empty() { control(mut v, "power", "Power", .PowerHistory, s.power_history && s.firm_history.is_none()) }
     }
     let month = s.scrub ?? w.civil.month
-    let date = calendar(month)
+    let date = date_at(w.civil, month)
     let tag = if s.scrub.is_some() { "SEEK" } else if s.reviewing { "ARCHIVE" } else { "LIVE" }
     line(mut v, "rule")
     let items = s.clips
@@ -190,7 +190,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
     for i in start..end {
         let event = w.civil.news[items[i]]
         v.col_ix(items[i], ui.Box { style: row, h: .Fixed(82.0), gap: 6.0, justify: .Center }) { mut v =>
-            v.text("tag", "${calendar(event.when_month)}   ·   ${section(event)}", h)
+            v.text("tag", "${date_at(w.civil, event.when_month)}   ·   ${section(event)}", h)
             v.text("story", headline(w, event), text)
             v.text("reason", byline(w, event), muted)
         }
@@ -203,15 +203,18 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         if start > 0 { control(mut v, "prev", "Newer", .More(std.num.max(start, limit) - limit), false) }
         if end < items.len() { control(mut v, "next", "Older", .More(end), false) }
     }
-    ui.kit.slider(mut v, "scrub", "Month in ${planet(w.seed)}'s history", month.to_f32(),
+    ui.kit.slider(mut v, "scrub", "Date in ${planet(w.seed)}'s history", month.to_f32(),
         ui.kit.SliderSpec { width: PANEL - 56.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
         .Dark, |x| .Scrub(x.to_u64()))
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>
-        control(mut v, "year", "−1 yr", .Seek(std.num.max(12u64, w.civil.month) - 12), false)
+        let early = !w.civil.cultures.is_empty() && w.civil.month < INDUSTRIAL + 12
+        let back = if early { 1u64 } else { 12u64 }
+        control(mut v, "year", if early { "−1 step" } else { "−1 yr" }, .Seek(std.num.max(back, w.civil.month) - back), false)
         if s.scrub.is_some() {
             control(mut v, "show", "View", .Seek(month), true)
         } else {
-            control(mut v, "next", "+1 yr", .Seek(std.num.min(s.live_month, w.civil.month + 12)), false)
+            let step = ancient(w.civil)
+            control(mut v, "next", if step { "+1 step" } else { "+1 yr" }, .Seek(std.num.min(s.live_month, w.civil.month + (if step { 1u64 } else { 12u64 }))), false)
         }
         link(mut v, "play", if s.playing { "Stop" } else { "Play" }, .Timelapse, s.playing)
         control(mut v, "live", "Live", .Live, s.reviewing)
@@ -245,7 +248,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let t = c.towns[s.selected]
     let g = c.nations[p.country]
     let h = v.style(micro(ICE))
-    let small = v.style(lettering(0xcad8e5, 13.0, 0.0))
+    let small = v.style(lettering(0xd6d0cd, 13.0, 0.0))
     page_title(mut v, w.place_name(s.selected))
     v.text("country", "${w.civil.country(p.country)}   /   ${government_name(g.policy)}", small)
     line(mut v, "top")
@@ -287,7 +290,13 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
 }
 
 pub fn World.kind(w: World, id: u64) -> str {
+    if !w.civil.first_settled.is_empty() && w.civil.first_settled[id] == 0 { return "Unsettled" }
     if w.civil.towns[id].people == 0 { return "Abandoned" }
+    if ancient(w.civil) {
+        if w.civil.towns[id].city { return "City" }
+        if local_age(w.civil, w.places[id].country) == 0 { return "Camp" }
+        return "Village"
+    }
     if id < STATES && w.civil.nations[id].ruler != id { return "Provincial seat" }
     let rank = if id >= STATES && w.civil.towns[id].city { STATES } else { id }
     place_kind(rank, w.places[id].coastal)

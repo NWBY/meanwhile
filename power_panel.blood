@@ -200,8 +200,8 @@ priv fn leader_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) 
     gauge(mut v, "approval", "Approval", o.approval, false)
     gauge(mut v, "corrupt", "Corruption", o.corruption, true)
     let next = if g.ruler != id { "Occupied" } else if o.despot { "Suspended" } else if g.policy == 2 { "Hereditary" }
-        else if o.mood == .CivilWar { "Delayed" } else { calendar(o.election) }
-    detail(mut v, "term", "In office since", calendar(o.since))
+        else if o.mood == .CivilWar { "Delayed" } else { date_at(c, o.election) }
+    detail(mut v, "term", "In office since", date_at(c, o.since))
     detail(mut v, "vote", "Next election", next)
     if !compact {
         let nature = if o.bold() > 65 { "Bold" } else if o.bold() < 35 { "Cautious" } else { "Pragmatic" }
@@ -241,7 +241,7 @@ priv fn supply_profile(c: Society, mut v: ui.View<Action>, slot: u64, compact: b
     }
     let offline = f.until > c.month
     let cause = if f.breached { "Cyberattack" } else { "Shutdown" }
-    let label = if offline { "$cause   ·   Offline until ${calendar(f.until)}" }
+    let label = if offline { "$cause   ·   Offline until ${date_at(c, f.until)}" }
         else { "${service_name(kind)}   ·   ${f.output}% operating capacity" }
     v.text("operation", label, v.style(typeset(if offline { FLARE } else { ICE }, 15.0, ui.FACE_MEDIUM, 0.0)))
     gauge(mut v, "share", "Global share", f.share, false)
@@ -285,10 +285,10 @@ priv fn firm_profile(s: Desk, mut v: ui.View<Action>, id: u64, compact: bool) {
             link(mut v, "supply", if s.supply_view { "Accounts" } else { "Supply" }, .Supply, true)
         }
     }
-    v.text("found", "${w.place_name(f.hq)}, ${c.country(id)}   ·   ${calendar(f.born)}", note)
+    v.text("found", "${w.place_name(f.hq)}, ${c.country(id)}   ·   ${date_at(c, f.born)}", note)
     if !compact && w.civil.exchange.live() && f.changed > f.born && f.original != f.sector {
         let before = company_name(f.key / SECTORS * SECTORS + f.original)
-        v.text("origin", "Founded as $before   ·   Switched in ${1842 + f.changed / 12}", note)
+        v.text("origin", "Founded as $before   ·   Switched in ${era_year(c, f.changed)}", note)
     }
     if !w.civil.exchange.live() {
         detail(mut v, "workers", "Employees", grouped(f.workers.to_u64()))
@@ -359,7 +359,7 @@ priv fn power_row(s: Desk, mut v: ui.View<Action>, slot: u64, compact: bool) {
     let name = if business { company_name(f.key) } else if page == LEADERS { person(o.leader) } else { c.country(id) }
     let feedback = if business { rank_amount(f, firm_sort(s)) }
         else if page == LEADERS { "${o.approval}% approval" } else { crisis(c, id) }
-    let bg = v.style(ui.Style { radius: 6.0, hover_bg: .Some(tint(0x20333f)), bg: .Some(tint(if selected { 0x193336 } else { 0x101e29 })) })
+    let bg = v.style(ui.Style { radius: 2.0, hover_bg: .Some(tint(0x302222)), bg: .Some(tint(if selected { 0x38151b } else { 0x171616 })) })
     let ink = v.style(typeset(INK, 14.0, ui.FACE_MEDIUM, -0.2))
     let danger = (business && (f.output == 0 || firm_sort(s) == 6)) || (page == POWER && urgency(c, id) > 300) || (page == LEADERS && o.approval < 35)
     let status = v.style(lettering(if danger { EMBER } else { ICE }, 13.0, 0.0))

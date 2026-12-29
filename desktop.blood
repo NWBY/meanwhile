@@ -1,7 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
-    Energy, WatchItem { item: Watch }, Edition { tab: u64 }, Timelapse, Create, Reroll, Seed { text: str },
+    Energy, WatchItem { item: Watch }, Edition { tab: u64 }, Timelapse, Create, StartAt { index: u64 }, Reroll, Seed { text: str },
     ProjectsList, Project { key: u64 }, Report { story: u64 }, Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
@@ -20,6 +20,7 @@ priv struct Desk {
     in_flight: bool = false
     next_frame: f64 = 0.0
     creating: bool = false
+    start_age: u64 = 0
     seed_text: str = ""
     directory: bool = false
     project: u64 = 0
@@ -116,9 +117,11 @@ priv fn Desk.find(mut s: Desk, query: str) {
     let key = std.text.ascii_lower_str(query.trim())
     if key.is_empty() { return }
     for i in 0..STATES {
+        if ancient(s.world.civil) && s.world.civil.towns[i].people == 0 { continue }
         if std.text.ascii_lower_str(s.world.civil.country(i)).starts_with(key) { s.results.push(i) }
     }
     for i in 0..SETTLEMENTS {
+        if ancient(s.world.civil) && s.world.civil.towns[i].people == 0 { continue }
         if std.text.ascii_lower_str(s.world.place_name(i)).starts_with(key) && (i >= STATES || !s.results.contains(i)) { s.results.push(i) }
     }
 }
@@ -147,7 +150,7 @@ priv fn Desk.pick(mut s: Desk, x: f64, y: f64) {
             }
         }
     }
-    if is_power(s.panel) {
+    if is_power(s.panel) && !ancient(s.world.civil) {
         if target.is_none() { target = s.world.pick(cam, x, y, s.orbit.zoom) }
         if target is .Some(id) {
             let tab = s.panel
@@ -222,11 +225,11 @@ priv fn lettering(rgb: u64, size: f32, tracking: f32) -> ui.Style {
 
 priv fn control(mut v: ui.View<Action>, key: str, title: str, move action: Action, lit: bool) {
     let style = v.style(ui.Style {
-        pad: ui.Insets.xy(11.0, 8.0), radius: 7.0,
-        bg: .Some(tint(if lit { 0x1b3d3b } else { 0x172530 })),
-        hover_bg: .Some(tint(if lit { 0x204c46 } else { 0x253946 })),
-        pressed_bg: .Some(tint(0x32505e)),
-        ..typeset(if lit { ICE } else { 0xd0dfe9 }, 13.0, ui.FACE_MEDIUM, 0.0)
+        pad: ui.Insets.xy(11.0, 8.0), radius: 2.0,
+        bg: .Some(tint(if lit { BLOOD } else { 0x222020 })),
+        hover_bg: .Some(tint(if lit { 0xf12843 } else { 0x363030 })),
+        pressed_bg: .Some(tint(0x7b2132)),
+        ..typeset(if lit { 0xffffff } else { 0xe3e1dd }, 13.0, ui.FACE_SEMIBOLD, 0.0)
     })
     v.button_styled(key, title, style, move action)
 }
@@ -274,6 +277,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             }
         }
         .Create => { if parse_seed(s.seed_text).is_some() { s.creating = false } }
+        .StartAt(index) => s.start_age = index
         .Seed(input) => s.seed_text = move input
         .Reroll => {
             let random = std.hash.wyhash(s.seed_text, 391) % WORLD_LIMIT + 1
@@ -352,7 +356,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .Towns => directory_of(mut s, false)
         .Track(id) => watch_storm(mut s, id)
         .More(start) => s.page_at = start
-        .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else if s.speed == 20 { 0 } else { 1 }
+        .Speed => s.speed = if s.speed == 1 { 5 } else if s.speed == 5 { 20 } else if s.speed == 20 && !s.world.civil.cultures.is_empty() { 100 } else if s.speed >= 20 { 0 } else { 1 }
         .Tour => {
             s.tour = !s.tour
             if s.tour { visit_lead(mut s) }
@@ -389,20 +393,25 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
             s.listing = "Countries"
             s.sovereigns_only = independent
             for i in 0..STATES {
-                if !independent || s.world.civil.nations[i].ruler == i { s.results.push(i) }
+                if s.world.civil.nations[i].population > 0 && (!independent || s.world.civil.nations[i].ruler == i) { s.results.push(i) }
             }
         }
         .Residents => {
             s.find("")
             let id = s.world.places[s.selected].country
             s.listing = s.world.civil.country(id)
-            s.results = s.world.countries[id].places.clone()
+            for place in s.world.countries[id].places {
+                if !ancient(s.world.civil) || s.world.civil.towns[place].people > 0 { s.results.push(place) }
+            }
         }
         .Explore => {
             let next = (s.world.places[s.selected].country + 47) % STATES
+            if ancient(s.world.civil) {
+                while s.world.civil.nations[next].population == 0 { next = (next + 1) % STATES }
+            }
             let district = s.world.countries[next]
             let index = district.places[(s.now + next) % district.places.len()]
-            s.locate(index)
+            s.locate(if ancient(s.world.civil) && s.world.civil.towns[index].people == 0 { next } else { index })
         }
         .Flight => {
             s.route = (s.route + 1) % ROUTES
@@ -479,7 +488,7 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
         sky.render(mut frame, s.world, s.orbit, s.time, s.selected)
         if s.hidden { s.labels.clear() } else {
             if s.panel == 4 { forecast(mut frame, s.world, s.orbit) }
-            let labels = if s.panel == PROJECTS { project_map(mut frame, s) } else if is_power(s.panel) {
+            let labels = if s.panel == PROJECTS { project_map(mut frame, s) } else if is_power(s.panel) && !ancient(s.world.civil) {
                 power_map(mut frame, s.world, s.orbit, s.panel, s.selected, s.company, s.supply_view, s.time)
             } else { frame.markers(s.world, s.orbit, s.time, s.selected, active_fleet(s), s.now, s.route, s.panel, s.tour) }
             s.labels = move labels
@@ -496,15 +505,27 @@ priv fn paint(mut s: Desk, mut frame: Canvas, base: Canvas, mut sky: Sky, mut wi
 }
 
 pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
-    let compact = layer == "--preview-projects-small" || layer == "--preview-compact" || layer == "--preview-power-small"
+    let origins = layer == "--preview-origins" || layer == "--preview-ages" || layer == "--preview-origins-small"
+    let compact = layer == "--preview-origins-small" || layer == "--preview-projects-small" || layer == "--preview-compact" || layer == "--preview-power-small"
     let width = if compact { 944.0f32 } else { 1180.0f32 }
     let height = if compact { 656.0f32 } else { 830.0f32 }
     let window = ui.Window.open(width, height, "Meanwhile", .Dark, .Headless { scale: .Scale1x })
     if !window.is_open() { return false }
     defer window.close()
     let s = Desk { rehearsing: true, demo: demonstration(), time: 0.5, now: 12 }
-    s.load_world(if layer == "--preview-press" || layer == "--preview-records" { 3751u64 } else { 0u64 })
+    s.load_world(if origins || layer == "--preview-modern" || layer == "--preview-press" || layer == "--preview-records" { 3751u64 } else { 0u64 })
     s.ready = true
+    if origins || layer == "--preview-modern" {
+        let j = opening(s.world.seed, if origins { 0 } else { 2 })
+        let step = if layer == "--preview-ages" { 92u64 } else { j.through }
+        s.world.civil = j.replay(s.world.places, step)
+        s.live_month = step
+        s.rehearsing = false
+        s.selected = if origins { (8 - s.world.seed % 8) % 8 } else { s.world.home }
+        s.lead = front_page(s.world.civil)
+        if origins { s.speed = 5 }
+        if layer == "--preview-ages" { show_page(mut s, POWER) }
+    }
     if layer == "--preview-create" { s.creating = true; s.seed_text = "3751" }
     if layer == "--preview-press" || layer == "--preview-records" {
         sample_projects(mut s)
@@ -515,7 +536,7 @@ pub fn preview(path: str, layer: str) -> bool needs { ui.WindowHost } {
     if layer == "--preview-hidden" { s.hidden = true }
     if layer == "--preview-projects" || layer == "--preview-projects-small" {
         sample_projects(mut s)
-    } else if compact {
+    } else if compact && !origins {
         for i in 2..BERTHS {
             let provider = if i % 2 == 0 { Provider.Claude } else { Provider.Codex }
             s.demo.observe(Event { provider, session: i + 1, turn: 1, signal: .Survey }, 10)
@@ -636,7 +657,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
             if s.sovereigns_only {
                 s.results.clear()
                 for i in 0..STATES {
-                    if s.world.civil.nations[i].ruler == i { s.results.push(i) }
+                    if s.world.civil.nations[i].population > 0 && s.world.civil.nations[i].ruler == i { s.results.push(i) }
                 }
             } else {
                 let cities = s.listing == "Cities"
@@ -666,7 +687,7 @@ priv fn advance_clock(mut s: Desk, elapsed: f64, jobs: std.sync.Channel<Work>, o
     if s.playing && !s.in_flight {
         s.next_frame -= elapsed
         if s.next_frame <= 0.0 {
-            let next = s.world.civil.month + 12
+            let next = s.world.civil.month + (if ancient(s.world.civil) { 1u64 } else { 12u64 })
             if next >= s.live_month {
                 s.playing = false
                 s.reviewing = false
@@ -730,12 +751,18 @@ pub fn desktop(dir: str, demo: bool, duration: u64 = 0) -> u8
             if !window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { return 0 }
         }
         seed = parse_seed(s.seed_text) ?? return 2
-        journal.seed = seed
+        journal = opening(seed, s.start_age)
         if !write_history(mut journal, path_civil) { return 2 }
     }
     let watch_path = std.path.join(dir, "watch.json")
     s.watches = std.json.decode<Vec<Watch>>(std.sys.Fs.read_text(watch_path) ?? "[]") ?? []
     s.load_world(seed)
+    if journal.version == ORIGINS {
+        s.world.civil = journal.replay(s.world.places, 0)
+        s.selected = (8 - seed % 8) % 8
+        s.lead = front_page(s.world.civil)
+        s.speed = 5
+    }
     if demo { s.start_demo() }
     let status = install_status()
     defer close_status(move status)
@@ -855,9 +882,9 @@ priv fn Desk.handle_settings(mut s: Desk) needs { std.sys.Env, std.sys.Fs } {
 }
 
 priv fn connections(s: Desk, mut v: ui.View<Action>) {
-    let title = v.style(lettering(0x9ce2ce, 12.0, 0.8))
-    let info = v.style(lettering(0xdce5ec, 13.0, 0.0))
-    let secondary = v.style(lettering(0x9cabb8, 12.0, 0.0))
+    let title = v.style(lettering(ICE, 12.0, 0.8))
+    let info = v.style(lettering(INK, 13.0, 0.0))
+    let secondary = v.style(lettering(MIST, 12.0, 0.0))
     line(mut v, "floor")
     v.col("settings", ui.Box { h: .Fixed(135.0), pad: ui.Insets.xy(32.0, 12.0), gap: 7.0 }) { mut v =>
         if s.edit is .Some(e) {
