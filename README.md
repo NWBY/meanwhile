@@ -31,6 +31,10 @@ On a fresh Orra, **Hurricane Alba** forms in January 1842 over 34°C water. It r
 
 ![Hurricane Alba approaching Koresport in February 1842, with a forecast track and other active systems.](docs/weather.png)
 
+Compare [six hurricanes at the same scale](docs/hurricanes.png). Galen is compact, Soren has long, sweeping rainbands and Kato has a wide eye. A storm's birthplace, destination and start month give it a repeatable shape. Its core turns faster than its outer bands, the spiral reverses across the equator, and the clouds stretch and break up after landfall. Wind speed influences size alongside those individual traits. Two storms with similar winds can cover different areas.
+
+[Thunderstorms, blizzards, wildfires and eruptions](docs/fronts.png) have their own cloud shapes and motion. Look for lightning along the storm front, windblown snow and ash drifting away from a vent. The width of the visible clouds is separate from the distance used to calculate damage.
+
 The atmosphere updates once per simulated month on a 128 × 64 grid. The renderer moves storms and clouds between updates. This is a stylised climate model. A hurricane takes four simulated months to cross the ocean so there is time to follow it. The global temperature anomaly reflects long-term warming, technological development, climate cycles and temporary cooling after eruptions or impacts.
 
 - Warm, humid oceans can produce hurricanes. Thunderstorms bring lightning, and blizzards form in snowy, windy regions. When a country's last port freezes, its grain shipments stop until a thaw.
@@ -164,10 +168,12 @@ build/observatory --preview-harbour build/greyhaven.png
 build/observatory --preview-chronicle build/chronicle.png
 build/observatory --preview-economy build/economy.png
 build/observatory --preview-weather build/weather.png
+build/observatory --preview-hurricanes build/hurricanes.png
+build/observatory --preview-fronts build/fronts.png
 build/observatory --preview-recovery build/recovery.png
 ```
 
-The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. None of these commands install hooks.
+The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. The hurricane sheet captures the first six hurricanes at the same age, zoom and local solar time in a fresh simulation. The second sheet catches thunderstorms during lightning flashes. None of these commands install hooks.
 
 ## Performance and simulation checks
 
@@ -193,7 +199,8 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `civilisation.blood`, `economy.blood`, `politics.blood` | Monthly simulation, census and annual government decisions |
 | `history.blood`, `chronicle.blood` | Background worker, journal, historical replay and newspaper |
 | `atmosphere.blood`, `hazards.blood` | Climate, disasters, damage and repairs |
-| `weather_art.blood`, `weather_panel.blood` | Cloud cover, smoke, snow, storm effects and tracking controls |
+| `clouds.blood`, `weather_art.blood` | Procedural clouds, storm motion and surface effects |
+| `weather_panel.blood`, `weather_study.blood` | Tracking controls, forecasts and comparison images |
 | `benchmark.blood` | Performance and century checks |
 | `fleet.blood` | Ship identity, voyage transitions and survey progress |
 | `hooks.blood`, `settings.blood` | Local event transport and reversible configuration |
