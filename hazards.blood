@@ -129,7 +129,7 @@ priv fn originate(mut c: Society, sites: Vec<Place>, kind: Hazard, seed: i32) {
 priv fn systems(mut c: Society, sites: Vec<Place>) {
     let prior = std.mem.replace(mut c.sky.systems, [])
     for system in prior {
-        if !c.cultures.is_empty() && system.born < INDUSTRIAL { continue }
+        if coarse_at(c, system.born) { continue }
         let age = system.age + 1
         if system.kind == .Hurricane {
             if age <= system.length { c.sky.systems.push(System { age, ..system }) }
@@ -229,7 +229,7 @@ priv fn landfall(mut c: Society, sites: Vec<Place>, storm: System) {
 }
 
 pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
-    let month = if c.cultures.is_empty() { c.month } else if ancient(c) { c.month % 12 } else { c.month - INDUSTRIAL }
+    let month = if c.cultures.is_empty() { c.month } else if ancient(c) { c.month % 12 } else { elapsed_months(c, c.month) }
     c.sky.circulate(month, c.discoveries)
     systems(mut c, sites)
     storm_rain(mut c.sky, sites)

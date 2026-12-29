@@ -1,0 +1,189 @@
+namespace meanwhile
+
+// Each region has different resources, and access to a trading partner
+// can substitute for a missing deposit. The seed also controls soil and
+// climate on the globe. No calendar year enters this model.
+priv fn deposit(c: Society, id: u64, kind: i64) -> i64 {
+    jitter(id.to_i64() + 71, c.seed.to_i64() + kind)
+}
+
+priv fn learning_cost(c: Society, id: u64, stage: u64) -> i64 {
+    let base = [314i64, 700, 920, 1560, 2150, 1420, 660, 570, 440][stage]
+    base * (86 + deposit(c, id, 219 + stage.to_i64()) % 38) / 100
+}
+
+priv fn primary_drive(c: Society, id: u64, sites: Vec<Place>, trade: bool) -> u64 {
+    let g = c.nations[id]
+    // Upland catchments and water mills can drive machinery directly.
+    let cell = c.sky.field[air_index(sites[id].cell)]
+    let water = g.drought == 0 && cell.soil >= 37 && (cell.high || deposit(c, id, 617) >= 470)
+    let fuel = deposit(c, id, 823) >= 420 || trade
+    if water && (!fuel || deposit(c, id, 617) > deposit(c, id, 823)) { return 1 }
+    if fuel { return 2 }
+    0
+}
+
+priv fn local_technology(mut c: Society, id: u64) {
+    let k = c.cultures[id]
+    c.nations[id].tech = if k.ai || k.space { 6 } else if k.stage == 8 { 5 } else if k.stage == 7 { 4 }
+        else if k.stage == 6 { 3 } else { 0 }
+    if !k.space && !k.ai { c.nations[id].frontier = 0 }
+}
+
+// An interruption hurts research first. Sustained isolation, war or
+// destruction can take a skill away and close firms that depend on it.
+priv fn forget(mut c: Society, id: u64) {
+    let k = c.cultures[id]
+    if k.stage == 0 { return }
+    let lost = local_age(c, id)
+    if k.ai { k.ai = false; k.computing = 0 }
+    else if k.space { k.space = false; k.propulsion = 0 }
+    else {
+        k.stage -= 1
+        if k.stage < 6 { k.drive = 0 }
+        k.computing = 0
+        k.propulsion = 0
+    }
+    k.knowledge = 0
+    k.stress = 0
+    k.losses += 1
+    c.cultures[id] = k
+    local_technology(mut c, id)
+    c.record(.LostArt, id, 0, lost.to_i64())
+}
+
+// Spaceflight and machine learning share computing but have independent
+// prerequisites and research. A region need never discover both.
+priv fn advanced_research(mut c: Society, id: u64, gain: i64, trade: bool) {
+    let g = c.nations[id]
+    let k = c.cultures[id]
+    let grid = c.power.states[id].blackout < 20 && impediment(c, id, GRID) < 20
+    let equipment = impediment(c, id, EQUIPMENT) < 25
+    let laboratories = g.policy == 3 || c.towns[id].station > 0 || g.science > 6 || g.cities >= 4
+    let materials = deposit(c, id, 820) >= 425 || (trade && impediment(c, id, MATERIALS) < 15)
+    let energy = k.drive == 1 || deposit(c, id, 823) >= 450 || c.exchange.deals[id * SERVICES + GRID].lead < CHARTERS
+    let cost = learning_cost(c, id, 8)
+    if !k.space && grid && equipment && materials && g.roads >= 12 {
+        k.propulsion += gain + (if trade { 3i64 } else { 0i64 })
+        if k.propulsion >= cost {
+            k.space = true
+            c.discoveries += 1
+            c.record(.Discovery, id, 0, 9)
+        }
+    }
+    if !k.ai && grid && energy && laboratories && impediment(c, id, NETWORK) < 15 {
+        k.computing += gain + (if g.policy == 3 { 4i64 } else { 0i64 })
+        if k.computing >= cost + 95 {
+            k.ai = true
+            c.discoveries += 1
+            c.record(.Discovery, id, 0, 10)
+        }
+    }
+    if (k.ai || k.space) && g.frontier < 4 && grid {
+        k.knowledge += gain
+        if k.knowledge >= 700 + g.frontier * 200 && (g.frontier != 2 || k.space) {
+            k.knowledge = 0
+            c.nations[id].frontier += 1
+            if g.frontier == 2 { c.nations[id].roads += 25 }
+            c.discoveries += 1
+            c.record(.Invention, id, id, 7 + g.frontier)
+        }
+    }
+    c.cultures[id] = k
+    local_technology(mut c, id)
+}
+
+priv fn discovery(mut c: Society, sites: Vec<Place>, id: u64, contact: u64) {
+    let stage = c.cultures[id].stage
+    let g = c.nations[id].clone()
+    if g.population == 0 { return }
+    let t = c.towns[id]
+    let early = ancient(c)
+    let trade = contact < STATES && c.nations[contact].population > 0
+    let roll = jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 719)
+    let damage = t.disruption >= 25 || (g.drought > 0 && roll < 10)
+    let at_war = g.invader < STATES || (!early && c.power.states[id].mood == .CivilWar)
+    let distressed = !early && (g.ration < 65 || g.unrest >= 70 || c.power.states[id].blackout >= 50)
+    if damage || at_war || distressed {
+        c.cultures[id].stress += if damage { 3 } else { 2 }
+        c.cultures[id].knowledge = c.cultures[id].knowledge * 9 / 10
+    } else { c.cultures[id].stress = std.num.max(0, c.cultures[id].stress - 1) }
+    if stage > 0 && ((damage && roll < 32) || c.cultures[id].stress >= 12) {
+        forget(mut c, id)
+        return
+    }
+    if at_war || distressed { return }
+    let gain = 1 + roll % 4 + (if g.drought == 0 { 1i64 } else { 0 }) + (if sites[id].coastal { 1i64 } else { 0 })
+    if early && g.grain < g.population / 16 { gain = 1 }
+    if !early {
+        let office = c.power.states[id]
+        let investment = std.num.min(16, g.science)
+        gain += 4 + std.num.min(4, g.roads / 30) + investment
+        c.nations[id].science -= investment
+        if g.policy == 3 || office.agenda() == 5 { gain += 5 }
+        if office.lobby >= 48 { gain += 2 }
+    }
+    if t.station > 0 { gain += std.num.min(5, t.station) }
+    // Trade, migration, conquest and espionage transfer know-how. A
+    // teacher cannot provide the fuel or infrastructure to apply it.
+    let k = c.cultures[id]
+    let teacher = STATES
+    for source in [contact, g.ruler, k.diaspora, k.intelligence] {
+        if source < STATES && source != id && local_age(c, source) > stage {
+            gain += if early { 4 } else { 13 }
+            teacher = source
+        }
+    }
+    c.cultures[id].diaspora = STATES
+    c.cultures[id].intelligence = STATES
+    if stage == 8 {
+        advanced_research(mut c, id, gain, trade)
+        return
+    }
+    let cost = learning_cost(c, id, stage)
+    c.cultures[id].knowledge = std.num.min(cost, k.knowledge + gain)
+    if c.cultures[id].knowledge < cost { return }
+    let ore = deposit(c, id, 813) >= 205 || trade
+    let surplus = if early { g.grain > g.population / 4 } else { g.ration >= 80 }
+    if stage == 0 && (t.people < 75 || g.drought > 0 || t.meal < 75) { return }
+    if (stage == 1 || stage == 2) && (!ore || g.population < 550) { return }
+    if stage == 3 && (!surplus || g.roads < 2) { return }
+    if stage == 4 && (g.cities == 0 || (!trade && t.station == 0 && g.roads < 8)) { return }
+    if stage == 5 {
+        if !surplus || !ore || g.roads < 6 || g.population < 15000 { return }
+        let drive = primary_drive(c, id, sites, trade)
+        if drive == 0 { return }
+        c.cultures[id].drive = drive
+        if k.first_industry == 0 { c.cultures[id].first_industry = c.month }
+        c.record(.Industry, id, teacher, drive.to_i64())
+        for i in 0..c.projects.len() {
+            if c.projects[i].home == id { project_story(mut c, i, id, FORMED + c.projects[i].charter, 0) }
+        }
+    } else {
+        if stage == 6 && (!ore || !surplus || g.roads < 8) { return }
+        if stage == 7 && (c.power.states[id].blackout > 25 || g.roads < 10 || impediment(c, id, EQUIPMENT) > 25) { return }
+        c.record(.Discovery, id, teacher, (stage + 1).to_i64())
+    }
+    c.cultures[id].taught = teacher
+    c.cultures[id].knowledge = 0
+    c.cultures[id].stage = stage + 1
+    c.discoveries += 1
+    local_technology(mut c, id)
+}
+
+priv fn regional_research(mut c: Society, sites: Vec<Place>) {
+    if c.cultures.is_empty() || elapsed_months(c, c.month) % 12 != 0 { return }
+    let contacts = Vec.filled<u64>(STATES, STATES)
+    for r in c.power.links {
+        if r.embargo > c.month || (r.freight == 0 && !r.pact) { continue }
+        if contacts[r.a] == STATES || local_age(c, r.b) > local_age(c, contacts[r.a]) { contacts[r.a] = r.b }
+        if contacts[r.b] == STATES || local_age(c, r.a) > local_age(c, contacts[r.b]) { contacts[r.b] = r.a }
+    }
+    for id in 0..STATES {
+        c.cultures[id].contact = contacts[id]
+        discovery(mut c, sites, id, contacts[id])
+        let depth = c.nations[id].frontier
+        if depth >= 2 { reinforce(mut c, id, GRID, 2) }
+        if depth >= 4 { reinforce(mut c, id, HEALTH, 3) }
+    }
+}

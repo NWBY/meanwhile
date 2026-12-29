@@ -54,7 +54,7 @@ priv fn report_row(s: Desk, mut v: ui.View<Action>, entry: ProjectReport, compac
 }
 
 priv fn organisation(c: Society, p: Project) -> str {
-    if ancient(c) {
+    if !industrialised(c, p.home) {
         return ["Hunting party", "Farmstead", "Workshop", "Smithy", "School", "Print house"][local_age(c, p.home)].clone()
     }
     mission_name(FORMED + p.charter)
@@ -111,16 +111,16 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         follow_link(s, mut v, PROJECTS, p.key)
         v.text("code", "#${project_code(p.key)}", accent)
     }
-    let status = if ancient(c) {
+    let status = if !industrialised(c, p.home) {
         let title = organisation(c, p)
         "$title   ·   Est. ${era_year(c, p.born)}"
     } else if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
         else { "${mission_name(FORMED + p.charter)}   ·   Est. ${era_year(c, p.since)}" }
     v.text("role", "$status   ·   ${p.esteem} rep", note)
-    detail(mut v, "home", if ancient(c) { "Home" } else { "Headquarters" }, "${s.world.place_name(p.home)}, ${s.world.civil.country(p.home)}  ↗")
+    detail(mut v, "home", if !industrialised(c, p.home) { "Home" } else { "Headquarters" }, "${s.world.place_name(p.home)}, ${s.world.civil.country(p.home)}  ↗")
     v.on_click(.Project(p.key))
     if !compact {
-        if !ancient(c) { detail(mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits") }
+        if industrialised(c, p.home) { detail(mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits") }
         if p.monument < SETTLEMENTS {
             detail(mut v, "legacy", landmark(p), "${s.world.place_name(p.monument)}  ↗")
             v.on_click(.Locate(p.monument))

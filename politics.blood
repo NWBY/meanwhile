@@ -3,7 +3,7 @@ namespace meanwhile
 // National policy is reviewed once a year. A state that loses sovereignty
 // keeps its census districts so it can regain independence after recovery.
 priv fn council(mut c: Society) {
-    if c.month % 12 != 0 { return }
+    if elapsed_months(c, c.month) % 12 != 0 { return }
     for id in 0..STATES {
         let g = c.nations[id].clone()
         let j = g.neighbour
@@ -20,16 +20,7 @@ priv fn council(mut c: Society) {
             }
         }
         let research = c.nations[id].science + innovations
-        if !c.cultures.is_empty() && c.cultures[id].stage < 5 {
-            c.cultures[id].knowledge += innovations
-            if g.treaty { c.cultures[id].knowledge += 8 }
-            if c.cultures[id].knowledge >= 500 {
-                c.cultures[id].stage += 1
-                c.cultures[id].knowledge = 0
-                c.record(.Discovery, id, 0, c.cultures[id].stage.to_i64())
-            }
-            continue
-        }
+        if !c.cultures.is_empty() { continue }
         let tier = g.tech
         let required = 95 + tier * 26
         if c.exchange.live() {

@@ -90,6 +90,17 @@ priv fn programme(year: u64, tech: i64, roll: u64) -> u64 {
     if roll % 2 == 0 { EXPLORE } else { PROSPECT }
 }
 
+priv fn local_programme(c: Society, id: u64, roll: u64) -> u64 {
+    if c.cultures.is_empty() { return programme(year_at(c, c.month).to_u64(), c.nations[id].tech, roll) }
+    let k = c.cultures[id]
+    if k.space && roll % 3 == 0 { return [SATELLITE, ORBITAL, PROBE][roll / 3 % 3] }
+    if c.nations[id].frontier >= 2 && roll % 5 == 0 { return FUSION }
+    if k.stage >= 8 { return [STARTUP, SCIENCE, CLINIC, TALKS][roll % 4] }
+    if k.stage >= 6 { return [FACTORY, SCIENCE, TALKS, RAILWAY, PROSPECT][roll % 5] }
+    if k.stage >= 2 { return PROSPECT }
+    EXPLORE
+}
+
 priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) -> Assignment {
     let team = c.projects[index]
     let home = sites[team.home].country
@@ -123,8 +134,8 @@ priv fn dispatch_target(c: Society, sites: Vec<Place>, index: u64, seed: u64) ->
     if c.nations[host].ration < 75 && c.nations[host].population > 0 {
         return Assignment { at: host, kind: FOOD_AID }
     }
-    let tech = c.nations[host].tech
-    let kind = programme(year_at(c, c.month).to_u64(), tech, choice / 4)
+    if !industrialised(c, host) { host = home }
+    let kind = local_programme(c, host, choice / 4)
     let target = c.power.states[host].city
     if kind == TALKS { target = host }
     if kind == EXPLORE || kind == PROSPECT {
@@ -294,8 +305,9 @@ priv fn deliver_mission(mut c: Society, sites: Vec<Place>, index: u64, task: Ass
 }
 
 pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assignment {
-    if ancient(c) { return ancestors(mut c, d) }
     let index = project_index(c, d.origin)
+    let origin_id = if index < c.projects.len() { c.projects[index].home } else { d.origin % STATES }
+    if !industrialised(c, origin_id) { return ancestors(mut c, d) }
     if index == c.projects.len() {
         let home = d.origin % STATES
         c.projects.push(Project { key: d.origin, home, born: c.month })
@@ -328,9 +340,10 @@ pub fn Society.dispatch(mut c: Society, sites: Vec<Place>, d: Dispatch) -> Assig
 // Once chartered, a project continues to work in the world between runs.
 // Review annually and spend only accumulated funds and local proceeds.
 priv fn project_year(mut c: Society) {
-    if c.month % 12 != 0 { return }
+    if elapsed_months(c, c.month) % 12 != 0 { return }
     project_relations(mut c)
     for index in 0..c.projects.len() {
+        if !industrialised(c, c.projects[index].home) { continue }
         if c.month >= c.evolution { legacy_year(mut c, index) }
         let p = c.projects[index]
         let id = p.home

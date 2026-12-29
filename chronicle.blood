@@ -9,7 +9,7 @@ pub fn signed_count(n: i64) -> str {
 pub fn story_tag(kind: News) -> str {
     match kind {
         .Discovery | .LostArt => "KNOWLEDGE"
-        .Industry => "INDUSTRY"
+        .Guild | .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
         .Census => "CENSUS"
@@ -26,7 +26,8 @@ pub fn headline(w: World, h: Story) -> str {
     let place = w.place_name(h.at)
     let amount = grouped(h.amount.to_u64())
     match h.topic {
-        .Industry => "The industrial age begins"
+        .Guild => "${company_name(h.other)} opens in $place"
+        .Industry => "$place mechanises production"
         .Discovery => "${breakthrough(h.amount.to_u64())} in $place"
         .LostArt => "$place loses ${breakthrough(h.amount.to_u64())}"
         .Raid => "$place raids ${w.place_name(h.other)}"
@@ -61,7 +62,8 @@ pub fn headline(w: World, h: Story) -> str {
 priv fn byline(w: World, h: Story) -> str {
     let amount = grouped(h.amount.to_u64())
     match h.topic {
-        .Industry => "Workshops begin trading as firms"
+        .Guild => "Local merchants establish a trading house"
+        .Industry => if h.amount == 1 { "Water-powered mills drive workshops" } else { "Steam engines power the first factories" }
         .Discovery => "The ${age_name(h.amount.to_u64())} begins here"
         .LostArt => "Disaster breaks the chain of knowledge"
         .Raid => "$amount rations taken"
@@ -70,12 +72,12 @@ priv fn byline(w: World, h: Story) -> str {
         .Power => power_note(w, h)
         .Alert => if h.cause == .Hurricane { "Tracking towards ${w.place_name(h.at)}" } else { "Emergency watch issued" }
         .Strike => "Housing lost for $amount people"
-        .Rebuilt => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "Homes restored after $amount steps" } else { "Housing restored after $amount months" }
+        .Rebuilt => if coarse_at(w.civil, h.when_month) { "Homes restored after $amount steps" } else { "Housing restored after $amount months" }
         .Census => if !w.civil.cultures.is_empty() { "16 camps   ·   The first fires" } else { "128 countries  ·  12,288 settlements" }
         .Drought => "Crop yields fall as fields dry out"
         .Rain => "Harvests return to seasonal levels"
         .Relief => "$amount monthly rations shipped"
-        .Migration => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "Families left ${w.place_name(h.at)}" } else { "From ${w.place_name(h.at)} to open jobs" }
+        .Migration => if coarse_at(w.civil, h.when_month) { "Families left ${w.place_name(h.at)}" } else { "From ${w.place_name(h.at)} to open jobs" }
         .Growth => "Population up at least 20%"
         .Decline => "Population down at least 20%"
         .Charter => "$amount residents on the register"
@@ -87,7 +89,7 @@ priv fn byline(w: World, h: Story) -> str {
         .Treaty => "New markets in ${w.civil.country(h.other)}"
         .Conflict => "Grain trade with ${w.civil.country(h.other)} stops"
         .Ceasefire => "Trade can resume with ${w.civil.country(h.other)}"
-        .Annexation => if !w.civil.cultures.is_empty() && h.when_month < INDUSTRIAL { "The stronger neighbour seized control" } else { "Unrest reached $amount%" }
+        .Annexation => if coarse_at(w.civil, h.when_month) { "The stronger neighbour seized control" } else { "Unrest reached $amount%" }
         .Freedom => "Unrest recedes after occupation"
         .Election => if h.amount == 0 { "Exporters win a majority" } else { "Voters respond to food shortages" }
     }
@@ -109,6 +111,7 @@ pub fn front_page(c: Society) -> u64 {
                 else if h.event is .Revolt | .Coup | .CivilWar | .Dictator | .Blockade { 15i64 }
                 else if h.event is .Bankrupt | .Riot | .Takeover | .Scandal | .Heir | .Death { 12i64 } else { 9i64 }
             .Discovery | .LostArt | .Industry => 21i64
+            .Guild => 16i64
             .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
             .Abandoned | .Invention | .Treaty | .Election => 10i64
@@ -208,7 +211,7 @@ priv fn chronicle(s: Desk, mut v: ui.View<Action>, height: f32) {
         ui.kit.SliderSpec { width: PANEL - 56.0, max: std.num.max(1u64, s.live_month).to_f32(), step: 1.0, disabled: s.live_month == 0 },
         .Dark, |x| .Scrub(x.to_u64()))
     v.row("history", ui.Box { gap: 5.0 }) { mut v =>
-        let early = !w.civil.cultures.is_empty() && w.civil.month < INDUSTRIAL + 12
+        let early = coarse_at(w.civil, std.num.max(12u64, w.civil.month) - 12)
         let back = if early { 1u64 } else { 12u64 }
         control(mut v, "year", if early { "−1 step" } else { "−1 yr" }, .Seek(std.num.max(back, w.civil.month) - back), false)
         if s.scrub.is_some() {

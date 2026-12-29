@@ -1,10 +1,7 @@
 namespace meanwhile
 
-// An Origins tick has variable calendar length. The first 1,200 ticks
-// span 11,841 years. The industrial boundary is a whole checkpoint and
-// keeps the existing month-of-year and quarterly phases aligned.
+// A step is the stable archive key. Only the calendar changes scale.
 priv const ORIGINS: u64 = 8
-priv const INDUSTRIAL: u64 = 1200
 priv const MODERN: u64 = 12 * (2000 - 1842)
 
 priv fn opening(seed: u64, start: u64) -> Journal {
@@ -12,27 +9,55 @@ priv fn opening(seed: u64, start: u64) -> Journal {
     else { Journal { seed, through: if start == 2 { MODERN } else { 0 } } }
 }
 
+@derive(Copy, std.Json, bind.Pack)
+pub struct Epoch {
+    start: u64
+    elapsed: u64
+    months: u64
+}
+
+priv fn epoch_at(c: Society, step: u64) -> Epoch {
+    let n = c.epochs.len()
+    while n > 0 {
+        n -= 1
+        if c.epochs[n].start <= step { return c.epochs[n] }
+    }
+    Epoch { start: 0, elapsed: 0, months: if c.cultures.is_empty() { 1 } else { 1200 } }
+}
+
+priv fn elapsed_months(c: Society, step: u64) -> u64 {
+    let epoch = epoch_at(c, step)
+    epoch.elapsed + (step - epoch.start) * epoch.months
+}
+
+// Keep dates and contractual deadlines stable after a collapse. A return
+// to an earlier technology never discards calendar precision already used.
+priv fn refine_clock(mut c: Society, stage: u64) {
+    let months = if stage >= 6 { 1u64 } else if stage >= 4 { 12u64 } else if stage >= 2 { 60u64 }
+        else if stage == 1 { 120u64 } else { 1200u64 }
+    if months >= epoch_at(c, c.month).months { return }
+    let elapsed = elapsed_months(c, c.month)
+    c.epochs.push(Epoch { start: c.month, elapsed, months })
+}
+
 priv fn tick_label(c: Society) -> str {
-    if !ancient(c) { return "1 month" }
-    let years = year_at(c, c.month + 1) - year_at(c, c.month)
-    if years == 1 { "1 year" } else { "$years years" }
+    let span = epoch_at(c, c.month).months
+    if span == 1 { return "1 month" }
+    if span == 12 { "1 year" } else { "${span / 12} years" }
 }
 
 priv fn aviation(c: Society) -> bool {
-    c.cultures.is_empty() || year_at(c, c.month) >= 1910
+    c.cultures.is_empty() || (c.exchange.live() && c.exchange.producers[6] > 0)
 }
 
-priv fn ancient(c: Society) -> bool { !c.cultures.is_empty() && c.month < INDUSTRIAL }
+// The shared clock determines detail, never a region's capabilities.
+priv fn coarse_at(c: Society, step: u64) -> bool { epoch_at(c, step).months > 1 }
+priv fn ancient(c: Society) -> bool { coarse_at(c, c.month) }
+priv fn industrialised(c: Society, id: u64) -> bool { c.cultures.is_empty() || c.cultures[id].stage >= 6 }
 
 priv fn year_at(c: Society, step: u64) -> i64 {
     if c.cultures.is_empty() { return 1842 + step.to_i64() / 12 }
-    let n = step.to_i64()
-    // Astronomical year 0 is 1 BCE. No year 0 is displayed.
-    if step < 70 { return -9999 + n * 100 }
-    if step < 421 { return -2999 + (n - 70) * 10 }
-    if step < 559 { return 511 + (n - 421) * 5 }
-    if step < INDUSTRIAL { return 1201 + n - 559 }
-    1842 + (n - INDUSTRIAL.to_i64()) / 12
+    (elapsed_months(c, step) / 12).to_i64() - 9999
 }
 
 priv fn era_year(c: Society, step: u64) -> str {
@@ -42,9 +67,13 @@ priv fn era_year(c: Society, step: u64) -> str {
 
 priv fn date_at(c: Society, step: u64) -> str {
     if c.cultures.is_empty() { return calendar(step) }
-    if step >= INDUSTRIAL { return calendar(step - INDUSTRIAL) }
     let y = era_year(c, step)
-    if year_at(c, step) <= 0 { y.clone() } else { "$y CE" }
+    if coarse_at(c, step) {
+        return if year_at(c, step) <= 0 { y.clone() } else { "$y CE" }
+    }
+    let month = elapsed_months(c, step) % 12
+    let name = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month]
+    "$name $y"
 }
 
 priv fn age_name(stage: u64) -> str {
@@ -54,8 +83,10 @@ priv fn age_name(stage: u64) -> str {
 
 priv fn local_age(c: Society, id: u64) -> u64 {
     if !c.cultures.is_empty() {
-        let stage = c.cultures[id].stage
-        if stage < 5 || ancient(c) { return stage }
+        let k = c.cultures[id]
+        if k.ai { return 10 }
+        if k.space { return 9 }
+        return k.stage
     }
     let g = c.nations[id]
     if g.tech < 4 { return 6 }
@@ -78,12 +109,24 @@ pub struct Culture {
     contact: u64 = STATES
     inherited: u64 = STATES
     losses: u64 = 0
+    drive: u64 = 0
+    space: bool = false
+    ai: bool = false
+    propulsion: i64 = 0
+    computing: i64 = 0
+    stress: i64 = 0
+    first_industry: u64 = 0
+    diaspora: u64 = STATES
+    intelligence: u64 = STATES
+    taught: u64 = STATES
+    guild: u64 = 0
 }
 
 priv fn settle_camp(mut c: Society, sites: Vec<Place>, at: u64, n: i64) {
     let id = sites[at].country
     c.towns[at] = Community { people: n, high: n, last_mark: n, city: false, housing: n + 8, jobs: n, farmland: n, output: n }
     if c.first_settled[at] == 0 { c.first_settled[at] = c.month + 1 }
+    if sites[at].coastal { c.nations[id].ports += 1 }
     c.ruins -= 1
     c.nations[id].ruins -= 1
     c.nations[id].population += n
@@ -97,7 +140,7 @@ priv fn first_camps(mut c: Society, sites: Vec<Place>) {
     c.news.clear()
     c.first_settled = Vec.filled<u64>(sites.len(), 0)
     c.cultures = Vec.filled<Culture>(STATES, Culture {})
-    for g in mut c.nations { g.population = 0; g.grain = 0; g.cities = 0 }
+    for g in mut c.nations { g.population = 0; g.grain = 0; g.cities = 0; g.ports = 0 }
     for i in 0..sites.len() {
         c.nations[sites[i].country].ruins += 1
         c.towns[i] = Community { people: 0, high: 0, last_mark: 0, city: false, housing: 0, jobs: 0, farmland: 0 }
@@ -141,11 +184,8 @@ priv fn settle_region(mut c: Society, sites: Vec<Place>, from: u64) {
 }
 
 priv fn breakthrough(stage: u64) -> str {
-    ["Stone tools", "Cultivation", "Bronze casting", "Ironworking", "Water mills", "Printing"][stage].clone()
-}
-
-priv fn learning_cost(c: Society, id: u64, stage: u64) -> i64 {
-    [18i64, 40, 132, 490, 1420][stage] + jitter(id.to_i64(), 219 + stage.to_i64() + c.seed.to_i64()) % [17i64, 36, 94, 215, 450][stage]
+    ["Stone tools", "Cultivation", "Bronze casting", "Ironworking", "Water mills", "Printing",
+        "Mechanisation", "Electricity", "Computers", "Spaceflight", "Machine learning"][stage].clone()
 }
 
 priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
@@ -168,26 +208,8 @@ priv fn learn(mut c: Society, sites: Vec<Place>, id: u64) {
             c.record(.Treaty, id, contact, 0)
         }
     }
-    let roll = jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 719)
-    let calamity = c.towns[id].disruption >= 25 || (!wet && roll < 12)
-    if calamity && stage > 0 && roll < 75 {
-        c.cultures[id].stage -= 1
-        c.cultures[id].knowledge = 0
-        c.cultures[id].losses += 1
-        c.record(.LostArt, id, 0, stage.to_i64())
-        return
-    }
-    if stage >= 5 { return }
-    let gain = 1 + roll % 4 + (if wet { 1i64 } else { 0 }) + (if sites[id].coastal { 1i64 } else { 0 })
-    if trade && c.cultures[contact].stage > stage { gain += 4 }
-    if c.nations[id].ruler != id && c.cultures[c.nations[id].ruler].stage > stage { gain += 3 }
-    if c.nations[id].grain < c.nations[id].population / 2 { gain = 1 }
-    c.cultures[id].knowledge += gain
-    let needed = learning_cost(c, id, stage)
-    if c.cultures[id].knowledge < needed { return }
-    c.cultures[id].stage += 1
-    c.cultures[id].knowledge -= needed
-    c.record(.Discovery, id, 0, (stage + 1).to_i64())
+    discovery(mut c, sites, id, if trade { contact } else { STATES })
+    merchant_house(mut c, id)
 }
 
 // Before professional armies, neighbours raid food stores and can

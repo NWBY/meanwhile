@@ -105,16 +105,10 @@ priv fn early_step(mut c: Society, places: Vec<Place>) {
         if c.nations[id].population > 0 && c.nations[id].ruler == id { c.sovereigns += 1 }
     }
     c.change = c.population - before
-    if c.month != INDUSTRIAL { return }
-    for id in 0..STATES {
-        c.nations[id].science = c.cultures[id].stage.to_i64() * 9 + std.num.min(80, c.cultures[id].knowledge / 5)
-        c.nations[id].grain += c.nations[id].population
-    }
+    refine_clock(mut c, vanguard(c))
+    if ancient(c) { return }
+    // Detailed weather and ledgers begin when they first become necessary.
+    // Workshops, projects and technologies still depend on local discoveries.
     c.exchange = Exchange.open()
     c.begin_power(places)
-    for i in 0..c.projects.len() {
-        let home = c.projects[i].home
-        project_story(mut c, i, home, FORMED + c.projects[i].charter, 0)
-    }
-    c.record(.Industry, 0, 0, c.population)
 }

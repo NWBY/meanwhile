@@ -41,7 +41,7 @@ priv fn legacy_year(mut c: Society, index: u64) {
     let p = c.projects[index]
     let home = p.home
     let at = p.monument
-    let years = (c.month - p.born + p.born % 12) / 12
+    let years = elapsed_months(c, c.month) / 12 - elapsed_months(c, p.born) / 12
     if at < SETTLEMENTS && c.towns[at].people > 0 && p.endowment >= 3 {
         let role = p.charter
         c.projects[index].endowment -= 3

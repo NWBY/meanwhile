@@ -65,7 +65,7 @@ pub struct Government {
 @derive(Copy, Eq, std.Json, bind.Pack)
 pub enum News {
     Alert, Strike, Rebuilt, Census, Drought, Rain, Relief, Migration, Growth, Decline, Charter, Abandoned,
-    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission, Discovery, LostArt, Raid, Settlement, Industry
+    Road, Disaster, Invention, Station, Treaty, Conflict, Ceasefire, Annexation, Freedom, Election, Power, Mission, Discovery, LostArt, Raid, Settlement, Industry, Guild
 }
 
 @derive(Copy, std.Json, bind.Pack)
@@ -82,6 +82,7 @@ pub struct Story {
 
 @derive(std.Json, bind.Pack)
 pub struct Society {
+    epochs: Vec<Epoch> = []
     cultures: Vec<Culture> = []
     first_settled: Vec<u64> = []
     first_population: i64 = 0

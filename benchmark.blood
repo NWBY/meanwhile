@@ -53,7 +53,10 @@ priv fn bench_window(path: str, enforce: bool) -> u8 needs { std.tasks.Tasks, ui
             if stage == 1 {
                 // First run requests 130 steps. Start the next run 65
                 // steps before the handover regardless of worker backlog.
-                let _ = tick.send(Work { months: INDUSTRIAL - 195 })
+                let probe = seed.replay(s.world.places, 0)
+                while ancient(probe) && probe.month < 8000 { probe.advance(s.world.places) }
+                ok = ok && !ancient(probe) && probe.month > 195
+                let _ = tick.send(Work { months: std.num.max(196u64, probe.month) - 195 })
                 while count < 131 {
                     let batch = changes.recv() ?? break
                     ok = ok && !batch.failed

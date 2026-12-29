@@ -21,6 +21,14 @@ priv fn capacity(g: Government, kind: u64) -> i64 {
     std.num.min(100, 64 + g.tech * 6)
 }
 
+priv fn local_capacity(c: Society, id: u64, kind: u64) -> i64 {
+    if !c.cultures.is_empty() {
+        let stage = c.cultures[id].stage
+        if stage < 2 || (kind == CREDIT && stage < 4) || (kind == EQUIPMENT && stage < 5) { return 0 }
+    }
+    capacity(c.nations[id], kind)
+}
+
 priv fn impediment(c: Society, id: u64, kind: u64) -> i64 {
     c.exchange.deals[id * SERVICES + kind].shortage
 }
@@ -39,14 +47,13 @@ priv fn tender(mut c: Society, id: u64) {
         ties[target] = if r.embargo > c.month { -1000 } else { r.trust / 5 + (if r.pact { 12i64 } else { 0i64 }) }
     }
     ties[id] = 24
-    let year = year_at(c, c.month)
     for slot in 0..CHARTERS {
         let f = c.power.firms[slot]
         let home = slot % STATES
         if !f.active || f.output < 55 || ties[home] < -500 || c.nations[id].invader == home || c.nations[home].invader == id { continue }
         let p = c.exchange.sectors[f.sector]
         let k = p.service
-        if capacity(c.nations[id], k) == 0 { continue }
+        if local_capacity(c, id, k) == 0 { continue }
         let current = c.exchange.deals[id * SERVICES + k]
         // Building local operations or investing in capacity lets a
         // small producer bid abroad. Incumbents keep existing contracts.
@@ -55,7 +62,7 @@ priv fn tender(mut c: Society, id: u64) {
         let fit = jitter((slot * STATES + id).to_i64(), (c.month / 48).to_i64()) / 17
         let skill = jitter((f.key / SECTORS).to_i64(), 903) / 30
         let scale = std.num.min(47, f.clients + f.markets * 2)
-        let bid = outlook(p, year) + f.capital / 3 + f.output / 2 + skill + fit + ties[home] + scale + loyal - f.penalty
+        let bid = market_need(c, id, f.sector) + f.capital / 3 + f.output / 2 + skill + fit + ties[home] + scale + loyal - f.penalty
         if bid > first[k] {
             second[k] = first[k]
             runners[k] = winners[k]
@@ -121,7 +128,7 @@ priv fn production(mut c: Society, slot: u64) {
     if until < c.month && c.month >= f.born + 12 {
         let risk = jitter((key + 413).to_i64(), c.month.to_i64())
         let network = c.exchange.deals[home * SERVICES + NETWORK]
-        let connected = g.tech >= 5 && year_at(c, c.month) >= 1970 && network.lead < CHARTERS && network.shortage < 60
+        let connected = g.tech >= 5 && (!c.cultures.is_empty() || year_at(c, c.month) >= 1970) && network.lead < CHARTERS && network.shortage < 60
         let exposure = std.num.min(9, f.clients / 5 + f.markets / 6)
         if connected && risk < 1 + exposure && (c.month + slot) % 3 == 0 { error = .Breach }
         let accident = risk >= 998 && (f.cash < 0 || (c.month + slot) % 4 == 0)
@@ -145,7 +152,7 @@ priv fn production(mut c: Society, slot: u64) {
 priv fn allocate(mut c: Society, id: u64, kind: u64) {
     let i = id * SERVICES + kind
     let d = c.exchange.deals[i]
-    let size = capacity(c.nations[id], kind)
+    let size = local_capacity(c, id, kind)
     let demand = c.nations[id].population * size / 100
     c.exchange.demand[kind] += demand
     let a = d.lead

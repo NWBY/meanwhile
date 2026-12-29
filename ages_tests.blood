@@ -12,14 +12,22 @@ test "new worlds select the requested calendar without changing existing journal
 test "Origins advances by centuries, decades and years without a displayed year zero" {
     let c = Society { cultures: [Culture {}] }
     assert date_at(c, 0) == "10,000 BCE"
+    c.month = 70
+    refine_clock(mut c, 1)
     assert date_at(c, 70) == "3,000 BCE"
+    c.month = 370
+    refine_clock(mut c, 2)
     assert date_at(c, 370) == "1 CE"
-    assert date_at(c, 559) == "1201 CE"
-    assert date_at(c, INDUSTRIAL - 1) == "1841 CE"
-    assert date_at(c, INDUSTRIAL) == "Jan 1842"
-    assert date_at(c, INDUSTRIAL + MODERN) == "Jan 2000"
+    c.month = 380
+    refine_clock(mut c, 4)
+    assert date_at(c, 380) == "51 CE"
+    c.month = 384
+    refine_clock(mut c, 6)
+    assert date_at(c, 384) == "Jan 55" && date_at(c, 396) == "Jan 56"
+    refine_clock(mut c, 1)
+    assert date_at(c, 69) == "3,100 BCE" && date_at(c, 385) == "Feb 55"
     assert date_at(Society {}, MODERN) == "Jan 2000"
-    for i in 0..INDUSTRIAL { assert year_at(c, i + 1) > year_at(c, i) }
+    for i in 0..400u64 { assert elapsed_months(c, i + 1) > elapsed_months(c, i) }
 }
 
 test "first fires settle only inhabited sites and replay one project's inherited knowledge" {
@@ -47,7 +55,7 @@ test "first fires settle only inhabited sites and replay one project's inherited
             if storm.kind == .Hurricane { assert storm.age == storm.length }
         }
     }
-    assert c.cultures[h].stage >= 1 && c.balanced(sites)
+    assert c.cultures[h].knowledge > 0 && c.balanced(sites)
     assert std.json.encode(j.replay(sites, 20)) == std.json.encode(c)
     assert j.replay(sites, 0).projects[0].reports[0].kind == 26
 }

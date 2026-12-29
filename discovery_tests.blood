@@ -1,0 +1,111 @@
+namespace meanwhile
+
+test "local industry follows resources, not regional independence from calendar dates" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.month = 8
+    let id = 0u64
+    c.cultures[id].stage = 5
+    c.cultures[id].knowledge = learning_cost(c, id, 5)
+    c.nations[id].roads = 10
+    c.nations[id].population = 20000
+    c.nations[id].grain = 40000
+    let cell = air_index(sites[id].cell)
+    c.sky.field[cell].high = true
+    c.sky.field[cell].soil = 65
+    let other = c.clone()
+    for i in 0..STATES {
+        if deposit(c, i, 617) > deposit(c, i, 823) {
+            c.sky.field[air_index(sites[i].cell)].high = true
+            c.sky.field[air_index(sites[i].cell)].soil = 65
+            assert primary_drive(c, i, sites, true) == 1
+            break
+        }
+    }
+    other.sky.field[cell].soil = 0
+    other.month = 500
+    discovery(mut c, sites, id, 8)
+    discovery(mut other, sites, id, 8)
+    assert year_at(c, c.month) < 0 && year_at(other, other.month) > 0
+    assert c.cultures[id].stage == 6 && other.cultures[id].stage == 6 && other.cultures[id].drive == 2
+    assert !industrialised(c, 8) && c.nations[8].tech == 0
+    refine_clock(mut c, 6)
+    assert !ancient(c) && date_at(c, 8) == "Jan 9,200 BCE" && date_at(c, 7) == "9,300 BCE"
+    let old = c.clone()
+    old.exchange = Exchange.open()
+    old.begin_power(sites)
+    old.nations[8].roads = 0
+    old.cultures[8].stage = 5
+    old.cultures[8].knowledge = 99999
+    old.nations[8].population = 20000
+    old.nations[8].grain = 40000
+    discovery(mut old, sites, 8, 0)
+    assert !industrialised(old, 8)
+}
+
+test "machine learning and spaceflight are independent and can be lost" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.month = 5
+    c.cultures[0].stage = 8
+    c.cultures[0].drive = 1
+    c.towns[0].station = 1
+    refine_clock(mut c, 6)
+    c.exchange = Exchange.open()
+    c.begin_power(sites)
+    local_technology(mut c, 0)
+    advanced_research(mut c, 0, 1000, false)
+    assert c.cultures[0].ai && !c.cultures[0].space
+    assert eligible(c, 0, 22) && !eligible(c, 0, 8)
+    assert prospects(c, 0, 22) > 0 && prospects(c, 0, 8) < -500
+    assert local_programme(c, 0, 0) != SATELLITE
+    forget(mut c, 0)
+    assert !eligible(c, 0, 22) && local_age(c, 0) == 8
+    c.nations[0].roads = 18
+    c.exchange.deals[NETWORK].shortage = 75
+    advanced_research(mut c, 0, 1000, true)
+    assert local_age(c, 0) == 9 && eligible(c, 0, 8) && !eligible(c, 0, 22)
+    assert local_programme(c, 0, 0) == SATELLITE
+    forget(mut c, 0)
+    assert !eligible(c, 0, 8) && c.cultures[0].losses == 2
+    assert !ancient(c) && date_at(c, 6) == "Feb 9,500 BCE"
+}
+
+test "the monthly ledger inherits existing trading houses and leaves hearth projects local" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.month = 77
+    c.cultures[0].stage = 6
+    c.cultures[0].drive = 2
+    local_technology(mut c, 0)
+    c.cultures[8].stage = 4
+    let key = (25 * CHARTERS + 8) * SECTORS + 21
+    c.cultures[8].guild = key
+    refine_clock(mut c, 6)
+    c.exchange = Exchange.open()
+    c.begin_power(sites)
+    assert c.power.firms[8].active && c.power.firms[8].key == key && c.power.firms[8].born == 25
+    assert !c.power.firms[0].active && !eligible(c, 8, 13)
+    let d = Dispatch { origin: 8, month: 77, ticket: 9 }
+    assert c.dispatch(sites, d).kind == 31
+    assert c.projects[0].home == 8 && c.cultures[8].knowledge > 0
+    assert c.balanced(sites)
+}
+
+test "knowledge travels through migrants and espionage, and war destroys skills" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.cultures[8].stage = 3
+    c.cultures[0].diaspora = 8
+    c.cultures[0].intelligence = 8
+    let isolated = c.clone()
+    isolated.cultures[0].diaspora = STATES
+    isolated.cultures[0].intelligence = STATES
+    discovery(mut c, sites, 0, STATES)
+    discovery(mut isolated, sites, 0, STATES)
+    assert c.cultures[0].knowledge > isolated.cultures[0].knowledge
+    assert c.cultures[0].diaspora == STATES && c.cultures[0].intelligence == STATES
+    c.nations[8].invader = 0
+    for _ in 0..6u64 { discovery(mut c, sites, 8, STATES) }
+    assert c.cultures[8].stage == 2 && c.cultures[8].losses == 1
+}

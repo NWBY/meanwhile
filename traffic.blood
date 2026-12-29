@@ -158,7 +158,7 @@ priv fn hearths(mut frame: Canvas, world: World, cam: Camera, time: f64) {
 // spacecraft clears the planet's limb. Density follows the space industry.
 priv fn satellites(mut frame: Canvas, world: World, cam: Camera, time: f64) {
     let c = world.civil
-    if !c.exchange.live() || year_at(c, c.month) < 1970 { return }
+    if !c.exchange.live() || (c.cultures.is_empty() && year_at(c, c.month) < 1970) { return }
     let craft = std.num.min(8u64, c.exchange.producers[8].to_u64())
     for i in 0..craft {
         let inclination = 0.34 + i.to_f64() * 0.38

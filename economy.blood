@@ -36,11 +36,12 @@ priv fn climate(mut c: Society) {
 
 priv fn harvest(mut c: Society, places: Vec<Place>) {
     let season = [ -12i64, -9, -3, 4, 8, 11, 12, 9, 3, -4, -8, -11 ]
+    let phase = elapsed_months(c, c.month) % 12
     for i in 0..places.len() {
         let p = places[i]
         let j = p.country
         let n = c.towns[i].people
-        let weather = if p.pos.y > 0.0 { season[c.month % 12] } else { -season[c.month % 12] }
+        let weather = if p.pos.y > 0.0 { season[phase] } else { -season[phase] }
         let tech = c.nations[j].tech
         let water = if c.nations[j].drought > 0 { c.nations[j].rain + 2 * tech } else { 100i64 }
         let policy = if c.nations[j].policy == 0 { 6i64 } else { 0i64 }
@@ -194,6 +195,7 @@ priv fn resettle(mut c: Society, places: Vec<Place>) {
         c.nations[target].vacancies -= leaving
         c.towns[i].people -= leaving
         arrivals[id] += leaving
+        if !c.cultures.is_empty() && target != j && leaving > 0 { c.cultures[target].diaspora = j }
         c.moved += leaving
         if leaving > largest { largest = leaving; origin = i; dest = id }
     }
@@ -237,6 +239,12 @@ priv fn census(mut c: Society, places: Vec<Place>) {
         if !c.power.states.is_empty() { loss -= c.power.states[j].medicine }
         let born = if c.towns[i].housing > n { (n * (86 + c.towns[i].happiness) + 50000) / 100000 } else { n * 66 / 100000 }
         let died = std.num.min(n, (n * (92 + loss) + 50000) / 100000)
+        if !c.cultures.is_empty() && n > 0 && n < 300 && c.towns[i].meal >= 75 && elapsed_months(c, c.month) % 12 == 0 {
+            born += 1
+            c.towns[i].housing += 1
+            c.towns[i].jobs += 1
+            c.towns[i].farmland += 1
+        }
         let people = n + born - died
         c.births += born
         c.deaths += died
@@ -305,6 +313,7 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     resettle(mut c, places)
     census(mut c, places)
     if !c.projects.is_empty() { project_year(mut c) }
+    regional_research(mut c, places)
     council(mut c)
     if !c.power.states.is_empty() {
         for id in 0..STATES { c.power.states[id].trade = c.nations[id].exports + c.nations[id].imports }

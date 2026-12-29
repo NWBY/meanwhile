@@ -3,6 +3,15 @@ namespace meanwhile
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len() == 3 && args[0] == "--study-worlds" {
+            let start = std.num.parse_u64(args[1]) ?? return 2
+            let count = std.num.parse_u64(args[2]) ?? return 2
+            if start > WORLD_LIMIT || count == 0 || count > 100 || start + count > WORLD_LIMIT + 1 { return 2 }
+            for seed in start..start + count {
+                if !compare_world(seed) { return 1 }
+            }
+            return 0
+        }
         if args.len() == 1 && args[0] == "--study-ages" {
             return std.test.with_temp_dir("meanwhile-ages") { dir => study_ages(dir) } ?? 1
         }
@@ -60,7 +69,7 @@ pub fn main() -> u8 {
                     1
                 }
             }
-            std.sys.Stdio.eprintln("Usage: meanwhile [--soak SECONDS | --verify-performance | --study-ages | --study-checkpoints | --preview-create FILE | --preview-origins FILE | --preview-origins-small FILE | --preview-ages FILE | --preview-modern FILE | --preview-press FILE | --preview-records FILE | --project | --study-projects | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-projects FILE | --preview-projects-small FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
+            std.sys.Stdio.eprintln("Usage: meanwhile [--soak SECONDS | --verify-performance | --study-ages | --study-worlds FIRST COUNT | --study-checkpoints | --preview-create FILE | --preview-origins FILE | --preview-origins-small FILE | --preview-ages FILE | --preview-modern FILE | --preview-press FILE | --preview-records FILE | --project | --study-projects | --simulate YEARS | --benchmark | connect|disconnect claude|codex | --demo | --postcard FILE | --preview FILE | --preview-compact FILE | --preview-demo FILE | --preview-hidden FILE | --preview-borders FILE | --preview-harbour FILE | --preview-chronicle FILE | --preview-economy FILE | --preview-power FILE | --preview-leaders FILE | --preview-companies FILE | --preview-outage FILE | --preview-projects FILE | --preview-projects-small FILE | --preview-power-small FILE | --preview-weather FILE | --preview-hurricanes FILE | --preview-fronts FILE | --preview-recovery FILE | --hook claude|codex]")
             2
         }
     }

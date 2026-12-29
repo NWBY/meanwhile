@@ -80,7 +80,7 @@ priv fn record_history(mut c: Society, start: u64) {
         }
         if !f.state_owned { c.records.houses[founder_house(f.key)].influence += f.influence }
     }
-    if c.month < c.evolution || c.month % 12 != 0 { return }
+    if c.month < c.evolution || elapsed_months(c, c.month) % 12 != 0 { return }
     for o in mut c.power.states {
         let h = c.records.houses[o.leader % STATES]
         if h.influence > 80 && h.reigns > 1 { o.corruption = std.num.min(100, o.corruption + 1) }

@@ -135,6 +135,7 @@ priv fn relations(mut c: Society, i: u64) {
                 r.trust = std.num.max(-100, r.trust - 33)
                 c.nations[from].science += std.num.max(1, c.nations[to].tech * 3)
                 c.power.states[from].corruption = std.num.min(100, c.power.states[from].corruption + 6)
+                if !c.cultures.is_empty() { c.cultures[from].intelligence = to }
                 c.report(to, .Spy, from, 0)
             }
         }

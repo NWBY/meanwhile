@@ -1,7 +1,7 @@
 namespace meanwhile
 
-// Run the actual journal from first settlement to 2100, retaining the
-// same agent project across the first monthly accounting period.
+// Run the actual journal from first settlement through industrialisation, retaining the
+// same agent project for the next three centuries of monthly accounting.
 pub fn study_ages(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.Fs } {
     let w = World.seeded(3751)
     let path = std.path.join(dir, "orra-v6.json")
@@ -9,10 +9,10 @@ pub fn study_ages(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.
     let c = j.replay(w.places, 0)
     let ancient_us: Vec<u64> = []
     let modern_us: Vec<u64> = []
-    let end = INDUSTRIAL + 12 * (2100 - 1842)
+    let end = 12000u64
     let first = std.sys.Clock.now()
-    for step in 0..=end {
-        if step % 600 == 0 || step == 70 || step == 421 || step == 559 || step == end {
+    for step in 0..=12000u64 {
+        if step % 600 == 0 || epoch_at(c, step).start == step || step == end {
             let count = Vec.filled<u64>(11, 0)
             let setbacks = 0u64
             for id in 0..STATES {
@@ -25,12 +25,13 @@ pub fn study_ages(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.
             std.sys.Stdio.eprintln("Census failed at step $step")
             return 1
         }
-        if step == INDUSTRIAL {
+        if step == PERIOD || (step % PERIOD == 0 && !ancient(c)) {
             if !checkpoint(path, j, c) { return 1 }
             let .Some(loaded) = load_volume(path, j, w.places, step) else { return 1 }
             if std.json.encode(loaded) != std.json.encode(c) { return 1 }
         }
-        if step == end { break }
+        if !ancient(c) && end == 12000 { end = step + 3600 }
+        if step >= end { break }
         if step % 40 == 0 {
             let d = Dispatch { origin: 221, ticket: step + 1, month: step }
             j.missions.push(d)
@@ -39,10 +40,12 @@ pub fn study_ages(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.
         let before = std.sys.Clock.now()
         c.advance(w.places)
         let cost = (std.sys.Clock.now() - before) / 1000
-        if step < INDUSTRIAL { ancient_us.push(cost) } else { modern_us.push(cost) }
+        if coarse_at(c, step) { ancient_us.push(cost) } else { modern_us.push(cost) }
         j.through = c.month
         if c.month % PERIOD == 0 { bind_volume(mut c) }
     }
+    if ancient(c) { return 1 }
+    std.sys.Stdio.write_out("Epochs=${std.json.encode(c.epochs)}\n") ?? ()
     timing("Preindustrial step", mut ancient_us)
     timing("Industrial and later month", mut modern_us)
     std.sys.Stdio.write_out("Total_ms=${(std.sys.Clock.now() - first) / 1000000} project_runs=${c.projects[0].missions} AI_firms=${c.exchange.producers[22]} space_firms=${c.exchange.producers[8]}\n") ?? ()
@@ -53,4 +56,46 @@ pub fn study_ages(dir: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.
     if std.json.encode(c) != std.json.encode(restored) || c.projects.len() != 1 || c.projects[0].missions != j.missions.len() { return 1 }
     std.sys.Stdio.write_out("Full replay matches the restored timeline.\n") ?? ()
     0
+}
+
+// Compare the same amount of post-mechanisation history in each world.
+// Use the desktop's real map, geography, weather and economy with no input.
+// Keep the numeric step distinct from the calendar. A dash means unreached.
+priv fn compare_world(seed: u64) -> bool needs { std.sys.Stdio } {
+    let w = World.seeded(seed)
+    let c = opening(seed, 0).replay(w.places, 0)
+    let first = Vec.filled<u64>(11, 0)
+    let pioneer = STATES
+    let early = 0u64
+    let route = 0u64
+    let losses = 0u64
+    let end = 8000u64
+    while c.month < end {
+        let start = c.news.len()
+        c.advance(w.places)
+        for i in start..c.news.len() {
+            let h = c.news[i]
+            if h.topic == .LostArt { losses += 1 }
+            if h.topic == .Discovery && first[h.amount.to_u64()] == 0 { first[h.amount.to_u64()] = c.month }
+            if h.topic == .Industry && pioneer == STATES {
+                pioneer = h.at
+                route = h.amount.to_u64()
+                first[6] = c.month
+                for k in c.cultures { if k.stage < 6 { early += 1 } }
+                end = c.month + 1800
+            }
+        }
+        if c.month % 120 == 0 && !c.balanced(w.places) { return false }
+        if c.month % PERIOD == 0 { bind_volume(mut c) }
+    }
+    if !c.balanced(w.places) { return false }
+    let row = "$seed"
+    for i in 1..11u64 {
+        let year = if first[i] == 0 { "-" } else { "${year_at(c, first[i])}" }
+        row = "$row,$year"
+    }
+    let mature = 0u64
+    for k in c.cultures { if k.stage >= 6 { mature += 1 } }
+    std.sys.Stdio.write_out("$row,$pioneer,$route,$early,$mature,$losses,${c.population}\n") ?? return false
+    true
 }

@@ -11,7 +11,7 @@ priv struct Snapshot { digest: u64, civil: Society }
 
 // bind.Pack is positional. Bump this when any packed fields or enum
 // variants change order or meaning. Unknown versions are rebuilt by replay.
-priv const VOLUME_FORMAT: u8 = 2
+priv const VOLUME_FORMAT: u8 = 3
 priv const VOLUME_LIMIT: u64 = 256 * 1024 * 1024
 
 // Equal indices describe one story. Grouping similar values lets gzip
@@ -116,9 +116,13 @@ priv fn load_volume(path: str, j: Journal, places: Vec<Place>, month: u64) -> Op
     let packed = std.sys.Fs.read(file) ?? return .None
     let raw = std.compress.gzip.decompress(packed.view_of(), VOLUME_LIMIT) ?? return .None
     let snap = unpack_edition(raw.view_of()) ?? return .None
+    let early = ancient(snap.civil)
+    if (j.version == ORIGINS) != !snap.civil.cultures.is_empty() { return .None }
+    if j.version == ORIGINS && (snap.civil.cultures.len() != STATES || snap.civil.first_settled.len() != places.len()) { return .None }
     if snap.digest != prefix_hash(j, month) || snap.civil.month != month || snap.civil.seed != j.seed ||
         snap.civil.towns.len() != places.len() || snap.civil.nations.len() != STATES ||
-        snap.civil.power.states.len() != STATES || snap.civil.power.firms.len() != CHARTERS ||
+        snap.civil.power.states.len() != (if early { 0 } else { STATES }) ||
+        snap.civil.power.firms.len() != (if early { 0 } else { CHARTERS }) ||
         snap.civil.news.is_empty() || !snap.civil.balanced(places) { return .None }
     .Some(move snap.civil)
 }

@@ -1,8 +1,8 @@
 namespace meanwhile
 
 // Markets buy services. Competing technologies can supply the same need.
-// The earliest dates describe the frontier of experimental knowledge.
-// Commercial adoption still requires local research, investment and demand.
+// The two established scenarios retain their historical demand curves.
+// Origins uses local capabilities, resources and demand instead.
 priv const FOOD: u64 = 0
 priv const FREIGHT: u64 = 1
 priv const MATERIALS: u64 = 2
@@ -93,14 +93,69 @@ priv fn outlook(p: Industry, year: i64) -> i64 {
     std.num.max(p.base, 110 - distance)
 }
 
+// Firms may be older than their country's first factory. Banks need
+// trade and cities, ships need ports, and advanced sectors need the
+// underlying invention in the country that operates them.
+priv fn eligible(c: Society, id: u64, sector: u64) -> bool {
+    let k = c.cultures[id]
+    let g = c.nations[id]
+    if g.population == 0 || k.stage < 2 { return false }
+    if sector == 0 { return true }
+    if sector == 1 { return g.ports > 0 && k.stage >= 3 }
+    if sector == 2 || sector == 10 { return deposit(c, id, 811 + sector.to_i64()) >= 350 }
+    if sector == 9 { return k.stage >= 4 && g.cities > 0 && (g.treaty || k.contact < STATES || g.imports + g.exports > 0) }
+    if sector == 21 { return k.stage >= 3 }
+    if k.stage < 6 { return false }
+    if sector == 8 { return k.space }
+    if sector == 22 { return k.ai }
+    if sector == 18 { return k.stage >= 8 && g.frontier >= 2 }
+    if sector == 26 { return k.stage >= 8 }
+    if sector == 28 { return g.frontier >= 4 }
+    if sector == 12 && deposit(c, id, 823) < 580 { return false }
+    return g.tech >= c.exchange.sectors[sector].tech
+}
+
+// Early trading houses use the same permanent registration as later
+// corporations. Accumulated surplus and regular commerce support them.
+priv fn merchant_house(mut c: Society, id: u64) {
+    let k = c.cultures[id]
+    let g = c.nations[id]
+    if k.guild != 0 {
+        if !eligible(c, id, k.guild % SECTORS) { c.cultures[id].guild = 0 }
+        return
+    }
+    if k.stage < 3 || g.roads < 3 || g.exports == 0 || g.unrest >= 50 || g.grain < g.population / 4 { return }
+    if jitter(id.to_i64() + c.seed.to_i64(), c.month.to_i64() + 42) >= 12 { return }
+    let sector = if g.ports > 0 { 1u64 } else if eligible(c, id, 9) { 9u64 }
+        else if eligible(c, id, 10) { 10u64 } else if g.cities > 0 { 21u64 } else { 0u64 }
+    let key = (c.month * CHARTERS + id) * SECTORS + sector
+    c.cultures[id].guild = key
+    c.record(.Guild, id, key, 0)
+}
+
+priv fn market_need(c: Society, id: u64, sector: u64) -> i64 {
+    let p = c.exchange.sectors[sector]
+    if c.cultures.is_empty() { return outlook(p, year_at(c, c.month)) }
+    let g = c.nations[id]
+    let gap = std.num.max(0, g.tech - p.tech)
+    let demand = std.num.max(p.base, 105 - gap * 12)
+    if sector == 1 && g.freight != 0 { demand += 12 }
+    if sector == 9 && g.treaty { demand += 9 }
+    if sector == 13 && g.tech >= 4 { demand += 15 }
+    if sector == 8 || sector == 22 { demand += 18 }
+    if sector == 7 && c.cultures[id].ai { demand += 12 }
+    demand + std.num.min(14, impediment(c, id, p.service) / 3)
+}
+
 // Resource endowments persist across successive firms. The advocates for
 // a new business look at local skills, competition and the cost of entry.
 priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
     let id = slot % STATES
     let g = c.nations[id]
     let p = c.exchange.sectors[sector]
-    let year = year_at(c, c.month)
-    if year < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
+    if c.cultures.is_empty() {
+        if year_at(c, c.month) < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
+    } else if !eligible(c, id, sector) { return -1000 }
     let resource = jitter(id.to_i64(), 811 + sector.to_i64() + c.seed.to_i64())
     if (sector == 10 || sector == 12) && resource < 580 { return -1000 }
     let expertise = jitter(slot.to_i64() + 491, sector.to_i64()) / 24
@@ -110,7 +165,7 @@ priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
         else if p.service == FOOD && g.policy == 0 { 18i64 } else { 0i64 }
     let competition = std.num.min(45, c.exchange.producers[sector] * 2)
     let cycle = jitter((c.month / 108).to_i64() + slot.to_i64(), sector.to_i64() + 700) / 38
-    outlook(p, year) + expertise + access + cycle - competition
+    market_need(c, id, sector) + expertise + access + cycle - competition
 }
 
 priv fn opportunity(c: Society, slot: u64) -> u64 {
@@ -148,11 +203,11 @@ priv fn strategy(mut c: Society, slot: u64) {
     c.report(hq, .Breakthrough, key, from.to_i64())
 }
 
-priv fn accounting(mut f: Firm, mut e: Exchange, slot: u64, month: u64, year: i64, cost: i64, cycle: i64, subsidy: i64) {
+priv fn accounting(mut f: Firm, mut e: Exchange, slot: u64, month: u64, year: i64, cost: i64, cycle: i64, subsidy: i64, local: i64 = 0) {
     let p = e.sectors[f.sector]
-    let demand = outlook(p, year)
+    let demand = if local > 0 { local } else { outlook(p, year) }
     let scale = std.num.min(14, f.workers * 100 / p.labour / 15500)
-    let rush = if year >= p.first && year < p.first + 30 { 7i64 } else { 0i64 }
+    let rush = if local > 0 { if month < f.born + 120 { 7i64 } else { 0i64 } } else if year >= p.first && year < p.first + 30 { 7i64 } else { 0i64 }
     let price = demand + rush + f.capital / 8
     let orders = std.num.min(95, f.delivered / 4500000)
     let sales = ((8 + scale + f.markets) * f.output + orders * 100) * price / 10000
