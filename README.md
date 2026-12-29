@@ -449,3 +449,7 @@ All application and packaging code is Blood. The only direct packages are Blood'
 ## Licence
 
 [MIT](LICENSE) © 2026 Meanwhile contributors.
+
+## Website
+
+The [Astro landing page](site/README.md) uses the native globe, the [Meanwhile mark](brand/meanwhile.svg) and app previews. From `site/` run `npm ci` and `npm run dev` with Node 22.23.4 or later. Node is only needed for the website.

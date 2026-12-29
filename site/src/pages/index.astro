@@ -1,0 +1,109 @@
+---
+import Icon from '../components/Icon.astro';
+import Planet from '../components/Planet.astro';
+import Sky from '../components/Sky.astro';
+import Tour from '../components/Tour.astro';
+import logo from '../../../brand/meanwhile.svg?url';
+import '../styles/global.css';
+
+const slug = import.meta.env.MEANWHILE_REPOSITORY || process.env.GITHUB_REPOSITORY;
+if (slug && !/^[\w.-]+\/[\w.-]+$/.test(slug)) throw new Error('Expected an owner/repo pair');
+const repo = slug ? `https://github.com/${slug}` : '';
+const download = import.meta.env.MEANWHILE_DOWNLOAD_URL;
+const release = import.meta.env.MEANWHILE_TAG;
+const notes = release ? `/releases/tag/${release}` : '/releases/latest';
+const description = 'Watch a planet evolve on your Mac. Give each project a permanent home in the world as Claude Code and Codex take on missions.';
+const faqs = [
+  ['Can I play without a coding agent?', 'Yes. Create a world and let it run on its own. You can orbit the planet, follow a city, speed up the calendar and rewind the newspaper to see how things changed.'],
+  ['What does Meanwhile see?', 'The local hook briefly receives the event from your agent, which can include a prompt or code. It discards the payload. Only the provider, event type and numeric project, session and turn IDs reach the app. Meanwhile needs no account or network service.'],
+  ['Will my world keep running when I quit?', 'Your world saves on your Mac. When you return, it catches up by one step for every five minutes away, up to 1,200 steps. Missions that arrive while Meanwhile is closed wait in a local inbox.'],
+  ['Can I visit the planet on this page?', 'Yes. Enter seed 3751 when creating a world and choose Origins, Industrial or Modern. Each start has its own history. Missions from your projects can change what happens next.'],
+  ['Which Macs can run it?', 'Meanwhile runs natively on Apple silicon with macOS 15 or later. The app is written in Blood and available under the MIT licence.'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meanwhile — A living world while you code</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#06080c" />
+    <meta property="og:title" content="Meanwhile — A living world while you code" />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href={logo} />
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="space">
+      <Sky />
+      <header class="wrap">
+        <a class="brand" href="#top"><img src={logo} width="42" height="42" alt="" />Meanwhile</a>
+        <nav aria-label="Main"><a href="#tour">The world</a><a href="#agents">Integrations</a><a href="#faq">FAQ</a></nav>
+        {repo
+          ? <a class="source" href={repo}><Icon name="github" /> GitHub <Icon name="external" size={14} /></a>
+          : <a class="source" href="https://blood-lang.org/"><Icon name="code" /> Built in Blood <Icon name="external" size={14} /></a>}
+      </header>
+      <main id="main" class="wrap hero">
+        <div class="intro">
+          <p class="mono eyebrow"><span></span> Open source world simulator</p>
+          <h1>A living world<br /><em>while you code<span>.</span></em></h1>
+          <p class="lead">Watch a planet evolve on your Mac. As Claude Code and Codex work, your projects fund expeditions, build hospitals and launch satellites.</p>
+          <div class="actions">
+            <a class="primary" href={download || '#install'}><Icon name="apple" size={21}/>{download ? 'Download for Mac' : 'Get Meanwhile'}</a>
+            <a class="secondary" href="#tour">Explore the app <Icon name="down" size={17}/></a>
+          </div>
+          <p class="requirements">macOS 15+ <span>·</span> Apple silicon <span>·</span> MIT licence</p>
+        </div>
+        <Planet />
+      </main>
+    </div>
+    <Tour />
+    <section class="section wrap agents" id="agents" aria-labelledby="agents-title">
+      <div>
+        <p class="kicker mono">Claude Code &amp; Codex</p>
+        <h2 id="agents-title">One turn,<br/><em>one mission.</em></h2>
+        <p class="copy">A project can become a relief agency, research institute or works company. You can come back years later and find a hospital named after it.</p>
+      </div>
+      <ol>
+        <li><h3>Choose a starting era</h3><p>Begin in 10,000 BCE, take over an industrial world in 1842 or jump to the year 2000.</p></li>
+        <li><h3>Connect your agent</h3><p>In Connections, review the local hooks for Claude Code or Codex. For Codex, approve the commands in its Hooks settings.</p></li>
+        <li><h3>Follow your project</h3><p>Start a new session. The first tool result each turn funds one mission. Open Projects to find your headquarters and follow the reports.</p></li>
+      </ol>
+    </section>
+    <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Questions<span>.</span></h2>
+      <div>{faqs.map(([question,answer]) => <details><summary>{question}</summary><p>{answer}</p></details>)}</div>
+    </section>
+    <section class="wrap install" id="install" aria-labelledby="install-title">
+      <img src={logo} width="72" height="72" alt="" />
+      <h2 id="install-title">Start <em>your world.</em></h2>
+      {download ?
+        <><a class="primary" href={download}><Icon name="apple" size={21}/> Download for Mac</a>
+          <p>macOS 15+ · Apple silicon {repo && <a href={repo + notes}>Release notes &amp; checksum ↗</a>}</p>
+          {import.meta.env.MEANWHILE_SIGNING !== 'developer-id' &&
+            <p>This build is ad hoc signed. macOS may block it because Apple hasn’t notarised it.</p>}</> :
+        <><p>Build the Mac app from the Meanwhile source with <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.26">Blood 0.0.26</a> and Homebrew LLVM 21.</p>
+          {repo && <a class="primary" href={repo + '#build-from-source'}><Icon name="github"/> Build from source</a>}
+          <details class="build">
+            <summary>Build commands</summary>
+            <p>From the repository root on an Apple silicon Mac with macOS 15 or later, Xcode Command Line Tools, Homebrew and Blood installed, run</p>
+            <pre><code>{`brew install llvm@21
+export SDKROOT="$(xcrun --show-sdk-path)"
+export BLOOD_CC="$(brew --prefix llvm@21)/bin/clang"
+blood pkg fetch
+mkdir -p build
+blood build --release -o build/meanwhile
+blood run meanwhile.bundle.main
+codesign --force --sign - build/Meanwhile.app
+open build/Meanwhile.app`}</code></pre>
+          </details></>}
+    </section>
+    <footer class="wrap">
+      <a href="#top" class="brand"><img src={logo} width="32" height="32" alt=""/>Meanwhile</a>
+      <span>MIT licence</span><a href="https://blood-lang.org/">Built in Blood ↗</a>
+      {repo && <a href={repo}>GitHub ↗</a>}
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,82 @@
+---
+import Icon from './Icon.astro';
+import origins from '../assets/talen-0.webp';
+import industrial from '../assets/talen-1.webp';
+import modern from '../assets/talen-2.webp';
+
+const eras = [
+  { year: '10,000 BCE', era: 'Origins', art: origins, news: 'The first 837 people settle in 16 camps.', detail: 'Sparks from the first hearths glow on the night side.' },
+  { year: '1842', era: 'Industrial', art: industrial, news: '128 countries trade across 12,288 settlements.', detail: 'Factories and ports light up the coast after sunset.' },
+  { year: '2000', era: 'Modern', art: modern, news: 'Hurricane Quill forms with 134 km/h winds.', detail: 'City lights trace the coast of a world with 4.35 billion people.' },
+];
+---
+<div class="planet">
+  <div class="art">
+    <div class="atmosphere"></div>
+    <svg class="orbit" viewBox="0 0 640 640" aria-hidden="true">
+      <g transform="rotate(-29 320 320)" fill="none" stroke="#a1bbd8">
+        <ellipse cx="320" cy="320" rx="393" ry="110" opacity=".38" stroke-width=".85"/>
+        <ellipse cx="320" cy="320" rx="410" ry="128" opacity=".4" stroke-dasharray="1 8"/>
+      </g>
+    </svg>
+    {eras.map(({ art, detail }, i) =>
+      <img class:list={['planet-image', { selected: i === 2 }]} src={art.src} alt={detail} aria-hidden={i !== 2}
+        fetchpriority={i === 2 ? 'high' : 'low'} width="1440" height="1440" />)}
+    <svg class="orbit front" viewBox="0 0 640 640" aria-hidden="true">
+      <defs>
+        <linearGradient id="arc" x1="0" x2="1" y1="0" y2="0">
+          <stop stop-color="#a1bbd8" stop-opacity=".34"/>
+          <stop offset=".53" stop-color="white" stop-opacity=".58"/>
+          <stop offset="1" stop-color="#cfe3ff" stop-opacity=".36"/>
+        </linearGradient>
+      </defs>
+      <g transform="rotate(-29 320 320)">
+        <path d="M-73 320a393 110 0 0 0 786 0" stroke="url(#arc)" fill="none"/>
+        <circle cx="-22" cy="374" r="4" fill="#ff4357"/>
+        <circle cx="-22" cy="374" r="9" stroke="#ff4357" stroke-opacity=".55" fill="none"/>
+        <g class="satellite" transform="translate(652 379) rotate(11)">
+          <g fill="#141e32" stroke="#ebf2ff" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M-22-6h13V6h-13zM9-6h13V6H9zM-9 0H9M-16-6V6M16-6V6M-22 0h13m18 0h13"/>
+            <rect x="-5" y="-7" width="10" height="14" rx="2" fill="#fff"/>
+            <path d="M0 7v6M-6 12q6 6 12 0"/>
+          </g>
+          <circle cx="0" cy="-10" r="2.5" fill="#ff4357"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <div class="era-chooser" role="group" aria-label="Preview a starting era on Talen">
+    {eras.map(({year,era}, i) => <button type="button" aria-pressed={i === 2 ? 'true' : 'false'} aria-label={`${era}, ${year}`}>{year}</button>)}
+  </div>
+</div>
+<div class="wire" aria-live="polite" aria-atomic="true">
+  <span class="mono"><Icon name="waveform" size={20}/> World log</span>
+  {eras.map(({ year, news }, i) =>
+    <div class="dispatch" hidden={i !== 2}>
+      <span class="mono">Talen &nbsp;/&nbsp; {year}</span>
+      <span>{news}</span>
+    </div>)}
+  <div class="controls">
+    <button type="button" aria-label="Previous era"><Icon name="previous"/></button>
+    <button type="button" aria-label="Next era"><Icon name="next"/></button>
+  </div>
+</div>
+<script>
+  const choices = Array.from(document.querySelectorAll<HTMLButtonElement>('.era-chooser button'));
+  const images = document.querySelectorAll('.planet-image');
+  const reports = document.querySelectorAll<HTMLElement>('.dispatch');
+  let current = choices.length - 1;
+  function show(index: number) {
+    current = (index + choices.length) % choices.length;
+    choices.forEach((choice, i) => {
+      const active = current === i;
+      choice.setAttribute('aria-pressed', String(active));
+      images[i].classList.toggle('selected', active);
+      images[i].setAttribute('aria-hidden', String(!active));
+      reports[i].hidden = !active;
+    });
+  }
+  choices.forEach((choice, i) => choice.addEventListener('click', () => show(i)));
+  document.querySelectorAll('.wire button').forEach((button, i) =>
+    button.addEventListener('click', () => show(current + (i ? 1 : -1))));
+</script>
