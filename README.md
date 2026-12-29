@@ -4,9 +4,9 @@ A fictional planet to watch on your second monitor while Claude Code and Codex w
 
 ![World view with Orra, a census by latitude and the lead story about Hurricane Alba.](docs/planet.png)
 
-## Try the Observatory interface
+## Open Meanwhile
 
-This branch builds a separate Mac app at `build/Meanwhile Observatory.app`. Close the original Meanwhile before opening it. Both builds use the same lock and agent socket. Observatory imports an older world once and then saves to its own v5 journal. The planet takes a few seconds to generate at launch.
+The macOS app is `build/Meanwhile.app`. If you connected agents in the experimental Observatory build, disconnect them there before switching and reconnect in Meanwhile. Both builds use the same lock, socket and saved world. Keep your existing world directory. The planet takes a few seconds to generate at launch.
 
 **World** shows the planet, its current census and one story. Hover over the latitude chart to see how many people live in each three-degree band. Click a bar to visit its largest settlement. Click the country, city or town count to browse those places. The monthly change shows global growth or decline. Select the lead story to track an active storm or visit the place in the news.
 
@@ -60,7 +60,7 @@ Choose **Power** and pick a country on the globe, or follow a row in the ranking
 
 ## Follow a company across centuries
 
-A fresh world with no agent interventions produced this history. The same run can be inspected with `build/observatory --simulate 258`.
+A fresh world with no agent interventions produced this history. The same run can be inspected with `build/meanwhile --simulate 258`.
 
 | January | Most valuable firm | Employees | Active industries |
 | --- | --- | ---: | ---: |
@@ -149,7 +149,7 @@ Claude Code and Codex share a project when they run in the same Git checkout and
 From any directory, run the executable with `--project` to see its fictional name and number. This lookup leaves the world untouched.
 
 ```sh
-~/code/bodgelabs/meanwhile/build/observatory --project
+~/code/bodgelabs/meanwhile/build/meanwhile --project
 ```
 
 Moving a checkout or using a separate worktree normally creates another identity. To share one identity across directories, set the same `MEANWHILE_PROJECT` value in the environment of each agent and the lookup command **before the first mission**. For instance, run `export MEANWHILE_PROJECT=atlas` in each of the relevant terminals before starting the agents. This selects the same project within one world. It cannot merge old histories or synchronise separate saves.
@@ -166,7 +166,7 @@ Click **Demo voyage** or press **D** in World view. Two research vessels light u
 
 ![Greyhaven at sunset. Petrel surveys the reef while Kestrel signals a permission request.](docs/greyhaven.png)
 
-The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and project histories. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/observatory --demo`.
+The demo repeats every 32 seconds. Its discoveries stay separate from the real chart and project histories. The underlying calendar still advances. A real event ends the demo. You can also start directly in demo mode with `build/meanwhile --demo`.
 
 ## Connect your agents
 
@@ -181,14 +181,14 @@ Keep the app in its intended location before connecting. Hooks refer to the abso
 You can use the standalone executable instead. Use the same executable to connect and disconnect. The CLI commands write settings immediately.
 
 ```sh
-build/observatory connect claude
-build/observatory connect codex
-build/observatory
+build/meanwhile connect claude
+build/meanwhile connect codex
+build/meanwhile
 ```
 
 ```sh
-build/observatory disconnect claude
-build/observatory disconnect codex
+build/meanwhile disconnect claude
+build/meanwhile disconnect codex
 ```
 
 The installer merges [Claude Code hooks](https://code.claude.com/docs/en/hooks) into `~/.claude/settings.json` and [Codex hooks](https://learn.chatgpt.com/docs/hooks) into `~/.codex/hooks.json`. It honours `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in its own environment. For a custom profile launch from the same shell as your agent. Changes can reformat JSON. The installer refuses invalid JSON, symlinked settings files and conflicting Meanwhile commands. A moved or manually edited command may need manual removal.
@@ -230,10 +230,10 @@ blood check
 blood lint
 blood test
 mkdir -p build
-blood build -o build/observatory
-blood run meanwhile.bundle.main -- --observatory
-codesign --force --sign - "build/Meanwhile Observatory.app"
-open "build/Meanwhile Observatory.app"
+blood build -o build/meanwhile
+blood run meanwhile.bundle.main
+codesign --force --sign - "build/Meanwhile.app"
+open "build/Meanwhile.app"
 ```
 
 Local ad-hoc signing is for development. The app has no distribution signature or notarisation. Rebuild the bundle after changing the executable.
@@ -241,26 +241,26 @@ Local ad-hoc signing is for development. The app has no distribution signature o
 ### Inspect a frame
 
 ```sh
-build/observatory --postcard build/harbour.png
-build/observatory --preview build/planet.png
-build/observatory --preview-demo build/agents.png
-build/observatory --preview-compact build/compact.png
-build/observatory --preview-hidden build/quiet.png
-build/observatory --preview-borders build/atlas.png
-build/observatory --preview-harbour build/greyhaven.png
-build/observatory --preview-chronicle build/chronicle.png
-build/observatory --preview-economy build/economy.png
-build/observatory --preview-power build/power.png
-build/observatory --preview-power-small build/power-small.png
-build/observatory --preview-leaders build/leaders.png
-build/observatory --preview-companies build/companies.png
-build/observatory --preview-outage build/outage.png
-build/observatory --preview-projects build/projects.png
-build/observatory --preview-projects-small build/projects-small.png
-build/observatory --preview-weather build/weather.png
-build/observatory --preview-hurricanes build/hurricanes.png
-build/observatory --preview-fronts build/fronts.png
-build/observatory --preview-recovery build/recovery.png
+build/meanwhile --postcard build/harbour.png
+build/meanwhile --preview build/planet.png
+build/meanwhile --preview-demo build/agents.png
+build/meanwhile --preview-compact build/compact.png
+build/meanwhile --preview-hidden build/quiet.png
+build/meanwhile --preview-borders build/atlas.png
+build/meanwhile --preview-harbour build/greyhaven.png
+build/meanwhile --preview-chronicle build/chronicle.png
+build/meanwhile --preview-economy build/economy.png
+build/meanwhile --preview-power build/power.png
+build/meanwhile --preview-power-small build/power-small.png
+build/meanwhile --preview-leaders build/leaders.png
+build/meanwhile --preview-companies build/companies.png
+build/meanwhile --preview-outage build/outage.png
+build/meanwhile --preview-projects build/projects.png
+build/meanwhile --preview-projects-small build/projects-small.png
+build/meanwhile --preview-weather build/weather.png
+build/meanwhile --preview-hurricanes build/hurricanes.png
+build/meanwhile --preview-fronts build/fronts.png
+build/meanwhile --preview-recovery build/recovery.png
 ```
 
 The postcard contains the harbour alone. The previews use Blood's native offscreen renderer at the window size for each view. The hurricane sheet captures the first six hurricanes at the same age, zoom and local solar time in a fresh simulation. The second sheet catches thunderstorms during lightning flashes. None of these commands install hooks.
@@ -270,9 +270,9 @@ The postcard contains the harbour alone. The previews use Blood's native offscre
 Run these against a release build. These commands use fresh worlds.
 
 ```sh
-build/observatory --simulate 100
-build/observatory --benchmark
-build/observatory --study-projects
+build/meanwhile --simulate 100
+build/meanwhile --benchmark
+build/meanwhile --study-projects
 ```
 
 The first command advances a fresh Orra by 1 to 1,000 years. It reports the most valuable firms, sector diversity, major outages, recoveries, political events and weather damage. It checks the population equation every month. At least every decade it reconciles trade, national totals, contracts, financial records and company payrolls and checks that each diplomatic relationship is unique. The benchmark uses a temporary directory and a native 1,180 × 830 offscreen window. It measures frame time, worker computation, atomic saving, weather texture preparation and the time to adopt a completed census. The project study runs 24 projects across three centuries, checks for duplicate missions and compares every activity report after a save and replay. [See benchmark results and limitations](docs/performance.md).
@@ -306,3 +306,7 @@ All application and packaging code is Blood. The only direct packages are Blood'
 | `bundle.blood` | Mac application bundle and icon |
 
 Live Claude Code and Codex event sequences and resource use over a full working day still need testing.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Meanwhile contributors.

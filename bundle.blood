@@ -57,20 +57,13 @@ priv fn icon() -> Vec<u8> fails { image.Error } {
 
 pub fn main() fails { std.sys.IoError, image.Error } {
     provide { std.sys.Host } {
-        let args = std.os.args()
-        let experiment = args.len() == 1 && args[0] == "--observatory"
-        let name = if experiment { "Meanwhile Observatory" } else { "Meanwhile" }
-        let app = "build/$name.app"
+        let app = "build/Meanwhile.app"
         let root = "$app/Contents"
-        let exe = if experiment { "build/observatory" } else { "build/meanwhile" }
-        let info = if experiment {
-            let named = std.text.replace(INFO, ">Meanwhile<", ">$name<")
-            std.text.replace(named, "com.bodgelabs.meanwhile", "com.bodgelabs.meanwhile.observatory")
-        } else { INFO.clone() }
+        let exe = "build/meanwhile"
         std.sys.Fs.make_dir_all("$root/MacOS")?
         std.sys.Fs.make_dir_all("$root/Resources")?
         let _ = std.sys.Fs.copy_file(exe, "$root/MacOS/meanwhile")?
-        std.sys.write_text("$root/Info.plist", info)?
+        std.sys.write_text("$root/Info.plist", INFO)?
         std.sys.Fs.write("$root/Resources/Orra.icns", icon()?)?
         std.sys.Stdio.write_out("Built $app\n")?
     }

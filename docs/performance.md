@@ -5,7 +5,7 @@ Measured on an Apple M2 running macOS 26.6.2 with Blood 0.0.26 and a locally sig
 ## Reproduce the run
 
 ```sh
-app="build/Meanwhile Observatory.app/Contents/MacOS/meanwhile"
+app="build/Meanwhile.app/Contents/MacOS/meanwhile"
 "$app" --simulate 100
 "$app" --simulate 258
 "$app" --simulate 1000
