@@ -53,7 +53,7 @@ priv fn weather_row(s: Desk, mut v: ui.View<Action>, i: u64) {
         let status = if event.kind == .Hurricane {
             if event.age == event.length { "Landfall at $target" } else { "${event.strength} km/h   ·   $target" }
         } else if event.kind == .Tsunami { "Coast of $target" }
-            else { "$target   /   ${country_name(s.world.places[event.target].country)}" }
+            else { "$target   /   ${s.world.civil.country(s.world.places[event.target].country)}" }
         v.text("place", status, muted)
     }
     v.on_click(.Track(i))

@@ -106,7 +106,7 @@ priv fn project_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let status = if p.charter == 0 { "Field team   ·   ${p.missions}/3 missions" }
         else { "${mission_name(FORMED + p.charter)}   ·   Est. ${1842 + p.since / 12}" }
     v.text("role", "$status   ·   ${p.esteem} rep", note)
-    detail(mut v, "home", "Headquarters", "${s.world.place_name(p.home)}, ${country_name(p.home)}  ↗")
+    detail(mut v, "home", "Headquarters", "${s.world.place_name(p.home)}, ${s.world.civil.country(p.home)}  ↗")
     v.on_click(.Project(p.key))
     if !compact {
         detail(mut v, "fund", "Invested", "${grouped(p.invested.to_u64())} credits")
@@ -212,7 +212,7 @@ priv fn project_list(s: Desk, mut v: ui.View<Action>, height: f32) {
                     v.space()
                     v.text("code", "#${project_code(p.key)}", code)
                 }
-                v.text("meta", "${mission_name(FORMED + p.charter)}   ·   ${country_name(p.home)}   ·   ${p.missions} runs", note)
+                v.text("meta", "${mission_name(FORMED + p.charter)}   ·   ${s.world.civil.country(p.home)}   ·   ${p.missions} runs", note)
             }
             v.on_click(.Project(p.key))
         }

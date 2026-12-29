@@ -18,12 +18,14 @@ priv fn terrain_tint(h: f64, damp: f64, polar: f64, slope: f64, grain: f64) -> u
 
 /// Seamless terrain and cloud fields from 3D noise sampled on a unit sphere.
 /// Lighting, weather drift and the orbital camera are applied at display time.
-pub fn World.generate() -> World {
-    let earth = noise.Noise { seed: 729 }
-    let air = noise.Noise { seed: 273 }
+pub fn World.generate() -> World { World.seeded(0) }
+
+pub fn World.seeded(seed: u64) -> World {
+    let earth = noise.Noise { seed: seed.to_u32() + 729 }
+    let air = noise.Noise { seed: seed.to_u32() + 273 }
     let count = MAP_W * MAP_H
     let h = Vec.filled<f32>(count, 0.0)
-    let world = World { tiles: Vec.filled<Tile>(count, Tile {}) }
+    let world = World { seed, tiles: Vec.filled<Tile>(count, Tile {}) }
     let meridians: Vec<(f32, f32)> = []
     for x in 0..MAP_W { meridians.push(std.f32.sin_cos(longitude(x).to_f32())) }
     for y in 0..MAP_H {

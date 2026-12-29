@@ -70,6 +70,7 @@ priv struct JournalFive {
 
 @derive(std.Json)
 pub struct Journal {
+    seed: u64 = 0
     version: u64 = 6
     evolution: u64 = 0
     missions: Vec<Dispatch> = []
@@ -84,7 +85,7 @@ pub struct Journal {
 }
 
 pub fn Journal.valid(j: Journal) -> bool {
-    if j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
+    if j.seed > WORLD_LIMIT || j.version != 6 || j.enterprise_from < j.power_from || j.enterprise_from > j.through || j.power_from < j.weather_from || j.power_from > j.through || j.weather_from > j.through || j.through > 120000 || j.partial >= MONTH_MS { return false }
     let previous = 0u64
     for g in j.grants {
         if g.id >= SETTLEMENTS || g.month < previous || g.month > j.through { return false }

@@ -1,0 +1,90 @@
+namespace meanwhile
+
+pub const WORLD_LIMIT: u64 = 999999999
+
+priv fn parse_seed(text: str) -> Option<u64> {
+    let n = std.num.parse_u64(text.trim()) ?? return .None
+    if n <= WORLD_LIMIT { .Some(n) } else { .None }
+}
+
+priv fn fresh_home(dir: str) -> bool needs { std.sys.Fs } {
+    for i in 1..7u64 {
+        if std.sys.Fs.exists(std.path.join(dir, "orra-v$i.json")) ?? true { return false }
+    }
+    true
+}
+
+pub fn planet(seed: u64) -> str {
+    if seed == 0 { return "Orra" }
+    let n = std.hash.wyhash("$seed", 91)
+    let head = ["Eri", "Vey", "Cal", "Nim", "Ora", "Sol", "Mer", "Tal", "Lyr", "Ari", "Yva", "Oth", "Kas", "Zel", "Tor", "Nev"]
+    let tail = ["ra", "is", "ia", "en", "on", "une", "os", "ea", "eth", "in", "ara", "a", "al", "us", "oa", "ys"]
+    "${head[n % 16]}${tail[n / 16 % 16]}"
+}
+
+pub fn Society.country(c: Society, id: u64) -> str {
+    if c.seed == 0 { return country_name(id) }
+    let n = (id * (1 + 2 * (c.seed / 128 % 64)) + c.seed) % STATES
+    let roots = ["Ar", "Bel", "Cor", "Dun", "Esh", "Far", "Gen", "Hal", "Ish", "Jar", "Kan", "Lin", "Myr", "Nov", "Or", "Val"]
+    let tails = ["ora", "ene", "ia", "os", "ana", "ar", "on", "eth"]
+    "${roots[n % 16]}${tails[n / 16]}"
+}
+
+priv fn tradition(seed: u64, country: u64) -> str {
+    ["Harvest festivals", "Merchant guilds", "Royal patronage", "Civic assemblies", "Martial arts"][(country * 37 + 3 + seed + seed / (country + 1)) % 5].clone()
+}
+
+priv fn language(seed: u64, country: u64) -> str {
+    let dialect = (seed * 43 + country * 23) % 128
+    let suffix = ["i", "ic", "an", "ish"][dialect / 32]
+    "${family(dialect % 32)}$suffix"
+}
+
+priv fn genesis(s: Desk, mut v: ui.View<Action>) {
+    let choice = parse_seed(s.seed_text)
+    let title = v.style(typeset(INK, 56.0, ui.FACE_MEDIUM, -2.0))
+    let body = v.style(lettering(MIST, 15.0, 0.0))
+    let head = v.style(micro(ICE))
+    let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
+    let field = v.style(ui.Style { bg: .Some(tint(0x152330)), radius: 8.0, pad: ui.Insets.xy(14.0, 10.0), ..lettering(INK, 18.0, 0.0) })
+    v.col("create", ui.Box { style: bg, align: .Center, justify: .Center, h: .Fixed(v.vp().h) }) { mut v =>
+        v.col("intro", ui.Box { w: .Fixed(460.0), gap: 18.0 }) { mut v =>
+            v.text("intro", "MEANWHILE    /    CREATE A WORLD", head)
+            v.text("name", if choice.is_some() { planet(choice ?? 0) } else { "New world" }, title)
+            v.text("year", "January 1842    ·    128 nations    ·    12,288 settlements", body)
+            line(mut v, "rule")
+            v.text("prompt", "Share a seed to start with the same geography and people.", body)
+            v.field("seed", "World seed", s.seed_text, ui.FieldSpec { style: field }, |move text| .Seed(move text))
+            v.text("help", "Enter 0 for classic Orra or a number up to 999,999,999.", body)
+            v.row("controls", ui.Box { gap: 12.0 }) { mut v =>
+                control(mut v, "reroll", "Randomise", .Reroll, false)
+                if choice.is_some() { control(mut v, "start", "Create world", .Create, true) }
+            }
+            v.text("hooks", "Use Connections in your world to link Claude Code or Codex.", body)
+        }
+    }
+}
+
+test "the founding seed controls settlement, culture, resources and climate on replay" {
+    assert parse_seed("0") == .Some(0) && parse_seed("1000000000").is_none()
+    let w = World.seeded(3751)
+    let j = Journal { seed: 3751, through: 60 }
+    let c = j.replay(w.places, 60)
+    assert w.places[w.home].coastal && c.seed == j.seed && c.balanced(w.places)
+    for id in 0..STATES { assert w.places[id].country == id }
+    assert c.country(17) != country_name(17) && planet(3751) != "Orra"
+    let again = j.replay(w.places, 60)
+    assert c.population == again.population && c.sky.damage == again.sky.damage
+}
+
+test "creation requires an explicit valid seed" {
+    let s = Desk { creating: true, seed_text: "9999999999" }
+    let scene = ui.Scene.open<Action>(128, 944.0, 656.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut s, .Activate { id: ui.key("create").child("intro").child("controls").child("reroll") }, draw, on)
+    assert parse_seed(s.seed_text).is_some()
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    scene.input_with(mut s, .Activate { id: ui.key("create").child("intro").child("controls").child("start") }, draw, on)
+    assert !s.creating
+}

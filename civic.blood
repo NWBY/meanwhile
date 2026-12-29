@@ -126,7 +126,7 @@ pub fn Society.begin_power(mut c: Society, places: Vec<Place>) {
     c.power = Affairs { since: c.month }
     for id in 0..STATES {
         let g = c.nations[id]
-        let key = leader_key(id, c.month, (id * 73 + 31) % STATES)
+        let key = leader_key(id, c.month, (id * 73 + 31 + c.seed) % STATES)
         let age = 32 + jitter(key.to_i64(), 181).to_u64() % 41
         c.power.states.push(Office { leader: key, since: c.month, age, city: id, rally: id,
             election: c.month + 8 + id * 17 % 41, budget: if g.policy == 4 { 8 } else { 4 },

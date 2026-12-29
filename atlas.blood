@@ -25,9 +25,9 @@ priv fn label_name(s: Desk, label: MapLabel) -> str {
             let o = s.world.civil.power.states[label.id]
             return "${family(o.leader)}  ${o.approval}%"
         }
-        return std.text.ascii_upper_str(country_name(label.id))
+        return std.text.ascii_upper_str(s.world.civil.country(label.id))
     }
-    if s.orbit.political && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(country_name(label.id)) }
+    if s.orbit.political && s.panel != COMPANIES && label.id < STATES { return std.text.ascii_upper_str(s.world.civil.country(label.id)) }
     s.world.place_name(label.id)
 }
 
@@ -95,9 +95,9 @@ priv fn place_row(s: Desk, mut v: ui.View<Action>, id: u64) {
     let style = v.style(ui.Style { hover_bg: .Some(tint(0x24394b)), radius: 4.0 })
     v.row_ix(id, ui.Box { style, align: .Center, h: .Fixed(25.0) }) { mut v =>
         let directory = s.listing == "Countries"
-        let name = if directory { country_name(place.country) } else { s.world.place_name(id) }
+        let name = if directory { s.world.civil.country(place.country) } else { s.world.place_name(id) }
         let hint = if directory { s.world.place_name(id) }
-            else if !s.query.is_empty() || s.listing == "Cities" || s.listing == "Towns" { country_name(place.country) }
+            else if !s.query.is_empty() || s.listing == "Cities" || s.listing == "Towns" { s.world.civil.country(place.country) }
             else { s.world.kind(id) }
         v.text("name", name, ink)
         v.space()
@@ -171,13 +171,17 @@ priv fn inspector(s: Desk, mut v: ui.View<Action>, height: f32) {
         } else {
             v.text("city", w.place_name(s.selected), title)
             let kind = w.kind(s.selected)
-            let country = country_name(place.country)
-            let jurisdiction = if state.ruler == place.country { country.clone() } else { "$country · ${country_name(state.ruler)}" }
+            let country = s.world.civil.country(place.country)
+            let jurisdiction = if state.ruler == place.country { country.clone() } else { "$country · ${s.world.civil.country(state.ruler)}" }
             v.text("location", "$kind   /   $jurisdiction", normal)
             detail(mut v, "pop", "Population", grouped(town.people.to_u64()))
+            if w.seed > 0 {
+                detail(mut v, "language", "Language", language(w.seed, place.country))
+                detail(mut v, "culture", "Tradition", tradition(w.seed, place.country))
+            }
             let light = if place.pos.dot(solar(s.time)) >= 0.0 { "Day" } else { "Night" }
             detail(mut v, "clock", "Local time", "${clock_text(place, s.time)}   $light")
-            if height >= 620.0 {
+            if height >= 620.0 && w.seed == 0 {
                 detail(mut v, "trend", "This month", signed_count(town.change))
                 if height > 690.0 { detail(mut v, "cloud", "Cloud cover", "${w.sky_cover(place, s.time)}%") }
             }

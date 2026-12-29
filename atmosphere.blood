@@ -100,10 +100,10 @@ pub struct Atmosphere {
     starts: u64 = 0
 }
 
-pub fn Atmosphere.new(month: u64) -> Atmosphere {
+pub fn Atmosphere.new(month: u64, seed: u64 = 0) -> Atmosphere {
     let a = Atmosphere { starts: month, events: Vec.filled<u64>(8, 0) }
-    let earth = noise.Noise { seed: 729 }
-    let cover = noise.Noise { seed: 273 }
+    let earth = noise.Noise { seed: seed.to_u32() + 729 }
+    let cover = noise.Noise { seed: seed.to_u32() + 273 }
     for i in 0..WX * WY {
         let cell = air_centre(i)
         let (y, radius) = std.f32.sin_cos(latitude(cell / MAP_W).to_f32())

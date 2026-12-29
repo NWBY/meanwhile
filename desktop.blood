@@ -1,6 +1,7 @@
 namespace meanwhile
 
 priv enum Action {
+    Create, Reroll, Seed { text: str },
     ProjectsList, Project { key: u64 }, Report { story: u64 }, Rank, Supply, Supplier { slot: u64 }, Cities, Towns, Hide, Escape, PowerHistory, Peers { start: u64 }, Inspect { page: u64, slot: u64 },
     Track { id: u64 }, Scrub { month: u64 }, Panel { page: u64 }, More { start: u64 }, Speed, Tour, Seek { month: u64 }, Live,
     Demo, Motion, Fullscreen, Agents, Review { provider: Provider }, Cancel, Apply,
@@ -10,6 +11,8 @@ priv enum Action {
 }
 
 priv struct Desk {
+    creating: bool = false
+    seed_text: str = ""
     directory: bool = false
     project: u64 = 0
     panel: u64 = WORLD
@@ -68,8 +71,8 @@ priv struct Desk {
     message: str = ""
 }
 
-priv fn Desk.load_world(mut s: Desk) {
-    s.world = World.generate()
+priv fn Desk.load_world(mut s: Desk, seed: u64 = 0) {
+    s.world = World.seeded(seed)
     s.world.civil = Society.found(s.world.places)
     s.selected = s.world.home
     s.lead = front_page(s.world.civil)
@@ -105,7 +108,7 @@ priv fn Desk.find(mut s: Desk, query: str) {
     let key = std.text.ascii_lower_str(query.trim())
     if key.is_empty() { return }
     for i in 0..STATES {
-        if std.text.ascii_lower_str(country_name(i)).starts_with(key) { s.results.push(i) }
+        if std.text.ascii_lower_str(s.world.civil.country(i)).starts_with(key) { s.results.push(i) }
     }
     for i in 0..SETTLEMENTS {
         if std.text.ascii_lower_str(s.world.place_name(i)).starts_with(key) && (i >= STATES || !s.results.contains(i)) { s.results.push(i) }
@@ -240,6 +243,12 @@ priv fn directory_of(mut s: Desk, cities: bool) {
 
 priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> ui.Cmds<Action> {
     match move action {
+        .Create => { if parse_seed(s.seed_text).is_some() { s.creating = false } }
+        .Seed(input) => s.seed_text = move input
+        .Reroll => {
+            let random = std.hash.wyhash(s.seed_text, 391) % WORLD_LIMIT + 1
+            s.seed_text = "$random"
+        }
         .Inspect { page, slot } => {
             if s.panel != page { show_page(mut s, page) }
             inspect_power(mut s, page, slot, true)
@@ -354,7 +363,7 @@ priv fn on(mut s: Desk, move action: Action, move commands: ui.Cmds<Action>) -> 
         .Residents => {
             s.find("")
             let id = s.world.places[s.selected].country
-            s.listing = country_name(id)
+            s.listing = s.world.civil.country(id)
             s.results = s.world.countries[id].places.clone()
         }
         .Explore => {
@@ -648,7 +657,23 @@ pub fn desktop(dir: str, demo: bool) -> u8
     let scene = ui.Scene.open<Action>(128, 1180.0, 830.0)
     let events = Vec.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let s = Desk {}
-    s.load_world()
+    let path_civil = std.path.join(dir, "orra-v6.json")
+    let journal = read_history(path_civil) ?? Journal {}
+    let seed = journal.seed
+    if !demo && fresh_home(dir) {
+        s.creating = true
+        s.seed_text = "${wall_ms() % WORLD_LIMIT + 1}"
+        while s.creating {
+            scene.invalidate()
+            let kind = scene.step_host_with(s, mut window, draw)
+            let _ = window.present(mut scene, kind, false)
+            if !window.poll_inputs_with(100, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { return 0 }
+        }
+        seed = parse_seed(s.seed_text) ?? return 2
+        journal.seed = seed
+        if !write_history(mut journal, path_civil) { return 2 }
+    }
+    s.load_world(seed)
     if demo { s.start_demo() }
     let chart_path = std.path.join(dir, "reef-v1")
     load_charts(mut s, chart_path)
@@ -657,7 +682,6 @@ pub fn desktop(dir: str, demo: bool) -> u8
     let jobs = std.sync.Channel.unbounded<Work>()
     let outbox = std.sync.Channel.unbounded<Edition>()
     let sites = s.world.places.clone()
-    let path_civil = std.path.join(dir, "orra-v6.json")
     scope {
         let worker = fork { historian(sites, path_civil, jobs, outbox) }
         let start = std.sys.Clock.now()
@@ -871,7 +895,7 @@ test "the native atlas handles drag, wheel, picking, search and country navigati
     w.input_with(mut s, .Down { x: result.x + 12.0, y: result.y + 10.0 }, draw, on)
     w.input_with(mut s, .Up { x: result.x + 12.0, y: result.y + 10.0 }, draw, on)
     assert s.selected == s.world.home && s.query.is_empty()
-    s.find(country_name(27))
+    s.find(s.world.civil.country(27))
     assert s.results.contains(27)
     let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
     w.input_with(mut s, .Activate { id: panel.child("index").child("countries") }, draw, on)

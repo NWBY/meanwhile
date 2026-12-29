@@ -73,7 +73,7 @@ pub fn weather_study(path: str, storms: bool) -> bool needs { ui.WindowHost } {
             let id = window.replace_image(ui.ImageId.none(), frame.data.view_of(), 400, 318)
             let name = storm.title()
             let place = w.place_name(storm.target)
-            let line = if storms { "${storm.strength} km/h   ·   Towards $place" } else { "$place   ·   ${country_name(w.places[storm.target].country)}" }
+            let line = if storms { "${storm.strength} km/h   ·   Towards $place" } else { "$place   ·   ${w.civil.country(w.places[storm.target].country)}" }
             book.views.push(Plate { image: id, name, caption: "${calendar(w.civil.month)}   ·   $line" })
         }
         w.civil.advance(w.places)

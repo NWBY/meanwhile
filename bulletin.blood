@@ -23,7 +23,7 @@ pub fn section(h: Story) -> str {
 }
 
 pub fn power_head(w: World, h: Story) -> str {
-    let nation = country_name(w.places[h.at].country)
+    let nation = w.civil.country(w.places[h.at].country)
     let k = h.other
     match h.event {
         .Protest => "Protests in ${w.place_name(h.at)}"
@@ -72,7 +72,7 @@ pub fn power_head(w: World, h: Story) -> str {
 }
 
 pub fn power_note(w: World, h: Story) -> str {
-    let nation = country_name(w.places[h.at].country)
+    let nation = w.civil.country(w.places[h.at].country)
     let k = h.other
     match h.event {
         .Protest => "Residents rally over ${std.text.ascii_lower_str(demand_name(k))}"
@@ -90,14 +90,14 @@ pub fn power_note(w: World, h: Story) -> str {
         .Heir => "$nation   ·   House of ${family(k)}"
         .Dictator => "$nation   ·   ${h.amount}% approval"
         .Scandal => "Public support drops in $nation"
-        .Spy => "${country_name(k)} steals research"
-        .PactEnds => "Relations cool with ${country_name(k)}"
-        .Alliance => "Mutual defence with ${country_name(k)}"
-        .Sanctions => "Trade with ${country_name(k)} suspended"
+        .Spy => "${w.civil.country(k)} steals research"
+        .PactEnds => "Relations cool with ${w.civil.country(k)}"
+        .Alliance => "Mutual defence with ${w.civil.country(k)}"
+        .Sanctions => "Trade with ${w.civil.country(k)} suspended"
         .Parade => "${grouped(h.amount.to_u64())} in active service"
-        .Exercise => "Fleet off the coast of ${country_name(k)}"
-        .Mobilise => "Forces move towards ${country_name(k)}"
-        .Blockade => "Grain route to ${country_name(k)} closed"
+        .Exercise => "Fleet off the coast of ${w.civil.country(k)}"
+        .Mobilise => "Forces move towards ${w.civil.country(k)}"
+        .Blockade => "Grain route to ${w.civil.country(k)} closed"
         .Arms => "Defence rises to ${h.amount}% of the budget"
         .Dominant => "${h.amount}% of global ${std.text.ascii_lower_str(service_name(w.civil.exchange.sectors[k % SECTORS].service))} demand"
         .Shutdown | .Breach => if h.amount > 0 { "Shortfall equivalent to ${grouped(h.amount.to_u64())} people" } else { "Operations suspended in $nation" }

@@ -77,6 +77,7 @@ pub struct Story {
 }
 
 pub struct Society {
+    seed: u64 = 0
     evolution: u64 = 0
     patrons: Vec<u64> = []
     connections: Vec<Connection> = []
@@ -128,7 +129,7 @@ pub fn Society.found(places: Vec<Place>) -> Society {
 }
 
 pub fn Society.settle(places: Vec<Place>) -> Society {
-    let c = Society {}
+    let c = Society { seed: places[0].seed.to_u64() }
     for i in 0..STATES {
         let best = -2.0f64
         let near = 0u64
@@ -137,13 +138,13 @@ pub fn Society.settle(places: Vec<Place>) -> Society {
             let score = places[i].pos.dot(places[j].pos)
             if score > best { best = score; near = j }
         }
-        c.nations.push(Government { destination: i, ruler: i, neighbour: near, policy: (i * 37 + 3) % 5 })
+        c.nations.push(Government { destination: i, ruler: i, neighbour: near, policy: (i * 37 + 3 + c.seed + c.seed / (i + 1)) % 5 })
     }
     for i in 0..places.len() {
         let p = places[i]
         let n = p.people.to_i64()
         let j = p.country
-        let roll = jitter(i.to_i64(), 102)
+        let roll = jitter(i.to_i64(), 102 + c.seed.to_i64())
         let lat = std.f64.abs(p.pos.y)
         let temperate = (35.0 - 65.0 * std.f64.abs(lat - 0.43)).to_i64()
         let land = if i < STATES { 65i64 } else if i < CITIES { 92i64 } else { 133i64 }

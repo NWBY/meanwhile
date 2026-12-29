@@ -62,7 +62,7 @@ priv fn storm_rain(mut sky: Atmosphere, sites: Vec<Place>) {
 }
 
 pub fn Society.begin_weather(mut c: Society, places: Vec<Place>) {
-    c.sky = Atmosphere.new(c.month)
+    c.sky = Atmosphere.new(c.month, c.seed)
     c.sky.circulate(c.month, c.discoveries)
     if cyclone(c.sky, places, c.month) is .Some(storm) { c.issue(storm) }
     storm_rain(mut c.sky, places)

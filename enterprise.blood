@@ -100,7 +100,7 @@ priv fn prospects(c: Society, slot: u64, sector: u64) -> i64 {
     let p = c.exchange.sectors[sector]
     let year = 1842 + c.month.to_i64() / 12
     if year < p.first || g.tech < p.tech || (sector == 1 && g.ports == 0) { return -1000 }
-    let resource = jitter(id.to_i64(), 811 + sector.to_i64())
+    let resource = jitter(id.to_i64(), 811 + sector.to_i64() + c.seed.to_i64())
     if (sector == 10 || sector == 12) && resource < 580 { return -1000 }
     let expertise = jitter(slot.to_i64() + 491, sector.to_i64()) / 24
     let access = if sector == 1 { std.num.min(28, g.ports) }

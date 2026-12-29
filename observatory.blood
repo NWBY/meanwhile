@@ -216,7 +216,7 @@ priv fn dispatch(s: Desk, mut v: ui.View<Action>) {
 priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
     let short = height < 590.0
     let c = s.world.civil
-    let title = v.style(typeset(INK, if short { 50.0 } else { 66.0 }, ui.FACE_MEDIUM, -2.8))
+    let title = v.style(typeset(INK, if c.seed != 0 { 42.0 } else if short { 50.0 } else { 66.0 }, ui.FACE_MEDIUM, -2.8))
     let pop = v.style(typeset(INK, if short { 27.0 } else { 32.0 }, ui.FACE_MEDIUM, -0.8))
     let status = if !s.ready { "LOADING" } else if s.reviewing { "ARCHIVE" } else if s.paused { "PAUSED" } else { "LIVE" }
     let colour = if !s.ready || s.paused || s.reviewing { MIST } else { ICE }
@@ -225,7 +225,7 @@ priv fn overview(s: Desk, mut v: ui.View<Action>, height: f32) {
     v.col("overview", ui.Box { w: .Fixed(PANEL), h: .Fixed(height), justify: .Center,
         pad: ui.Insets { left: 42.0, right: PANEL - 342.0, bottom: 20.0 }, gap: if height < 480.0 { 13.0 } else if short { 20.0 } else { 32.0 } }) { mut v =>
         v.row("planet", ui.Box { align: .Center, gap: 16.0 }) { mut v =>
-            v.text("name", "Orra", title)
+            v.text("name", planet(c.seed), title)
             v.describe_heading()
             v.row("live", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
                 v.rect("signal", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: light })
@@ -333,6 +333,7 @@ priv fn fleet_dock(s: Desk, mut v: ui.View<Action>, local: bool) {
 }
 
 priv fn draw(s: Desk, mut v: ui.View<Action>) {
+    if s.creating { genesis(s, mut v); return }
     let vp = v.vp()
     let bg = v.style(ui.Style { bg: .Some(tint(SPACE)) })
     let local = s.harbour || s.world.places.is_empty()

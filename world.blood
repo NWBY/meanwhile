@@ -46,6 +46,7 @@ pub struct Place {
     country: u64
     people: u64
     coastal: bool
+    seed: u32 = 0
     hub: u64 = 0
 }
 
@@ -57,6 +58,7 @@ pub struct Nation {
 }
 
 pub struct World {
+    seed: u64 = 0
     phase: f64 = 0.0
     civil: Society = Society {}
     tiles: Vec<Tile>
@@ -79,7 +81,7 @@ pub fn World.place_name(w: World, id: u64) -> str {
     let middles = ["a", "en", "is", "el", "on", "i", "o", "in", "ar", "un", "es", "ul", "an", "or", "al", "ir"]
     let ends = ["den", "ford", "bay", "mar", "ton", "stead", "wick", "well", "vale", "mere", "port", "holm", "bridge", "wood", "field", "moor",
         "crest", "by", "wicke", "hill", "dale", "bury", "mont", "view", "fell", "haven", "land", "brook", "ridge", "stone", "gate", "ley"]
-    let k = (id * 7919 + 778) % 16384
+    let k = (id * 7919 + 778 + w.seed * 43) % 16384
     "${roots[k % 32]}${middles[k / 32 % 16]}${ends[k / 512]}"
 }
 
@@ -111,11 +113,11 @@ priv fn closest(p: GlobePoint, seeds: Vec<GlobePoint>) -> (u64, f64) {
 
 // Farthest of several habitable candidates spaces capitals across continents.
 // Each subsequent settlement must occupy a distinct piece of land.
-priv fn sites(elevation: Vec<f32>) -> Vec<u64> {
+priv fn sites(elevation: Vec<f32>, seed: u64) -> Vec<u64> {
     let busy = Vec.filled<bool>(MAP_W * MAP_H, false)
     let cells: Vec<u64> = []
     let seeds: Vec<GlobePoint> = []
-    let n = noise.Noise { seed: 318 }
+    let n = noise.Noise { seed: seed.to_u32() + 318 }
     let attempt: i32 = 0
     for id in 0..SETTLEMENTS {
         let best_score: f64 = 2.0
@@ -163,7 +165,7 @@ priv fn frontier(p: GlobePoint) -> GlobePoint {
 }
 
 pub fn World.settle(mut w: World, elevation: Vec<f32>) {
-    let cells = sites(elevation)
+    let cells = sites(elevation, w.seed)
     let seeds: Vec<GlobePoint> = []
     for i in 0..STATES {
         let capital = point_at(cells[i])
@@ -195,9 +197,11 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
     let target = GlobePoint.at(-0.32, 0.42)
     for id in 0..cells.len() {
         let cell = cells[id]
+        // Distortion must never give another state a country's own capital.
+        if id < STATES && w.seed != 0 { w.tiles[cell].nation = (id + 1).to_u8() }
         let country = w.tiles[cell].nation.to_u64() - 1
         let pos = point_at(cell)
-        let roll = noise.Noise { seed: 41 }.hash(id.to_i32(), 0, 0, 0).to_u64()
+        let roll = noise.Noise { seed: w.seed.to_u32() + 41 }.hash(id.to_i32(), 0, 0, 0).to_u64()
         let people = if id < STATES { 1500000 + roll % 9500000 }
             else if id < CITIES { 90000 + roll % 1400000 }
             else { 450 + roll % 75000 }
@@ -239,6 +243,6 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
             }
         }
         w.countries[country].places.push(id)
-        w.places.push(Place { cell, pos, country, people, coastal, hub })
+        w.places.push(Place { seed: w.seed.to_u32(), cell, pos, country, people, coastal, hub })
     }
 }

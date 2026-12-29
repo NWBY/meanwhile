@@ -29,9 +29,9 @@ pub fn headline(w: World, h: Story) -> str {
         .Strike => if h.cause == .Hurricane { "${cyclone_name(h.other)} hits $place" } else { "${hazard_name(h.cause)} at $place" }
         .Rebuilt => "$place finishes repairs"
         .Census => "Orra records $amount residents"
-        .Drought => "Drought hits ${country_name(h.at)}"
-        .Rain => "Rain returns to ${country_name(h.at)}"
-        .Relief => "${country_name(h.at)} imports grain from ${country_name(h.other)}"
+        .Drought => "Drought hits ${w.civil.country(h.at)}"
+        .Rain => "Rain returns to ${w.civil.country(h.at)}"
+        .Relief => "${w.civil.country(h.at)} imports grain from ${w.civil.country(h.other)}"
         .Migration => "$amount move to ${w.place_name(h.other)}"
         .Growth => "$place grows past $amount"
         .Decline => "$place falls to $amount"
@@ -39,14 +39,14 @@ pub fn headline(w: World, h: Story) -> str {
         .Abandoned => "Last residents leave $place"
         .Road => "$place opens a new road"
         .Disaster => "A storm strikes $place"
-        .Invention => "${invention(h.amount)} in ${country_name(h.at)}"
+        .Invention => "${invention(h.amount)} in ${w.civil.country(h.at)}"
         .Station => "Researchers arrive in $place"
-        .Treaty => "${country_name(h.at)} signs a trade pact"
-        .Conflict => "Conflict in ${country_name(h.at)}"
-        .Ceasefire => "Truce in ${country_name(h.at)}"
-        .Annexation => "${country_name(h.other)} annexes ${country_name(h.at)}"
-        .Freedom => "${country_name(h.at)} regains independence"
-        .Election => if h.amount == 0 { "${country_name(h.at)} backs trade" } else { "${country_name(h.at)} backs farm reform" }
+        .Treaty => "${w.civil.country(h.at)} signs a trade pact"
+        .Conflict => "Conflict in ${w.civil.country(h.at)}"
+        .Ceasefire => "Truce in ${w.civil.country(h.at)}"
+        .Annexation => "${w.civil.country(h.other)} annexes ${w.civil.country(h.at)}"
+        .Freedom => "${w.civil.country(h.at)} regains independence"
+        .Election => if h.amount == 0 { "${w.civil.country(h.at)} backs trade" } else { "${w.civil.country(h.at)} backs farm reform" }
     }
 }
 
@@ -71,9 +71,9 @@ priv fn byline(w: World, h: Story) -> str {
         .Disaster => "Homes for $amount people lost"
         .Invention => "National research pays off"
         .Station => "An expedition funds a field station"
-        .Treaty => "New markets in ${country_name(h.other)}"
-        .Conflict => "Grain trade with ${country_name(h.other)} stops"
-        .Ceasefire => "Trade can resume with ${country_name(h.other)}"
+        .Treaty => "New markets in ${w.civil.country(h.other)}"
+        .Conflict => "Grain trade with ${w.civil.country(h.other)} stops"
+        .Ceasefire => "Trade can resume with ${w.civil.country(h.other)}"
         .Annexation => "Unrest reached $amount%"
         .Freedom => "Unrest recedes after occupation"
         .Election => if h.amount == 0 { "Exporters win a majority" } else { "Voters respond to food shortages" }
@@ -227,7 +227,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
     let h = v.style(micro(ICE))
     let small = v.style(lettering(0xcad8e5, 13.0, 0.0))
     page_title(mut v, w.place_name(s.selected))
-    v.text("country", "${country_name(p.country)}   /   ${government_name(g.policy)}", small)
+    v.text("country", "${w.civil.country(p.country)}   /   ${government_name(g.policy)}", small)
     line(mut v, "top")
     let large = v.style(typeset(INK, 27.0, ui.FACE_MEDIUM, -0.5))
     let change = v.style(typeset(if t.change < 0 { EMBER } else { ICE }, 13.0, ui.FACE_MEDIUM, 0.0))
@@ -249,7 +249,7 @@ priv fn economy_panel(s: Desk, mut v: ui.View<Action>, height: f32) {
         detail(mut v, "road", "Roads   /   Surveys", "${t.works}   /   ${t.station}")
     }
     line(mut v, "divider")
-    v.text("national", if g.invader < STATES { "CONFLICT   /   ${country_name(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
+    v.text("national", if g.invader < STATES { "CONFLICT   /   ${w.civil.country(g.invader)}" } else if g.drought > 0 { "DROUGHT   /   LOW SOIL MOISTURE" } else { "NATIONAL ECONOMY" }, h)
     detail(mut v, "research", "Technology", invention(g.tech))
     let k = critical_service(c, p.country)
     if k < SERVICES {
