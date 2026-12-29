@@ -280,6 +280,8 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
     sky.political = o.political
     sky.layer = layer
     let early = ancient(w.civil)
+    let biosphere = !w.civil.land.is_empty()
+    let sea = w.civil.sea_mm / 10
     if live && w.civil.month != sky.month {
         sky.month = w.civil.month
         sky.brightness.clear()
@@ -328,6 +330,16 @@ pub fn Sky.render(mut sky: Sky, mut map: Canvas, w: World, o: Orbit, time: f64, 
         let b = w.tiles[row + (left + 1) % MAP_W]
         let tile = if t < 0.5 { a } else { b }
         tile.colour = blend(a.colour.to_u64(), b.colour.to_u64(), t).to_u32()
+        if biosphere && tile.nation > 0 {
+            let district = tile.nation.to_u64() - 1
+            let dry = w.civil.land[district].degraded
+            if tile.sill.to_i64() + w.civil.land[district].shield <= sea {
+                tile.colour = 0x327e96
+                tile.nation = 0
+            } else if dry >= 12 {
+                tile.colour = blend(tile.colour.to_u64(), 0xc09058, dry.to_f64() / 155.0).to_u32()
+            }
+        }
         if live && o.political && tile.nation > 0 {
             let state = w.civil.nations[tile.nation.to_u64() - 1]
             tile.nation = if early && state.population == 0 { 0 } else { (state.ruler + 1).to_u8() }

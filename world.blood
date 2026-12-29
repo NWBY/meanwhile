@@ -35,6 +35,7 @@ pub struct Tile {
     cloud: u8 = 0
     lights: u8 = 0
     site: u16 = 0
+    sill: u8 = 255
     nation: u8 = 0  // One-based. Zero is open water.
     border: bool = false
 }
@@ -46,6 +47,7 @@ pub struct Place {
     country: u64
     people: u64
     coastal: bool
+    sill: i64 = 255
     seed: u32 = 0
     hub: u64 = 0
 }
@@ -185,6 +187,11 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
             let id = closest(frontier(p), seeds).0
             let country = (id + 1).to_u8()
             w.tiles[cell].nation = country
+            if elevation[cell] < 0.045 && y > 0 && y + 1 < MAP_H &&
+                (elevation[cell - MAP_W] < 0.0 || elevation[cell + MAP_W] < 0.0 ||
+                elevation[y * MAP_W + (x + 1) % MAP_W] < 0.0 || elevation[y * MAP_W + (x + MAP_W - 1) % MAP_W] < 0.0) {
+                w.tiles[cell].sill = 1 + (elevation[cell] * 3200.0).to_u8()
+            }
             let west = if x == 0 { 0u8 } else { w.tiles[cell - 1].nation }
             let north = if y == 0 { 0u8 } else { w.tiles[cell - MAP_W].nation }
             w.tiles[cell].border = (west > 0 && west != country) || (north > 0 && north != country)
@@ -246,6 +253,6 @@ pub fn World.settle(mut w: World, elevation: Vec<f32>) {
             }
         }
         w.countries[country].places.push(id)
-        w.places.push(Place { seed: w.seed.to_u32(), cell, pos, country, people, coastal, hub })
+        w.places.push(Place { seed: w.seed.to_u32(), cell, pos, country, people, coastal, hub, sill: 1 + (elevation[cell] * 3200.0).to_i64() })
     }
 }

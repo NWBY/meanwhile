@@ -1,0 +1,74 @@
+namespace meanwhile
+
+// Stylised regional indices. Atmospheric carbon is a common stock, with
+// slow removal and a lagged coastal response. Sea level is in centimetres.
+@derive(Copy, std.Json, bind.Pack)
+pub struct Landscape {
+    forest: i64 = 0
+    original: i64 = 0
+    pollution: i64 = 0
+    degraded: i64 = 0
+    clean: i64 = 0
+    wet: i64 = 0
+    emissions: i64 = 0
+    shield: i64 = 0
+}
+
+priv fn stewardship(mut c: Society, years: i64) {
+    let emissions = 0i64
+    for id in 0..STATES {
+        let g = c.nations[id]
+        let land = c.land[id]
+        let old = land
+        let k = c.cultures[id]
+        let water = c.basins[id].water
+        let hydraulic = skill(c, id, 3)
+        let crops = skill(c, id, 0)
+        let power = skill(c, id, 4)
+        let industrial = k.stage >= 6 && g.population > 0
+        let solar = power >= 15 && c.exchange.live() && (available(c, id, SUNGLASS) || supplied(c, id, 26))
+        let extent = std.num.min(54, g.population / 240000 + g.cities.to_i64() / 3)
+        let protect = if hydraulic >= 16 { 14i64 } else if hydraulic >= 12 { 6i64 } else { 0i64 }
+        land.shield = if hydraulic >= 13 && g.roads > 12 { 18 + protect } else { 0 }
+        land.clean = if k.drive == 1 { 31 } else { 0 }
+        if solar { land.clean += if available(c, id, SUNGLASS) { 54 } else { 37 } }
+        if g.frontier >= 2 { land.clean += 26 }
+        if power >= 17 { land.clean += 29 }
+        land.clean = std.num.min(100, land.clean)
+        let fuel = if industrial { 4 + raw(c, id, COAL).used * 2 + raw(c, id, OIL).used + extent / 2 } else { 0i64 }
+        let fumes = fuel * (100 - land.clean) / 100
+        let clearing = std.num.max(0, extent - protect - crops.to_i64() / 3)
+        let target = std.num.max(0, land.original - clearing)
+        land.forest += std.num.clamp(target - land.forest, -years, years)
+        land.emissions = fumes + std.num.max(0, old.forest - land.forest) * 3
+        emissions += land.emissions
+        let runoff = std.num.min(16, raw(c, id, IRON).output + raw(c, id, GOLD).output)
+        let waste = std.num.clamp(fumes * 2 + runoff - protect, 0, 100)
+        land.pollution += std.num.clamp(waste - land.pollution, -2 * years, 3 * years)
+        let dry = if g.drought > 0 { 20i64 } else { 0i64 }
+        let erosion = std.num.clamp(dry + land.original - land.forest + land.pollution / 3 + c.warming / 2 - water / 4 - protect, 0, 95)
+        land.degraded += std.num.clamp(erosion - land.degraded, -years, years)
+        if land.degraded >= 40 && old.degraded < 40 { c.record(.Erosion, id, 0, land.degraded) }
+        if land.clean >= 60 && old.clean < 60 { c.record(.CleanPower, id, 0, land.clean) }
+        land.wet = std.num.clamp(water + protect - land.degraded / 2 - land.pollution / 3, 0, 100)
+        c.land[id] = land
+    }
+    c.carbon = std.num.max(0, c.carbon + emissions - c.carbon * std.num.min(100, years) / 180)
+    c.warming = std.num.min(65, c.carbon / 2600)
+    c.sea_mm += std.num.clamp((c.warming * 22 - c.sea_mm) / 72, -1, 8)
+}
+
+priv fn floodplain(mut c: Society, sites: Vec<Place>) {
+    if c.sea_mm < 10 { return }
+    for i in 0..sites.len() {
+        let p = sites[i]
+        if !p.coastal || c.towns[i].people == 0 { continue }
+        let line = p.sill + c.land[p.country].shield
+        if c.sea_mm / 10 < line { continue }
+        let lost = std.num.min(c.towns[i].housing / 6, c.towns[i].people / 12)
+        if lost == 0 { continue }
+        c.towns[i].housing -= lost
+        c.towns[i].farmland = c.towns[i].farmland * 95 / 100
+        if c.towns[i].housing > c.towns[i].people * 9 / 10 { c.record(.Retreat, i, 0, lost) }
+    }
+}

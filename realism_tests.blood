@@ -83,3 +83,21 @@ test "a bank failure reduces deposits and damages hiring before recovery" {
     for _ in 0..8u64 { c.month += 12; fiscal_year(mut c) }
     assert c.banks[0].panic == 0 && !c.banks[0].slump
 }
+
+test "fossil demand warms the planet and investment protects the coast" {
+    let sites = mission_sites()
+    let c = opening(0, 0).replay(sites, 0)
+    c.cultures[0].stage = 6
+    c.mines[COAL].used = 30
+    for _ in 0..140u64 { stewardship(mut c, 1) }
+    assert c.warming > 0 && c.land[0].pollution > 25
+    sites[0].sill = 2
+    c.sea_mm = 125
+    let homes = c.towns[0].housing
+    c.land[0].shield = 32
+    floodplain(mut c, sites)
+    assert c.towns[0].housing == homes
+    c.land[0].shield = 0
+    floodplain(mut c, sites)
+    assert c.towns[0].housing < homes
+}

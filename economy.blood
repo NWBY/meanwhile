@@ -61,6 +61,8 @@ priv fn harvest(mut c: Society, places: Vec<Place>) {
             crop = crop * (100 + c.power.states[j].yield_change) / 100
         }
         if !c.schools.is_empty() {
+            let soil_health = c.land[j]
+            crop = crop * (94 + soil_health.wet / 8 - soil_health.degraded / 3 - soil_health.pollution / 6) / 100
             crop = crop * (96 + skill(c, j, 0).to_i64() + skill(c, j, 3).to_i64() / 2) / 100
         }
         c.towns[i].output = crop
@@ -333,7 +335,11 @@ pub fn Society.advance(mut c: Society, places: Vec<Place>) {
     let first = c.news.len()
     c.month += 1
     if c.sky.field.is_empty() { climate(mut c) } else { c.weather_month(places) }
-    if !c.cultures.is_empty() && elapsed_months(c, c.month) % 12 == 0 { extraction(mut c, 1) }
+    if !c.cultures.is_empty() && elapsed_months(c, c.month) % 12 == 0 {
+        extraction(mut c, 1)
+        stewardship(mut c, 1)
+        floodplain(mut c, places)
+    }
     if !c.power.states.is_empty() { industry_month(mut c, places) }
     harvest(mut c, places)
     markets(mut c)

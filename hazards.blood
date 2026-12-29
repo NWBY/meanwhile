@@ -230,7 +230,7 @@ priv fn landfall(mut c: Society, sites: Vec<Place>, storm: System) {
 
 pub fn Society.weather_month(mut c: Society, sites: Vec<Place>) {
     let month = if c.cultures.is_empty() { c.month } else if ancient(c) { c.month % 12 } else { elapsed_months(c, c.month) }
-    c.sky.circulate(month, c.discoveries)
+    c.sky.circulate(month, c.discoveries, if c.land.is_empty() { -1 } else { c.warming })
     systems(mut c, sites)
     storm_rain(mut c.sky, sites)
     for i in 0..c.sky.field.len() {

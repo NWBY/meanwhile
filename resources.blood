@@ -45,6 +45,8 @@ priv fn geology(mut c: Society, sites: Vec<Place>) {
         let latitude = (std.f64.abs(sites[id].pos.y) * 100.0).to_i64()
         let catchment = deposit(c, id, 617) / 13 + 28 - std.i64.abs(38 - latitude) / 2
         c.basins[id].water = std.num.clamp(catchment, 5, 100)
+        let cover = 10 + c.basins[id].water * 3 / 4
+        c.land.push(Landscape { original: cover, forest: cover, wet: c.basins[id].water })
         for m in 0..BLOODINIUM {
             let grade = deposit(c, id, [813i64, 823, 821, 867, 892][m])
             let floor = [205i64, 420, 625, 610, 710][m]

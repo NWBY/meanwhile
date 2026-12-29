@@ -22,6 +22,9 @@ pub fn story_tag(kind: News) -> str {
         .Slump => "ECONOMY"
         .Rebound => "ECONOMY"
         .Tariffs => "TRADE"
+        .Erosion => "LAND"
+        .Retreat => "COAST"
+        .CleanPower => "ENERGY"
         .Guild | .Industry => "INDUSTRY"
         .Settlement => "SETTLEMENT"
         .Mission => "PROJECTS"
@@ -52,6 +55,9 @@ pub fn headline(w: World, h: Story) -> str {
         .Slump => "${w.civil.country(h.at)} falls into depression"
         .Rebound => "${w.civil.country(h.at)} recovers"
         .Tariffs => if h.amount > 0 { "${w.civil.country(h.at)} raises import duties" } else { "${w.civil.country(h.at)} opens its markets" }
+        .Erosion => "Drylands expand around $place"
+        .Retreat => "Rising water reaches $place"
+        .CleanPower => "$place switches to cleaner power"
         .Guild => "${company_name(h.other)} opens in $place"
         .Industry => "$place mechanises production"
         .Discovery => "${breakthrough(h.amount.to_u64())} in $place"
@@ -101,6 +107,9 @@ priv fn byline(w: World, h: Story) -> str {
         .Slump => "Unemployment reaches $amount%"
         .Rebound => "Credit returns and hiring resumes"
         .Tariffs => "Import duty set at $amount%"
+        .Erosion => "Soil degradation reaches $amount%"
+        .Retreat => "Flooding puts homes for $amount at risk"
+        .CleanPower => "Low-carbon sources meet $amount% of demand"
         .Guild => "Local merchants establish a trading house"
         .Industry => if h.amount == 1 { "Water-powered mills drive workshops" } else { "Steam engines power the first factories" }
         .Discovery => "The ${age_name(h.amount.to_u64())} begins here"
@@ -155,6 +164,7 @@ pub fn front_page(c: Society) -> u64 {
             .Pioneer => 15i64
             .Union | .Colony | .Schism | .Claim => 17i64
             .BankRun | .Slump | .Rebound | .Tariffs => 14i64
+            .Erosion | .Retreat | .CleanPower => 14i64
             .Guild => 16i64
             .Mission => 18i64
             .Station | .Annexation | .Freedom | .Conflict | .Ceasefire => 12i64
@@ -189,7 +199,7 @@ priv fn news_since(w: World, local: bool, id: u64, power: bool, firm: Option<u64
         }
         if local {
             let direct = story.at == id || (story.topic == .Migration && story.other == id)
-            let regional = story.at == country && story.topic is .BankRun | .Slump | .Rebound | .Tariffs | .Union | .Colony | .Schism | .Claim | .Pioneer | .Lode | .Exhaustion | .Famine | .Epidemic | .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
+            let regional = story.at == country && story.topic is .Erosion | .Retreat | .CleanPower | .BankRun | .Slump | .Rebound | .Tariffs | .Union | .Colony | .Schism | .Claim | .Pioneer | .Lode | .Exhaustion | .Famine | .Epidemic | .Drought | .Rain | .Treaty | .Freedom | .Relief | .Conflict | .Ceasefire | .Annexation | .Invention | .Election
             let relevant = if story.topic == .Power {
                 w.places[story.at].country == country || (story.event.foreign() && story.other == country) ||
                     (story.event is .Expansion | .Withdrawal && w.places[story.amount.to_u64()].country == country)

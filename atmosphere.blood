@@ -122,12 +122,13 @@ pub fn Atmosphere.new(month: u64, seed: u64 = 0) -> Atmosphere {
 
 // A monthly moisture budget. Snow melts back into soil, fires exhaust fuel,
 // and last month's ash and smoke move with the prevailing wind.
-pub fn Atmosphere.circulate(mut a: Atmosphere, month: u64, industry: u64) {
+pub fn Atmosphere.circulate(mut a: Atmosphere, month: u64, industry: u64, forcing: i64 = -1) {
     let season = [-100i64, -87, -50, 0, 50, 87, 100, 87, 50, 0, -50, -87]
     let era = (month / 240).to_i64()
     let cycle = season[(month / 72 + 3) % 12] / 9
     a.haze = a.haze * 94 / 100
-    a.anomaly = std.num.min(39, era * 3) + cycle + industry.to_i64() / 40 - a.haze
+    let heat_load = if forcing >= 0 { forcing } else { std.num.min(39, era * 3) + industry.to_i64() / 40 }
+    a.anomaly = heat_load + cycle - a.haze
     a.flames.clear()
     let next = a.field.clone()
     for y in 0..WY {
